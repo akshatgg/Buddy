@@ -214,7 +214,18 @@ function createAi({
     return live.length ? live : provider.fallbackModels;
   }
 
-  return { ask, chatVision, listModels, modelFor, brainInfo };
+  /** Pre-warm Claude Code for the chat prompt when Claude Code is selected; best-effort and never throws. */
+  function warm() {
+    try {
+      if (!usingClaude() || !run?.warm) return;
+      const { system } = prompts.buildPrompt('chat', { message: 'x' });
+      run.warm({ system, model: modelFor(CLAUDE_ID) });
+    } catch {
+      // Warming is best-effort: never throw.
+    }
+  }
+
+  return { ask, chatVision, listModels, modelFor, brainInfo, warm, close: () => run?.close?.() }; // close: the waiting Claude Code process goes with Buddy
 }
 
 module.exports = { createAi, MAX_TOKENS, AI_TIMEOUT_MS };

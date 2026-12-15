@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
 const { createWake, shouldListen, shownName } = require('../src/main/wake');
 const { WAKE_LINES, WAKE_FLOOR, REQUEST } = require('../shared/voice-words');
+const MAC_REQUEST = { ...REQUEST, quietMs: 1500 };
 
 const RAHUL = ['hey rahul', 'hey buddy'];
 const ALL = {
@@ -65,7 +66,7 @@ function setup(t, { name = 'Rahul', wakeOn = true, mic = 'granted', modelReady =
 test('refresh starts the loop with the phrase and keeps the ear window; switched off it stops and lets go', (t) => {
   const s = setup(t);
   s.wake.refresh();
-  assert.deepStrictEqual(s.last('wake'), ['wake', { phrases: RAHUL, floor: WAKE_FLOOR, request: REQUEST, testOnly: false }]);
+  assert.deepStrictEqual(s.last('wake'), ['wake', { phrases: RAHUL, floor: WAKE_FLOOR, request: MAC_REQUEST, testOnly: false }]);
   assert.deepStrictEqual(s.last('keep'), ['keep', true]);
   s.data.wakeOn = false;
   s.wake.refresh();
@@ -182,7 +183,7 @@ test('test() counts the wakes heard in 10 s, then goes back to the normal loop',
   const s = setup(t);
   s.wake.refresh();
   const p = s.wake.test();
-  assert.deepStrictEqual(s.last('wake')[1], { phrases: RAHUL, floor: WAKE_FLOOR, request: REQUEST, testOnly: true });
+  assert.deepStrictEqual(s.last('wake')[1], { phrases: RAHUL, floor: WAKE_FLOOR, request: MAC_REQUEST, testOnly: true });
   s.handlers.woke();
   s.handlers.woke();
   s.handlers.request({ audio: 'AAAA' }); // never acted on in a test
@@ -386,7 +387,7 @@ test('"Hey Buddy" with nothing after it: says Yes?, then listens with the reques
   s.wake.refresh();
   await s.handlers.woke(ASK);
   assert.deepStrictEqual(order(s), ['say Yes?', 'call listen', 'voice']);
-  assert.deepStrictEqual(s.log.find((l) => l[0] === 'call')[2], { ...REQUEST, settleMs: 250 });
+  assert.deepStrictEqual(s.log.find((l) => l[0] === 'call')[2], { ...MAC_REQUEST, settleMs: 250 });
   assert.deepStrictEqual(s.log.filter((l) => l[0] === 'voice'), [['voice', 'call mom']]);
 });
 

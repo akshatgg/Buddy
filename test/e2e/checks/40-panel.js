@@ -92,6 +92,7 @@ module.exports = async function panelCheck(ctx, { assert, waitFor }) {
       input: {
         message: 'boss ko mail, kal chutti chahiye', history: [], facts: ctx.memory.facts(), appName: '', userName: 'E2E', step: 1,
         ...(process.platform === 'darwin' ? { canMessage: true, canOpen: true, canCall: true } : {}), // the Mac can message and call on WhatsApp; Windows cannot
+        canMail: true, // a new mail can be started on both
       },
     });
     assert.deepStrictEqual(chat().at(-1).buttons, ['insert', 'copy']);

@@ -277,6 +277,7 @@ function startWake(args) {
     const turn = EarCore.createWakeTurn({ phrases: args.phrases, floor: args.floor });
     let keptFrom = 0;
     let request = null; // while the request after a wake is being listened to: { fromSample, timing } (also run.request)
+    let sendRequest = null;
     const fresh = () => {
       if (run.rec) { try { run.rec.remove(); } catch { /* gone */ } }
       keptFrom = keeper.total;
@@ -284,7 +285,7 @@ function startWake(args) {
       rec.setWords(true);
       rec.on('result', (ev) => {
         if (run.over || request || run.rec !== rec) return;
-        const woke = turn.result(ev && ev.result, startOf.get(rec));
+        const woke = turn.result(ev && ev.result, startOf.get(rec), keeper.total);
         if (!woke) return;
         // The phrase's own audio, for "Only my voice" (main checks it; it is never written down).
         const phrase = woke.phrase ? EarCore.pcmBase64(keeper.from(woke.phrase.from).subarray(0, woke.phrase.to - woke.phrase.from)) : null;
@@ -297,15 +298,33 @@ function startWake(args) {
         request = { fromSample: woke.fromSample, timing, phrase };
         run.request = request;
         if (woke.follows) {
-          // What was said after the phrase in the same breath is already there: it counts as voice, up to now.
-          const ms = (keeper.total - woke.fromSample) / 16;
-          for (let t = 0; t <= ms; t += 100) timing.feed(1, t);
+          // Only up to the last word Vosk heard counts as voice; the kept sound after that gets its real loudness.
+          const spokenMs = (woke.spokenToSample - woke.fromSample) / 16;
+          for (let t = 0; t <= spokenMs; t += 100) {
+            if (timing.feed(1, t) !== 'listen') { sendRequest(); return; }
+          }
+          if (woke.spokenToSample < keeper.total) {
+            const tail = keeper.from(woke.spokenToSample);
+            const levels = EarCore.levelsOf(tail);
+            for (let i = 0; i < levels.length; i++) {
+              const endSample = woke.spokenToSample + Math.min((i + 1) * 1600, tail.length);
+              if (timing.feed(levels[i], (endSample - woke.fromSample) / 16) !== 'listen') { sendRequest(); return; }
+            }
+          }
         }
       });
       startOf.set(rec, keptFrom);
       run.rec = rec;
     };
     const startOf = new WeakMap();
+    sendRequest = () => {
+      const audio = request.timing.heardVoice() ? Wav.base64(keeper.from(request.fromSample)) : null;
+      const phrase = request.phrase;
+      request = null;
+      run.request = null;
+      fresh();
+      window.ear.request(audio, phrase);
+    };
     fresh();
     mic.onChunk = (chunk) => {
       if (run.over) return;
@@ -316,12 +335,7 @@ function startWake(args) {
       }
       const ms = (keeper.total - request.fromSample) / 16;
       if (request.timing.feed(VoiceTiming.levelOf(chunk), ms) === 'listen') return;
-      const audio = request.timing.heardVoice() ? Wav.base64(keeper.from(request.fromSample)) : null;
-      const phrase = request.phrase;
-      request = null;
-      run.request = null;
-      fresh();
-      window.ear.request(audio, phrase);
+      sendRequest();
     };
   })().catch(() => { if (wakeRun === run) stopWake(); });
 }

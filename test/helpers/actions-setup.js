@@ -61,6 +61,8 @@ function setup({
   agent = null,
   agentOn,
   eyes = null,
+  quick = null,
+  mail = null,
 } = {}) {
   const log = [];
   const helper = {
@@ -186,6 +188,8 @@ function setup({
     talkBack: voice_,
     agent,
     eyes,
+    quick,
+    mail,
     lock,
     apps: windows ? null : { list: () => givenApps, find: (asked) => findApp(givenApps, asked), open: async (p) => { log.push(['openApp', p]); return openFails; } },
     memory,
@@ -237,9 +241,20 @@ function fakeAgent(log, results = []) {
   };
 }
 
+/** Fake mail opener (src/main/mail.js) as actions.js uses it: records each start() and returns the next result. */
+function fakeMail(log, results = []) {
+  return {
+    async start(draft) {
+      log.push(['mailStart', draft]);
+      const next = results.length ? results.shift() : { ok: true, bodyLeftOut: false };
+      return typeof next === 'function' ? next(draft) : next;
+    },
+  };
+}
+
 const failure = (code, message = code) => new BuddyError(code, message);
 const entries = (log, kind) => log.filter((e) => e[0] === kind);
 const chatOf = (s) => s.actions.state().chat;
 const lastItem = (s) => chatOf(s).at(-1);
 
-module.exports = { fakeAgent, APP, MAIL, reply, fakeTalkBack, settle, setup, failure, entries, chatOf, lastItem };
+module.exports = { fakeAgent, fakeMail, APP, MAIL, reply, fakeTalkBack, settle, setup, failure, entries, chatOf, lastItem };

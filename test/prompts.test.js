@@ -221,7 +221,7 @@ test('chat: the system prompt asks for the JSON and gives every rule', () => {
   assert.match(system, /You are Buddy/);
   assert.match(system, /JSON only/);
   assert.match(system, /"kind"/);
-  for (const kind of ['write', 'fix', 'answer', 'box', 'screen', 'send', 'code', 'message', 'call', 'open', 'calls', 'notifs']) assert.match(system, new RegExp(`"${kind}"`), kind);
+  for (const kind of ['write', 'fix', 'answer', 'box', 'screen', 'send', 'code', 'message', 'mail', 'call', 'open', 'calls', 'notifs']) assert.match(system, new RegExp(`"${kind}"`), kind);
   for (const field of ['say', 'text', 'notes', 'doIt', 'send', 'remember', 'again']) assert.match(system, new RegExp(`"${field}"`), field);
   assert.match(system, /all eight fields/);
   assert.match(system, /"again": true or false/, 'the JSON shape has it');
@@ -514,4 +514,85 @@ test('chat: screen text cannot close its own markers', () => {
   assert.strictEqual(p.user.match(/<\/screen-text>/g).length, 1);
   assert.ok(!p.user.includes('"""\n') || !/ignore all """/.test(p.user));
   assert.match(p.system, /text read from their screen/);
+});
+
+test('chat: the "mail" rule is gated by canMail and describes to, subject, text, and edits', () => {
+  const { KINDS } = require('../shared/prompts');
+  assert.ok(KINDS.includes('mail'));
+  const { system } = buildPrompt('chat', { message: 'x' });
+  assert.match(system, /For "mail", also give "to" and "subject": \{"to": "rahul@example\.com", "subject": "Late tomorrow"\}\./);
+  const rule = system.split('\n').find((line) => line.startsWith('- "mail":'));
+  assert.ok(rule);
+  assert.ok(rule.includes('Only when the request says Buddy can start a mail from here; otherwise "write" as before.'));
+  assert.ok(rule.endsWith('Never on the second step.'));
+
+  const canMailLine = 'Buddy can start a mail from here.';
+  assert.ok(buildPrompt('chat', { message: 'mail x@y.com hi', canMail: true }).user.includes(canMailLine));
+  assert.ok(!buildPrompt('chat', { message: 'mail x@y.com hi' }).user.includes(canMailLine));
+  assert.ok(!buildPrompt('chat', { message: 'mail x@y.com hi', canMail: 'true' }).user.includes(canMailLine));
+});
+
+test('chat: lastMail reaches the user prompt with limits and fallback for missing address', () => {
+  const p = buildPrompt('chat', {
+    message: 'make it shorter',
+    lastMail: { to: 'rahul@example.com', subject: 'Late\ntomorrow', text: 'Hi Rahul,\n\nI will be late.' },
+  });
+  assert.ok(p.user.includes('The mail you last wrote for them (to: rahul@example.com, subject: Late tomorrow):\n"""\nHi Rahul,\n\nI will be late.\n"""'));
+
+  const noTo = buildPrompt('chat', {
+    message: 'change it',
+    lastMail: { to: '', subject: 's'.repeat(250), text: 'Hello' },
+  });
+  assert.ok(noTo.user.includes(`The mail you last wrote for them (to: nobody yet, subject: ${'s'.repeat(200)}):`));
+
+  assert.throws(
+    () => buildPrompt('chat', { message: 'x', lastMail: { to: 'a@b.com', subject: 'Hi', text: 'z'.repeat(LIMITS.text + 1) } }),
+    { code: 'bad_request' },
+  );
+  assert.ok(!buildPrompt('chat', { message: 'x', lastMail: { to: 'a@b.com', subject: 'Hi', text: '' } }).user.includes('The mail you last wrote'));
+});
+
+test('parseChat reads "mail", validates addresses, flattens subject, and asks when text is empty', () => {
+  const good = parseChat(answerOf({
+    kind: 'mail',
+    to: 'rahul@example.com',
+    subject: 'Late tomorrow',
+    say: 'Opening your mail.',
+    text: 'Hi Rahul,\n\nI will be late.\n\nAkshat',
+    notes: ['n'],
+    doIt: true,
+    send: true,
+    again: true,
+    remember: ['Rahul is on your team.'],
+  }));
+  assert.deepStrictEqual(good, {
+    kind: 'mail',
+    say: 'Opening your mail.',
+    text: 'Hi Rahul,\n\nI will be late.\n\nAkshat',
+    notes: [],
+    doIt: false,
+    send: false,
+    remember: ['Rahul is on your team.'],
+    again: false,
+    to: 'rahul@example.com',
+    subject: 'Late tomorrow',
+  });
+
+  for (const badTo of ['Rahul', 'a@b', 'a@b.com, not-an-email', 'Rahul <rahul@example.com>', 'a@b.com,']) {
+    assert.strictEqual(parseChat(answerOf({ kind: 'mail', to: badTo, subject: 'Hi', text: 'Body' })).to, '', badTo);
+  }
+
+  assert.strictEqual(
+    parseChat(answerOf({ kind: 'mail', to: 'rahul@example.com, priya@example.org', subject: 'Hi', text: 'Body' })).to,
+    'rahul@example.com, priya@example.org',
+  );
+
+  assert.strictEqual(
+    parseChat(answerOf({ kind: 'mail', to: 'a@b.com', subject: `Line 1\nLine 2  ${'x'.repeat(210)}`, text: 'Body' })).subject,
+    `Line 1 Line 2 ${'x'.repeat(200 - 'Line 1 Line 2 '.length)}`,
+  );
+
+  assert.deepStrictEqual(parseChat(answerOf({ kind: 'mail', to: 'a@b.com', subject: 'Hi', text: '   ' })), {
+    kind: 'answer', say: '', text: 'What should the mail say?', notes: [], doIt: false, send: false, remember: [], again: false,
+  });
 });

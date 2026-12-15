@@ -23,10 +23,23 @@ if (args[0] === 'auth') {
     : { loggedIn: true, authMethod: 'claude.ai', email: 'e2e@example.com', subscriptionType: 'max', configDirectory: '/tmp/e2e-claude' }) + '\\n');
   process.exit(out ? 1 : 0);
 }
+// A text request comes as one stream-json line on stdin, which stays open (claude/run.js); one with a picture as plain
+// text, ended. Either way the answer is one result line.
+const stream = args.includes('stream-json');
 let input = '';
+let answered = false;
 process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => { input += chunk; });
+process.stdin.on('data', (chunk) => {
+  input += chunk;
+  if (!stream || answered || !input.includes('\\n')) return;
+  answer(JSON.parse(input.slice(0, input.indexOf('\\n'))).message.content);
+});
 process.stdin.on('end', () => {
+  if (stream) process.exit(0); // a spare that was never asked anything
+  answer(input);
+});
+function answer(input) {
+  answered = true;
   const systemFile = args[args.indexOf('--system-prompt-file') + 1];
   fs.writeFileSync(process.env.BUDDY_E2E_CLAUDE_LOG, JSON.stringify({
     args, input, mark: process.env.BUDDY_CLAUDE_CODE, cwd: process.cwd(),
@@ -41,7 +54,7 @@ process.stdin.on('end', () => {
     type: 'result', subtype: 'success', is_error: false, result: JSON.stringify(chat), session_id: 'e2e', stop_reason: 'end_turn',
     usage: { input_tokens: 500, output_tokens: 40 },
   }) + '\\n');
-});
+}
 `;
 
 module.exports = async function claudeCodeCheck(ctx, { assert, waitFor }) {
@@ -129,16 +142,16 @@ module.exports = async function claudeCodeCheck(ctx, { assert, waitFor }) {
     assert.deepStrictEqual([chat().at(-1).say, chat().at(-1).text, chat().at(-1).buttons], ['Ye lo!', 'Dear Sir, I need leave tomorrow.', ['insert', 'copy']]);
     await pageShows('Dear Sir, I need leave tomorrow.', 'the answer');
     const run = JSON.parse(fs.readFileSync(log, 'utf8'));
-    assert.deepStrictEqual(run.args.slice(0, 12), [
-      '-p', '--output-format', 'json', '--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence',
-      '--permission-prompts', 'none', '--model', 'sonnet',
+    assert.deepStrictEqual(run.args.slice(0, 15), [
+      '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--safe-mode', '--tools', '',
+      '--strict-mcp-config', '--no-session-persistence', '--permission-prompts', 'none', '--model', 'sonnet',
     ]);
-    assert.strictEqual(run.args[12], '--system-prompt-file');
-    assert.strictEqual(run.args.length, 14);
-    assert.strictEqual(path.dirname(run.args[13]), path.join(userData, 'claude-tmp'), "the system prompt is a file in Buddy's data folder");
+    assert.strictEqual(run.args[15], '--system-prompt-file');
+    assert.strictEqual(run.args.length, 17);
+    assert.strictEqual(path.dirname(run.args[16]), path.join(userData, 'claude-tmp'), "the system prompt is a file in Buddy's data folder");
     assert.match(run.system, /"kind"/, 'the chat system prompt');
     assert.strictEqual(run.systemMode, 0o600, 'only this user can read it');
-    assert.strictEqual(fs.existsSync(run.args[13]), false, 'and it is deleted when the run ends');
+    assert.strictEqual(fs.existsSync(run.args[16]), false, 'and it is deleted when the run ends');
     assert.match(run.input, /boss ko mail, kal chutti chahiye/);
     assert.strictEqual(run.mark, '1', 'marked as one of Buddy\'s own runs');
     assert.strictEqual(fs.realpathSync(run.cwd), fs.realpathSync(userData), "run in Buddy's data folder");

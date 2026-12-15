@@ -15,6 +15,7 @@ const { WAKE_FLOOR, REQUEST, WAKE_LINES, VOICE_LINES, wakePhrase, wakePhrases, w
 const TEST_MS = 10000; // "Test it" listens this long
 const NO_INTERNET = ['network', 'timeout'];
 const YES_SETTLE_MS = 250; // quiet after "Yes?" before the request is listened to
+const MAC_REQUEST = { ...REQUEST, quietMs: 1500 }; // a little more patience mid-sentence on the Mac than Android's 1200 ms
 const MIC_LINE = 'Allow the microphone in Settings.';
 const BUSY_LINE = "I'm still on the last one. Ask me again in a moment.";
 // vosk-browser 0.0.8 has no call to ask whether the model knows a word, so a name the model does not know is only caught by the
@@ -113,7 +114,7 @@ function createWake({
     if (key === sent) return;
     sent = key;
     if (want && myVoice?.on()) myVoice.warm?.(); // the first check should not wait for the engine to load
-    ear.wake(want ? { phrases: want, floor: WAKE_FLOOR, request: REQUEST, testOnly: testing !== null || clipping !== null } : null);
+    ear.wake(want ? { phrases: want, floor: WAKE_FLOOR, request: MAC_REQUEST, testOnly: testing !== null || clipping !== null } : null);
     if (!want && !i.wakeOn && !turns) ear.close?.();
   }
 
@@ -184,7 +185,7 @@ function createWake({
     try {
       const said = await talkBack.say(WAKE_LINES.yes);
       if (said?.gone || !mayListen()) return null;
-      const r = await ear.call('listen', { ...REQUEST, settleMs: YES_SETTLE_MS });
+      const r = await ear.call('listen', { ...MAC_REQUEST, settleMs: YES_SETTLE_MS });
       return mayListen() ? r || {} : null;
     } finally {
       feel?.listening(false);

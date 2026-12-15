@@ -11,7 +11,12 @@
  * DOM.
  */
 const VoiceTiming = (() => {
-  const SPEECH_LEVEL = 0.06; // a voice is at least this loud (the RMS of the samples, 0 to 1)
+  const SPEECH_LEVEL = 0.06; // a voice is at least this loud at the top (the RMS of the samples, 0 to 1)
+  const MIN_LEVEL = 0.015; // the adaptive bar never goes below this
+  const FLOOR_START = 0.01; // the room's level assumed before any is measured
+  const FLOOR_TIMES = 3; // a voice is at least this many times the room's level
+  const FLOOR_RISE_MS = 1000; // how fast a rising room level pulls the floor up
+  const FLOOR_MIN = 0.001; // a silent microphone never pulls the floor below this
   const QUIET_MS = 1500; // quiet this long after speaking: they have said it
   const MIN_SPEECH_MS = 300; // less sound than this in all is noise (a click, a cough), not a voice
   const NOTHING_MS = 8000; // nothing said by then: stop
@@ -34,16 +39,22 @@ const VoiceTiming = (() => {
     let last = 0; // when the level before came
     let speech = 0; // how long a voice was heard, all together
     let lastVoice = 0; // when it was last heard
+    let floor = FLOOR_START; // the room's background level, learned only from quiet feeds
     let end = null;
 
     const heardVoice = () => speech >= MIN_SPEECH_MS;
+    const bar = () => Math.min(SPEECH_LEVEL, Math.max(MIN_LEVEL, floor * FLOOR_TIMES));
 
     function feed(level, ms) {
       if (end) return end;
-      const loud = Number.isFinite(level) && level >= SPEECH_LEVEL;
+      const finite = Number.isFinite(level);
+      const loud = finite && level >= bar();
+      const dt = Math.min(Math.max(0, ms - last), LEVEL_SPAN_MS);
       if (loud) {
-        speech += Math.min(Math.max(0, ms - last), LEVEL_SPAN_MS);
+        speech += dt;
         lastVoice = ms;
+      } else if (finite) {
+        floor = level < floor ? Math.max(FLOOR_MIN, level) : floor + (level - floor) * (1 - Math.exp(-dt / FLOOR_RISE_MS));
       }
       last = Math.max(last, ms);
       if (heardVoice() && !loud && ms - lastVoice >= quietMs) end = 'done';
@@ -52,7 +63,7 @@ const VoiceTiming = (() => {
       return end || 'listen';
     }
 
-    return { feed, heardVoice };
+    return { feed, heardVoice, level: bar };
   }
 
   /** How loud some samples (-1 to 1) are: their RMS, 0 to 1. */
@@ -85,7 +96,10 @@ const VoiceTiming = (() => {
     return voice?.on === true && voice.auto === true && (voice.mic === 'granted' || voice.mic === 'unknown');
   }
 
-  return { createVoiceTiming, levelOf, recordingMime, listensOnOpen, SPEECH_LEVEL, QUIET_MS, MIN_SPEECH_MS, NOTHING_MS, MAX_MS };
+  return {
+    createVoiceTiming, levelOf, recordingMime, listensOnOpen,
+    SPEECH_LEVEL, MIN_LEVEL, FLOOR_START, FLOOR_TIMES, FLOOR_RISE_MS, QUIET_MS, MIN_SPEECH_MS, NOTHING_MS, MAX_MS,
+  };
 })();
 
 if (typeof module !== 'undefined') module.exports = VoiceTiming;

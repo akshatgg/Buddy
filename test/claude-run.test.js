@@ -16,40 +16,81 @@ const CLAUDE = '/opt/homebrew/bin/claude';
 const found = { find: () => CLAUDE };
 const missing = { find: () => null };
 const PROMPT = { system: 'You are Buddy.\nAnswer in JSON.', user: 'boss ko mail', model: 'sonnet' };
+const userLine = (text) => `${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`;
 /** What claude prints for `result`, as one JSON object; `extra` overrides fields (is_error, subtype). */
 const reply = (result, extra = {}) => JSON.stringify({
   type: 'result', subtype: 'success', is_error: false, result, session_id: 's1', stop_reason: 'end_turn',
   usage: { input_tokens: 500, output_tokens: 40 }, ...extra,
 });
 const REPLY_OK = reply('Dear Sir, I need leave tomorrow.');
+const REPLY_LINE = `${REPLY_OK}\n`;
 
 /**
- * A fake `spawn`: one child per call, which takes the stdin text, then answers with `answer` ({ out, err, code }), or
- * hangs with 'hang'. `calls` gets { file, args, options, input, killed } for each.
+ * A fake `spawn`: one child per call. `spec` can be 'hang', `{ out, err, code, chunks, close }`, or a function
+ * `(call, child, index) => answer`. Stream-json runs trigger on a `\n` line written to stdin; image runs trigger on
+ * `stdin.end`. `calls` gets `{ file, args, options, input, killed, child }` for each.
  */
-function fakeSpawn(answer, calls = []) {
+function fakeSpawn(spec, calls = []) {
   return (file, args, options) => {
     const child = new EventEmitter();
     child.stdin = new PassThrough();
     child.stdout = new PassThrough();
     child.stderr = new PassThrough();
-    const call = { file, args, options, input: '', killed: false };
+    const call = { file, args, options, input: '', killed: false, child };
+    const index = calls.length;
     calls.push(call);
+    const isStream = args.includes('--input-format') || file.includes('"--input-format"');
+    const answer = typeof spec === 'function' ? spec(call, child, index) : spec;
+
     child.kill = () => {
+      if (call.killed) return true;
       call.killed = true;
       setImmediate(() => child.emit('close', null));
+      return true;
     };
-    child.stdin.on('data', (chunk) => { call.input += chunk; });
-    child.stdin.on('end', () => {
-      if (answer === 'hang') return;
+
+    const respond = () => {
+      if (answer === 'hang' || call.killed) return;
       setImmediate(() => {
-        if (answer.out) child.stdout.write(answer.out);
-        if (answer.err) child.stderr.write(answer.err);
-        child.stdout.end();
-        child.stderr.end();
-        child.emit('close', answer.code ?? 0);
+        if (call.killed) return;
+        const emitChunks = (list, i, done) => {
+          if (call.killed) return;
+          if (i >= list.length) {
+            done();
+            return;
+          }
+          child.stdout.write(list[i]);
+          setImmediate(() => emitChunks(list, i + 1, done));
+        };
+        const finish = () => {
+          if (call.killed) return;
+          if (answer.err) child.stderr.write(answer.err);
+          // For stream-json lines with no explicit close/code/err, keep the child open until killed.
+          const shouldClose = !isStream || answer.close === true || answer.code !== undefined || answer.err || !(answer.out && answer.out.includes('\n'));
+          if (shouldClose) {
+            child.stdout.end();
+            child.stderr.end();
+            child.emit('close', answer.code ?? 0);
+          }
+        };
+        if (Array.isArray(answer.chunks)) {
+          emitChunks(answer.chunks, 0, finish);
+        } else {
+          if (answer.out) child.stdout.write(answer.out);
+          finish();
+        }
       });
+    };
+
+    let replied = false;
+    child.stdin.on('data', (chunk) => {
+      call.input += chunk;
+      if (isStream && !replied && call.input.includes('\n')) {
+        replied = true;
+        respond();
+      }
     });
+    if (!isStream) child.stdin.on('end', respond);
     return child;
   };
 }
@@ -73,11 +114,12 @@ function fakeFs() {
   };
 }
 
-function setup({ find = found, answer = { out: REPLY_OK }, fs = fakeFs(), timeoutMs = 60_000 } = {}) {
+function setup({ find = found, answer = { out: REPLY_LINE }, fs = fakeFs(), timeoutMs = 60_000, spareMs = 4 * 60_000 } = {}) {
   const calls = [];
+  let n = 0;
   const run = createRun({
     find, dataDir: DATA, spawnImpl: fakeSpawn(answer, calls), env: { PATH: '/usr/bin', HOME: '/Users/someone' }, fsImpl: fs,
-    timeoutMs, newName: () => 'abc123',
+    timeoutMs, spareMs, newName: () => (++n === 1 ? 'abc123' : `abc123-${n}`),
   });
   return { run, calls, fs };
 }
@@ -89,22 +131,45 @@ test('the words of each failure, in plain English', () => {
   assert.strictEqual(err.message, 'Your Claude Code usage limit is reached for now. Wait, or pick another AI in Settings.');
 });
 
-test('runPrompt: the command, its arguments, the environment mark, the data folder as cwd, and the user text on stdin', async () => {
+test('runPrompt: text runs use stream-json flags, safety flags, one JSON user line on stdin, and kill the child on result', async () => {
   const { run, calls } = setup();
   const out = await run.runPrompt(PROMPT);
   assert.deepStrictEqual(out, { text: 'Dear Sir, I need leave tomorrow.', model: 'sonnet', usage: { inputTokens: 500, outputTokens: 40 } });
-  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls.length, 2, 'run + post-run spare');
   assert.strictEqual(calls[0].file, CLAUDE);
   assert.deepStrictEqual(calls[0].args, [
-    '-p', '--output-format', 'json', '--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence',
+    '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+    '--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence',
     '--permission-prompts', 'none', '--model', 'sonnet', '--system-prompt-file', SYSTEM_FILE,
   ]);
   assert.ok(calls[0].args.every((a) => !a.includes('\n')), 'every argument stays on one line');
-  assert.strictEqual(calls[0].input, 'boss ko mail');
+  assert.strictEqual(calls[0].input, userLine('boss ko mail'));
+  assert.strictEqual(calls[0].killed, true);
   assert.strictEqual(calls[0].options.cwd, DATA);
   assert.strictEqual(calls[0].options.env[ENV_MARK], '1');
   assert.strictEqual(calls[0].options.env.PATH, '/usr/bin', 'the rest of the environment comes along');
   assert.strictEqual(calls[0].options.windowsHide, true);
+  assert.strictEqual(calls[1].input, '', 'the spare waits on stdin');
+  run.close();
+});
+
+test('runPrompt: stream-json ignores non-JSON and non-result lines and reads a result split over two chunks', async () => {
+  const part1 = REPLY_LINE.slice(0, 35);
+  const part2 = REPLY_LINE.slice(35);
+  const { run, calls } = setup({
+    answer: {
+      chunks: [
+        'debug warning not json\n',
+        `${JSON.stringify({ type: 'system', subtype: 'init' })}\n`,
+        `${JSON.stringify({ type: 'assistant', message: { content: 'thinking' } })}\n${part1}`,
+        part2,
+      ],
+    },
+  });
+  const out = await run.runPrompt(PROMPT);
+  assert.deepStrictEqual(out, { text: 'Dear Sir, I need leave tomorrow.', model: 'sonnet', usage: { inputTokens: 500, outputTokens: 40 } });
+  assert.strictEqual(calls[0].killed, true);
+  run.close();
 });
 
 test('runPrompt: the system prompt goes in a file of its own (0600), deleted when the run ends', async () => {
@@ -114,6 +179,8 @@ test('runPrompt: the system prompt goes in a file of its own (0600), deleted whe
   assert.ok(fs.log.some(([op, p, options]) => op === 'mkdir' && p === TMP && options.recursive === true && options.mode === 0o700));
   assert.deepStrictEqual(fs.log.find(([op]) => op === 'write'), ['write', SYSTEM_FILE, PROMPT.system, 0o600]);
   assert.ok(fs.log.some(([op, p]) => op === 'rm' && p === SYSTEM_FILE), 'the file is deleted when the run ends');
+  assert.ok(!fs.files.has(SYSTEM_FILE), 'the run file is gone immediately');
+  run.close();
   assert.strictEqual(fs.files.size, 0);
 });
 
@@ -123,6 +190,8 @@ test('runPrompt: the system prompt file is deleted when the run fails too', asyn
     const { run } = setup({ fs, answer, timeoutMs: 10 });
     await assert.rejects(run.runPrompt(PROMPT));
     assert.ok(fs.log.some(([op, p, , mode]) => op === 'write' && p === SYSTEM_FILE && mode === 0o600));
+    assert.ok(!fs.files.has(SYSTEM_FILE), 'the run file is deleted');
+    run.close();
     assert.strictEqual(fs.files.size, 0, 'nothing is left behind');
   }
 });
@@ -131,17 +200,18 @@ test('runPrompt: an npm claude.cmd on Windows is started through cmd, with every
   const calls = [];
   const cmd = 'C:\\Users\\Some One\\AppData\\Roaming\\npm\\claude.cmd';
   const run = createRun({
-    find: { find: () => cmd }, dataDir: DATA, spawnImpl: fakeSpawn({ out: REPLY_OK }, calls), env: {}, fsImpl: fakeFs(),
+    find: { find: () => cmd }, dataDir: DATA, spawnImpl: fakeSpawn({ out: REPLY_LINE }, calls), env: {}, fsImpl: fakeFs(),
     newName: () => 'abc123',
   });
   await run.runPrompt(PROMPT);
   assert.strictEqual(calls[0].options.shell, true);
   assert.deepStrictEqual(calls[0].args, []);
-  assert.ok(calls[0].file.startsWith(`"${cmd}" "-p" `), calls[0].file);
-  assert.ok(calls[0].file.includes(`"--tools" "" `));
+  assert.ok(calls[0].file.startsWith(`"${cmd}" "-p" "--input-format" "stream-json" `), calls[0].file);
+  assert.ok(calls[0].file.includes('"--safe-mode" "--tools" "" "--strict-mcp-config" "--no-session-persistence" "--permission-prompts" "none"'));
   assert.ok(calls[0].file.endsWith(`"--system-prompt-file" "${SYSTEM_FILE}"`));
   assert.strictEqual(calls[0].options.env[ENV_MARK], '1');
   assert.strictEqual(calls[0].options.windowsHide, true);
+  run.close();
 });
 
 test('runPrompt: the command not found is no_claude, and nothing is started', async () => {
@@ -153,44 +223,49 @@ test('runPrompt: the command not found is no_claude, and nothing is started', as
 
 test('runPrompt: is_error, an empty result, no JSON, a non-zero exit and a start that fails are claude_failed', async () => {
   const cases = [
-    ['is_error', { out: reply('boom', { is_error: true, subtype: 'error' }) }],
-    ['empty result', { out: reply('   ') }],
-    ['no JSON', { out: 'Segmentation fault' }],
+    ['is_error', { out: `${reply('boom', { is_error: true, subtype: 'error' })}\n` }],
+    ['empty result', { out: `${reply('   ')}\n` }],
+    ['no JSON', { out: 'Segmentation fault', code: 1 }],
     ['non-zero exit', { out: REPLY_OK, code: 2 }],
     ['nothing at all', { out: '', code: 1 }],
   ];
   for (const [what, said] of cases) {
     const { run } = setup({ answer: said });
     await assert.rejects(run.runPrompt(PROMPT), { code: 'claude_failed', message: WORDS.claude_failed }, what);
+    run.close();
   }
   const fs = fakeFs();
   const cannotStart = createRun({ find: found, dataDir: DATA, fsImpl: fs, spawnImpl: () => { throw new Error('ENOENT'); } });
   await assert.rejects(cannotStart.runPrompt(PROMPT), { code: 'claude_failed' });
   assert.strictEqual(fs.files.size, 0, 'the system prompt file is deleted');
-  const cannotWrite = createRun({ find: found, dataDir: DATA, fsImpl: { ...fakeFs(), writeFileSync() { throw new Error('ENOSPC'); } }, spawnImpl: fakeSpawn({ out: REPLY_OK }) });
+  cannotStart.close();
+  const cannotWrite = createRun({ find: found, dataDir: DATA, fsImpl: { ...fakeFs(), writeFileSync() { throw new Error('ENOSPC'); } }, spawnImpl: fakeSpawn({ out: REPLY_LINE }) });
   await assert.rejects(cannotWrite.runPrompt(PROMPT), { code: 'claude_failed' });
+  cannotWrite.close();
 });
 
 test('runPrompt: the limit words in the result or on stderr are claude_limit, before any other reading', async () => {
   for (const said of [
-    { out: reply('Usage limit reached. Try again at 5pm.', { is_error: true }), code: 1 },
-    { out: reply("You've hit your rate_limit for this session", { is_error: true }) },
+    { out: `${reply('Usage limit reached. Try again at 5pm.', { is_error: true })}\n`, code: 1 },
+    { out: `${reply("You've hit your rate_limit for this session", { is_error: true })}\n` },
     { out: '', err: 'Error: usage limit reached\n', code: 1 },
-    { out: reply('Not logged in, and your usage limit is reached', { is_error: true }), code: 1 },
+    { out: `${reply('Not logged in, and your usage limit is reached', { is_error: true })}\n`, code: 1 },
   ]) {
     const { run } = setup({ answer: said });
     await assert.rejects(run.runPrompt(PROMPT), { code: 'claude_limit', message: WORDS.claude_limit });
+    run.close();
   }
 });
 
 test('runPrompt: a run that fails for want of signing in is claude_signed_out', async () => {
   for (const said of [
-    { out: reply('Not logged in · Please run /login', { is_error: true }), code: 1 },
+    { out: `${reply('Not logged in · Please run /login', { is_error: true })}\n`, code: 1 },
     { out: '', err: 'Error: authentication_error: invalid API key\n', code: 1 },
     { out: '', err: 'Unauthorized\n', code: 1 },
   ]) {
     const { run } = setup({ answer: said });
     await assert.rejects(run.runPrompt(PROMPT), { code: 'claude_signed_out', message: WORDS.claude_signed_out });
+    run.close();
   }
 });
 
@@ -198,12 +273,14 @@ test('runPrompt: a run that takes too long is killed and is a timeout', async ()
   const { run, calls } = setup({ answer: 'hang', timeoutMs: 10 });
   await assert.rejects(run.runPrompt(PROMPT), { code: 'timeout', message: WORDS.timeout });
   assert.strictEqual(calls[0].killed, true);
+  run.close();
 });
 
 test('runPrompt: the signal kills the run: a deadline is a timeout, a cancel is passed through as it is', async () => {
   const timed = setup({ answer: 'hang' });
   await assert.rejects(timed.run.runPrompt({ ...PROMPT, signal: AbortSignal.timeout(10) }), { code: 'timeout' });
   assert.strictEqual(timed.calls[0].killed, true);
+  timed.run.close();
 
   const cancelled = setup({ answer: 'hang' });
   const controller = new AbortController();
@@ -211,7 +288,9 @@ test('runPrompt: the signal kills the run: a deadline is a timeout, a cancel is 
   setTimeout(() => controller.abort(), 5);
   await assert.rejects(pending, (err) => err.name === 'AbortError');
   assert.strictEqual(cancelled.calls[0].killed, true);
-  assert.strictEqual(cancelled.fs.files.size, 0, 'the system prompt file is deleted');
+  assert.ok(!cancelled.fs.files.has(SYSTEM_FILE), 'the system prompt file is deleted');
+  cancelled.run.close();
+  assert.strictEqual(cancelled.fs.files.size, 0);
 
   const already = setup({ answer: 'hang' });
   const done = new AbortController();
@@ -223,11 +302,15 @@ test('runPrompt: the signal kills the run: a deadline is a timeout, a cancel is 
 
 test('runPrompt: a screenshot goes as a file of its own (0600), Read is the one tool, and the text says where it is', async () => {
   const fs = fakeFs();
-  const { run, calls } = setup({ fs });
+  const { run, calls } = setup({ fs, answer: { out: REPLY_OK } });
   const image = Buffer.from('jpeg bytes').toString('base64');
   await run.runPrompt({ ...PROMPT, image });
+  assert.strictEqual(calls.length, 1, 'image runs use the one-shot path and do not start a spare');
   const args = calls[0].args;
+  assert.deepStrictEqual(args.slice(0, 5), ['-p', '--output-format', 'json', '--safe-mode', '--tools']);
   assert.deepStrictEqual(args.slice(args.indexOf('--tools'), args.indexOf('--tools') + 2), ['--tools', 'Read']);
+  assert.ok(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence'));
+  assert.deepStrictEqual(args.slice(args.indexOf('--permission-prompts'), args.indexOf('--permission-prompts') + 2), ['--permission-prompts', 'none']);
   assert.deepStrictEqual(args.slice(-2), ['--add-dir', TMP]);
   assert.strictEqual(calls[0].input, `boss ko mail\n\nThe screenshot is the image file at ${IMAGE_FILE}. Read it first.`);
   assert.ok(fs.log.some(([op, p, options]) => op === 'mkdir' && p === TMP && options.recursive === true && options.mode === 0o700));
@@ -254,9 +337,160 @@ test('createRun empties the screenshot folder at launch, and does not mind it no
   assert.doesNotThrow(() => setup({ fs: failing }));
 });
 
-test('runPrompt: without a screenshot, the system prompt file is the only file touched', async () => {
+test('runPrompt: without a screenshot, only system prompt files are touched', async () => {
   const fs = fakeFs();
   const { run } = setup({ fs });
   await run.runPrompt(PROMPT);
-  assert.deepStrictEqual(fs.log.slice(1).map(([op, p]) => [op, p]), [['mkdir', TMP], ['write', SYSTEM_FILE], ['rm', SYSTEM_FILE]]);
+  run.close();
+  assert.ok(!fs.log.some(([, p]) => String(p).endsWith('.jpg')));
+  assert.deepStrictEqual(fs.log.slice(1, 4).map(([op, p]) => [op, p]), [['mkdir', TMP], ['write', SYSTEM_FILE], ['rm', SYSTEM_FILE]]);
+  assert.strictEqual(fs.files.size, 0);
+});
+
+// ---- Spare process pool & warming ----
+
+test('spare: after a run, a spare is spawned; the next same-system-and-model run uses it without spawning before answering', async () => {
+  const spawnsDuringRun2 = [];
+  let inRun2 = false;
+  const { run, calls, fs } = setup({
+    answer: (call, _child, index) => {
+      if (inRun2) spawnsDuringRun2.push(index);
+      return { out: `${reply(`answer-${index}`)}\n` };
+    },
+  });
+
+  const out1 = await run.runPrompt(PROMPT);
+  assert.strictEqual(out1.text, 'answer-0');
+  assert.strictEqual(calls.length, 2, 'run 1 + spare 1');
+  assert.strictEqual(calls[1].input, '');
+  assert.strictEqual(calls[1].killed, false);
+  assert.strictEqual(fs.files.size, 1, 'spare keeps its own system prompt file');
+
+  inRun2 = true;
+  const out2 = await run.runPrompt({ ...PROMPT, user: 'second question' });
+  inRun2 = false;
+  assert.strictEqual(out2.text, 'answer-1', 'answered by the spare (calls[1])');
+  assert.deepStrictEqual(spawnsDuringRun2, [2], 'the only new spawn happens after answering (the next spare)');
+  assert.strictEqual(calls[1].input, userLine('second question'));
+  assert.strictEqual(calls[1].killed, true);
+  assert.strictEqual(calls.length, 3);
+  run.close();
+  assert.strictEqual(fs.files.size, 0);
+});
+
+test('spare: a different model or system kills the old spare and starts cold', async () => {
+  for (const second of [{ ...PROMPT, model: 'opus' }, { ...PROMPT, system: 'Different system prompt.' }]) {
+    const { run, calls } = setup();
+    await run.runPrompt(PROMPT);
+    assert.strictEqual(calls.length, 2);
+    const spare = calls[1];
+    await run.runPrompt(second);
+    assert.strictEqual(spare.killed, true, 'old spare is killed');
+    assert.strictEqual(spare.input, '', 'old spare is never written to');
+    assert.strictEqual(calls.length, 4, 'cold run + new spare');
+    assert.strictEqual(calls[2].input, userLine(second.user));
+    run.close();
+  }
+});
+
+test('spare: a spare that exited or errored before use is dropped silently and the run starts cold', async () => {
+  for (const event of ['close', 'error']) {
+    const { run, calls, fs } = setup();
+    run.warm({ system: PROMPT.system, model: PROMPT.model });
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(fs.files.size, 1);
+
+    calls[0].child.emit(event, event === 'close' ? 1 : new Error('boom'));
+    assert.strictEqual(fs.files.size, 0, 'dropped spare file is removed immediately');
+
+    const out = await run.runPrompt(PROMPT);
+    assert.strictEqual(out.text, 'Dear Sir, I need leave tomorrow.');
+    assert.strictEqual(calls[0].input, '', 'dead spare is not used');
+    assert.strictEqual(calls[1].input, userLine(PROMPT.user), 'cold process answers');
+    run.close();
+  }
+});
+
+test('spare: a used spare that closes with nothing gets one cold retry', async () => {
+  // Spare closes with nothing -> cold retry succeeds.
+  const ok = setup({
+    answer: (_call, _child, index) => (index === 0 ? { out: '', code: 1 } : { out: `${reply('cold answer')}\n` }),
+  });
+  ok.run.warm({ system: PROMPT.system, model: PROMPT.model });
+  const out = await ok.run.runPrompt(PROMPT);
+  assert.strictEqual(out.text, 'cold answer');
+  assert.strictEqual(ok.calls.length, 3, 'spare + one cold retry + next spare');
+  ok.run.close();
+
+  // Spare closes with nothing AND cold retry also closes with nothing -> fails after 1 retry (no second retry).
+  const twice = setup({ answer: { out: '', code: 1 } });
+  twice.run.warm({ system: PROMPT.system, model: PROMPT.model });
+  await assert.rejects(twice.run.runPrompt(PROMPT), { code: 'claude_failed' });
+  assert.strictEqual(twice.calls.length, 3, 'spare + 1 cold retry + post-failure spare');
+  twice.run.close();
+
+  // Spare writes stderr before closing -> something was heard, so no cold retry.
+  const heard = setup({ answer: { out: '', err: 'Error: usage limit reached\n', code: 1 } });
+  heard.run.warm({ system: PROMPT.system, model: PROMPT.model });
+  await assert.rejects(heard.run.runPrompt(PROMPT), { code: 'claude_limit' });
+  assert.strictEqual(heard.calls.length, 2, 'spare + post-failure spare (no retry)');
+  heard.run.close();
+});
+
+test('spare: idle timer kills an unused spare and deletes its file', async () => {
+  const { run, calls, fs } = setup({ spareMs: 20 });
+  run.warm({ system: PROMPT.system, model: PROMPT.model });
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(fs.files.size, 1);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.strictEqual(calls[0].killed, true);
+  assert.strictEqual(fs.files.size, 0);
+});
+
+test('spare: close() kills the spare and removes its file', () => {
+  const { run, calls, fs } = setup();
+  run.warm({ system: PROMPT.system, model: PROMPT.model });
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(fs.files.size, 1);
+  run.close();
+  assert.strictEqual(calls[0].killed, true);
+  assert.strictEqual(fs.files.size, 0);
+});
+
+test('spare: warm() twice keeps one spare, warm() with different model replaces it, missing/failing warm() never throws', () => {
+  const { run, calls } = setup();
+  run.warm({ system: PROMPT.system, model: 'sonnet' });
+  run.warm({ system: PROMPT.system, model: 'sonnet' });
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls[0].killed, false);
+
+  run.warm({ system: PROMPT.system, model: 'opus' });
+  assert.strictEqual(calls.length, 2);
+  assert.strictEqual(calls[0].killed, true);
+  assert.strictEqual(calls[1].killed, false);
+  run.close();
+
+  const noClaude = setup({ find: missing });
+  assert.doesNotThrow(() => noClaude.run.warm({ system: PROMPT.system, model: 'sonnet' }));
+  assert.strictEqual(noClaude.calls.length, 0);
+
+  const fs = fakeFs();
+  const brokenSpawn = createRun({ find: found, dataDir: DATA, fsImpl: fs, spawnImpl: () => { throw new Error('ENOENT'); } });
+  assert.doesNotThrow(() => brokenSpawn.warm({ system: PROMPT.system, model: 'sonnet' }));
+  assert.strictEqual(fs.files.size, 0, 'temp file cleaned up when spare spawn throws');
+});
+
+test('spare: stdout and stderr emitted while idle are drained so pipes never block', async () => {
+  const { run, calls } = setup();
+  run.warm({ system: PROMPT.system, model: PROMPT.model });
+  const spareChild = calls[0].child;
+  // Writing to stdout/stderr while idle should be consumed (not left buffered) and not kill the spare.
+  assert.strictEqual(spareChild.stdout.write('{"type":"system","subtype":"init"}\n'), true);
+  assert.strictEqual(spareChild.stderr.write('notice\n'), true);
+  assert.strictEqual(spareChild.stdout.readableLength, 0);
+  assert.strictEqual(spareChild.stderr.readableLength, 0);
+  const out = await run.runPrompt(PROMPT);
+  assert.strictEqual(out.text, 'Dear Sir, I need leave tomorrow.');
+  assert.strictEqual(calls.length, 2, 'idle spare was still usable');
+  run.close();
 });

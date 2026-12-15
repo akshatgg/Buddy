@@ -131,7 +131,7 @@ module.exports = {
       // moment it uses the microphone.
       NSMicrophoneUsageDescription: 'Buddy listens when you talk to it, to write down what you say.',
       // Claude mode types what you send into your Claude Code terminal (iTerm2 or Terminal), through AppleScript.
-      NSAppleEventsUsageDescription: 'Buddy types what you send in Claude mode into your Claude Code terminal.',
+      NSAppleEventsUsageDescription: 'Buddy does what you ask in your apps: it pauses your music, closes an app, and types into your Claude Code terminal.',
     },
     // The Swift helper (src/native/BuddyHelper.swift, built by `npm run build:native`).
     // main.js's helperPath() looks for it at process.resourcesPath/bin/buddy-helper.

@@ -60,7 +60,9 @@ const EarCore = (() => {
   function createAnswerTurn({ decisive, needsServer, timing = null }) {
     let voice = false;
     const level = (x) => {
-      if (Number.isFinite(x) && x >= SPEECH_LEVEL) voice = true;
+      // Read timing.level() before timing.feed() updates the adaptive noise floor.
+      const bar = timing && typeof timing.level === 'function' ? timing.level() : SPEECH_LEVEL;
+      if (Number.isFinite(x) && x >= bar) voice = true;
     };
     const result = (text) => {
       if (!isDecisive(text, decisive)) return null;
@@ -117,26 +119,51 @@ const EarCore = (() => {
   }
 
   /**
-   * The wake loop's decision. `result(json, keptFrom)` takes a final result of a recognizer that began at sample `keptFrom`
-   * (counted from the keeper's first sample): null when it is not a phrase, else where the request begins (`fromSample`,
-   * right after the phrase), whether it follows in the same breath, and `phrase`: where the phrase's own audio is, as
-   * { from, to } in the keeper's samples (null when too short to check; the wake itself still counts).
+   * The wake loop's decision. `result(json, keptFrom, nowSample)` takes a final result of a recognizer that began at sample
+   * `keptFrom` (counted from the keeper's first sample): null when it is not a phrase, else where the request begins
+   * (`fromSample`, right after the phrase), `spokenToSample` (where the last word heard ended, never before `fromSample`,
+   * falling back to `nowSample` when missing/NaN), whether it follows in the same breath, and `phrase`: where the phrase's
+   * own audio is, as { from, to } in the keeper's samples (null when too short to check; the wake itself still counts).
    */
   function createWakeTurn({ phrases, floor }) {
     return {
-      result(json, keptFrom) {
+      result(json, keptFrom, nowSample) {
         const w = wakeFrom(json, phrases, floor);
         if (!w) return null;
+        const fromSample = keptFrom + Math.round(w.endSec * 16000);
+        const got = json && Array.isArray(json.result) ? json.result : [];
+        const lastEnd = got.length ? got[got.length - 1]?.end : undefined;
+        const rawTo = Number.isFinite(lastEnd) ? keptFrom + Math.round(lastEnd * 16000) : nowSample;
+        const spokenToSample = Math.max(fromSample, Number.isFinite(rawTo) ? rawTo : fromSample);
         const span = phraseSpan(w.startSec, w.endSec);
         return {
           follows: w.follows,
-          fromSample: keptFrom + Math.round(w.endSec * 16000),
+          fromSample,
+          spokenToSample,
           phraseStartSec: w.startSec,
           phraseEndSec: w.endSec,
           phrase: span ? { from: keptFrom + span.from, to: keptFrom + span.to } : null,
         };
       },
     };
+  }
+
+  /** RMS levels (0 to 1) of Int16 samples for each full window, plus a last part window of at least 160 samples. */
+  function levelsOf(pcm16, windowSamples = 1600) {
+    if (!pcm16 || !pcm16.length || windowSamples <= 0) return [];
+    const out = [];
+    for (let i = 0; i < pcm16.length; i += windowSamples) {
+      const end = Math.min(i + windowSamples, pcm16.length);
+      const len = end - i;
+      if (len < windowSamples && len < 160) break;
+      let sum = 0;
+      for (let j = i; j < end; j++) {
+        const s = pcm16[j] / 32768;
+        sum += s * s;
+      }
+      out.push(Math.min(1, Math.sqrt(sum / len)));
+    }
+    return out;
   }
 
   /** Float samples (-1 to 1) as 16-bit PCM, clipped. */
@@ -220,7 +247,7 @@ const EarCore = (() => {
     return request && request.timing.heardVoice() ? audioOf() : null;
   }
 
-  return { isDecisive, createAnswerTurn, createWakeTurn, MY_VOICE_COPY, phraseSpan, pcmBase64, toPcm16, PcmKeeper, createMicPool, finishRequest };
+  return { isDecisive, createAnswerTurn, createWakeTurn, MY_VOICE_COPY, phraseSpan, pcmBase64, toPcm16, levelsOf, PcmKeeper, createMicPool, finishRequest };
 })();
 
 if (typeof module !== 'undefined') module.exports = EarCore;

@@ -14,12 +14,15 @@ const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { StringDecoder } = require('node:string_decoder');
 const { BuddyError } = require('../../../shared/errors');
 const { spawnClaude } = require('./find');
 
 const TIMEOUT_MS = 60_000; // ai.js passes its AI_TIMEOUT_MS; this is the same, for a caller that passes none
+const SPARE_MS = 4 * 60_000; // an unused spare is kept ready for 4 minutes, then killed and its file deleted
 // Under the data folder: the system prompt and a screenshot wait here, as files, while Claude Code reads them.
 const TMP_DIR = 'claude-tmp';
+const RETRY_COLD = Symbol('retry_cold');
 
 // What Buddy says for each way a run can fail (spec §5). The first three are fixed in Settings → AI (actions.js
 // AI_ERRORS); the chat offers Try again for the others.
@@ -48,11 +51,11 @@ const stopReason = (signal) => (signal.reason?.name === 'TimeoutError' ? claudeE
 
 /**
  * `find` is find.js's finder, `dataDir` Buddy's data folder (app.getPath('userData')). The rest are for the tests:
- * `spawnImpl` in place of spawn, `env` in place of process.env, `fsImpl` in place of fs, `newName` for the names of
- * the system prompt's and the screenshot's files.
+ * `spawnImpl` in place of spawn, `env` in place of process.env, `fsImpl` in place of fs, `spareMs` for how long an
+ * unused spare stays alive, `newName` for the names of the system prompt's and the screenshot's files.
  */
 function createRun({
-  find, dataDir, spawnImpl = spawn, env = process.env, fsImpl = fs, timeoutMs = TIMEOUT_MS,
+  find, dataDir, spawnImpl = spawn, env = process.env, fsImpl = fs, timeoutMs = TIMEOUT_MS, spareMs = SPARE_MS,
   newName = () => crypto.randomBytes(8).toString('hex'),
 }) {
   const tmpDir = path.join(dataDir, TMP_DIR);
@@ -63,6 +66,9 @@ function createRun({
     // It cannot be removed right now: the next files are written beside what is there, and the next launch tries again.
   }
 
+  let spare = null; // { system, model, child, systemFile, timer, detach }
+  let closed = false;
+
   /** A file only this user and Claude Code can see: 0600, in a folder of Buddy's own (0700). Its path is given. */
   function writeTemp(name, data) {
     fsImpl.mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
@@ -70,6 +76,20 @@ function createRun({
     fsImpl.writeFileSync(file, data, { mode: 0o600 });
     return file;
   }
+
+  function removeFile(p) {
+    try {
+      fsImpl.rmSync(p, { force: true });
+    } catch {
+      // Left for the launch sweep.
+    }
+  }
+
+  const streamArgs = (model, systemFile) => [
+    '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+    '--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence',
+    '--permission-prompts', 'none', '--model', model, '--system-prompt-file', systemFile,
+  ];
 
   /** Start claude with `user` on its stdin and wait for it: { code, stdout, stderr }, or why it was stopped. */
   function start(file, args, user, signal) {
@@ -111,16 +131,10 @@ function createRun({
     });
   }
 
-  /** The answer in claude's JSON, as a provider gives it, or the error a failing run means. */
-  function read({ code, stdout, stderr }, model) {
-    let j = null;
-    try {
-      j = JSON.parse(stdout);
-    } catch {
-      // No JSON: it failed before answering, and stderr says why, if anything does.
-    }
+  /** Extract { text, model, usage } from a result object, or throw the error a failing run means. */
+  function readResult(j, model, code, stderr) {
     const result = typeof j?.result === 'string' ? j.result.trim() : '';
-    if (j === null || code !== 0 || j.is_error === true || !result) {
+    if (j === null || (code !== null && code !== 0) || j.is_error === true || !result) {
       // The exit and the kind of failure go in the log; the words do not (they can hold the person's own text).
       console.warn(`[buddy] claude code exited ${code}${j?.is_error ? ' with an error' : ''}`);
       throw errorFor(`${result}\n${stderr}`);
@@ -132,6 +146,282 @@ function createRun({
     };
   }
 
+  /** The answer in claude's JSON, as a provider gives it, or the error a failing run means. */
+  function read({ code, stdout, stderr }, model) {
+    let j = null;
+    try {
+      j = JSON.parse(stdout);
+    } catch {
+      // No JSON: it failed before answering, and stderr says why, if anything does.
+    }
+    return readResult(j, model, code, stderr);
+  }
+
+  /** Write one stream-json user message line and settle as soon as the `result` line arrives, then kill the child. */
+  function runStreamChild(child, user, model, signal, isSpare) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        try {
+          child.kill();
+        } catch {
+          // Already gone.
+        }
+        reject(stopReason(signal));
+        return;
+      }
+      const line = `${JSON.stringify({ type: 'user', message: { role: 'user', content: user } })}\n`;
+      const decoder = new StringDecoder('utf8');
+      let stdoutBuf = '';
+      let stderr = '';
+      let heard = false;
+      let done = false;
+
+      const cleanupListeners = () => {
+        child.stdout.off('data', onStdout);
+        child.stderr.off('data', onStderr);
+        child.stdin.off('error', onStdinError);
+        child.off('error', onError);
+        child.off('close', onClose);
+      };
+      const finish = (settle, value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        cleanupListeners();
+        settle(value);
+      };
+      const stop = (err) => {
+        try {
+          child.kill();
+        } catch {
+          // Already gone.
+        }
+        finish(reject, err);
+      };
+      const handleLine = (rawLine, exitCode = null) => {
+        let j;
+        try {
+          j = JSON.parse(rawLine);
+        } catch {
+          return;
+        }
+        if (!j || j.type !== 'result') return;
+        try {
+          finish(resolve, readResult(j, model, exitCode, stderr));
+        } catch (err) {
+          finish(reject, err);
+        }
+        if (exitCode === null) {
+          try {
+            child.kill();
+          } catch {
+            // Already gone.
+          }
+        }
+      };
+      const onStdout = (chunk) => {
+        if (done) return;
+        if (chunk.length) heard = true;
+        stdoutBuf += typeof chunk === 'string' ? chunk : decoder.write(chunk);
+        let nl;
+        while (!done && (nl = stdoutBuf.indexOf('\n')) !== -1) {
+          const l = stdoutBuf.slice(0, nl).trim();
+          stdoutBuf = stdoutBuf.slice(nl + 1);
+          if (l) handleLine(l);
+        }
+      };
+      const onStderr = (chunk) => {
+        if (done) return;
+        if (chunk.length) heard = true;
+        stderr += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+      };
+      const onStdinError = () => {}; // it exited before reading its input: close/error says what happened
+      const onError = () => {
+        if (done) return;
+        finish(reject, isSpare && !heard ? RETRY_COLD : claudeError('claude_failed'));
+      };
+      const onClose = (code) => {
+        if (done) return;
+        stdoutBuf += decoder.end();
+        const tail = stdoutBuf.trim();
+        if (tail) {
+          handleLine(tail, code);
+          if (done) return;
+        }
+        if (isSpare && !heard) {
+          finish(reject, RETRY_COLD);
+          return;
+        }
+        console.warn(`[buddy] claude code exited ${code}`);
+        finish(reject, errorFor(stderr));
+      };
+
+      const timer = setTimeout(() => stop(claudeError('timeout')), timeoutMs);
+      const onAbort = () => stop(stopReason(signal));
+      signal?.addEventListener('abort', onAbort, { once: true });
+      child.stdout.on('data', onStdout);
+      child.stderr.on('data', onStderr);
+      child.stdin.on('error', onStdinError);
+      child.on('error', onError);
+      child.on('close', onClose);
+      try {
+        child.stdin.write(line);
+      } catch {
+        if (!done) finish(reject, isSpare && !heard ? RETRY_COLD : claudeError('claude_failed'));
+      }
+    });
+  }
+
+  function cleanupSpare(entry, { kill = true } = {}) {
+    if (spare !== entry) return;
+    spare = null;
+    clearTimeout(entry.timer);
+    entry.detach();
+    if (kill) {
+      try {
+        entry.child.kill();
+      } catch {
+        // Already gone.
+      }
+    }
+    removeFile(entry.systemFile);
+  }
+
+  function resetSpareTimer(entry) {
+    clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => cleanupSpare(entry, { kill: true }), spareMs);
+    entry.timer.unref?.();
+  }
+
+  function startSpare({ system, model }) {
+    if (closed || typeof system !== 'string' || typeof model !== 'string') return;
+    if (spare && spare.system === system && spare.model === model) {
+      resetSpareTimer(spare);
+      return;
+    }
+    if (spare) cleanupSpare(spare, { kill: true });
+    let file;
+    try {
+      file = find.find();
+    } catch {
+      return;
+    }
+    if (!file) return;
+    let systemFile;
+    try {
+      systemFile = writeTemp(`${newName()}.txt`, system);
+    } catch {
+      return;
+    }
+    let child;
+    try {
+      child = spawnClaude(spawnImpl, file, streamArgs(model, systemFile), { cwd: dataDir, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    } catch {
+      removeFile(systemFile);
+      return;
+    }
+    const entry = { system, model, child, systemFile, timer: null, detach: null };
+    const drain = () => {};
+    const onErr = () => cleanupSpare(entry, { kill: true });
+    const onClose = () => cleanupSpare(entry, { kill: false });
+    entry.detach = () => {
+      child.stdout.off('data', drain);
+      child.stderr.off('data', drain);
+      child.stdin.off('error', drain);
+      child.off('error', onErr);
+      child.off('close', onClose);
+    };
+    child.stdout.on('data', drain);
+    child.stderr.on('data', drain);
+    child.stdin.on('error', drain);
+    child.on('error', onErr);
+    child.on('close', onClose);
+    spare = entry;
+    resetSpareTimer(entry);
+  }
+
+  function takeSpare(system, model) {
+    if (!spare) return null;
+    if (spare.system !== system || spare.model !== model) {
+      cleanupSpare(spare, { kill: true });
+      return null;
+    }
+    const entry = spare;
+    spare = null;
+    clearTimeout(entry.timer);
+    entry.detach();
+    const exited = (entry.child.exitCode !== undefined && entry.child.exitCode !== null)
+      || (entry.child.signalCode !== undefined && entry.child.signalCode !== null)
+      || entry.child.killed === true;
+    if (exited) {
+      removeFile(entry.systemFile);
+      return null;
+    }
+    return entry;
+  }
+
+  async function runImage({ file, system, user, image, model, signal }) {
+    const temp = [];
+    try {
+      const name = newName();
+      let systemFile;
+      let text;
+      try {
+        systemFile = writeTemp(`${name}.txt`, system);
+        temp.push(systemFile);
+        const imageFile = writeTemp(`${name}.jpg`, Buffer.from(image, 'base64'));
+        temp.push(imageFile);
+        text = `${user}\n\nThe screenshot is the image file at ${imageFile}. Read it first.`;
+      } catch {
+        throw claudeError('claude_failed'); // the data folder cannot be written to: no run can start
+      }
+      const args = [
+        '-p', '--output-format', 'json', '--safe-mode', '--tools', 'Read', '--strict-mcp-config',
+        '--no-session-persistence', '--permission-prompts', 'none', '--model', model, '--system-prompt-file', systemFile,
+        '--add-dir', tmpDir,
+      ];
+      return read(await start(file, args, text, signal), model);
+    } finally {
+      for (const p of temp) removeFile(p);
+    }
+  }
+
+  async function runText({ file, system, user, model, signal }) {
+    const usedSpare = takeSpare(system, model);
+    try {
+      if (usedSpare) {
+        try {
+          return await runStreamChild(usedSpare.child, user, model, signal, true);
+        } catch (err) {
+          if (err !== RETRY_COLD) throw err;
+          if (signal?.aborted) throw stopReason(signal);
+        } finally {
+          removeFile(usedSpare.systemFile);
+        }
+      }
+      let systemFile;
+      try {
+        systemFile = writeTemp(`${newName()}.txt`, system);
+      } catch {
+        throw claudeError('claude_failed');
+      }
+      try {
+        let child;
+        try {
+          child = spawnClaude(spawnImpl, file, streamArgs(model, systemFile), { cwd: dataDir, env, stdio: ['pipe', 'pipe', 'pipe'] });
+        } catch {
+          throw claudeError('claude_failed');
+        }
+        return await runStreamChild(child, user, model, signal, false);
+      } finally {
+        removeFile(systemFile);
+      }
+    } finally {
+      startSpare({ system, model });
+    }
+  }
+
   /**
    * One answer: { text, model, usage } as a provider's complete() gives it. The system prompt goes along as a file, and
    * `image` (base64 JPEG) as another that the user text points at; both are deleted when the run ends, however it ends.
@@ -140,40 +430,26 @@ function createRun({
     const file = find.find();
     if (!file) throw claudeError('no_claude');
     if (signal?.aborted) throw stopReason(signal); // abandoned already: nothing is written or started
-    const temp = [];
+    if (image) return runImage({ file, system, user, image, model, signal });
+    return runText({ file, system, user, model, signal });
+  }
+
+  /** Pre-warm one spare Claude Code process for `system` + `model`; best-effort and never throws. */
+  function warm({ system, model } = {}) {
     try {
-      const name = newName();
-      let systemFile;
-      let text = user;
-      try {
-        systemFile = writeTemp(`${name}.txt`, system);
-        temp.push(systemFile);
-        if (image) {
-          const imageFile = writeTemp(`${name}.jpg`, Buffer.from(image, 'base64'));
-          temp.push(imageFile);
-          text = `${user}\n\nThe screenshot is the image file at ${imageFile}. Read it first.`;
-        }
-      } catch {
-        throw claudeError('claude_failed'); // the data folder cannot be written to: no run can start
-      }
-      const args = [
-        '-p', '--output-format', 'json', '--safe-mode', '--tools', image ? 'Read' : '', '--strict-mcp-config',
-        '--no-session-persistence', '--permission-prompts', 'none', '--model', model, '--system-prompt-file', systemFile,
-      ];
-      if (image) args.push('--add-dir', tmpDir);
-      return read(await start(file, args, text, signal), model);
-    } finally {
-      for (const p of temp) {
-        try {
-          fsImpl.rmSync(p, { force: true });
-        } catch {
-          // Left for the launch sweep.
-        }
-      }
+      startSpare({ system, model });
+    } catch {
+      // Warming is best-effort: never throw.
     }
   }
 
-  return { runPrompt };
+  /** Stop any waiting spare process and delete its temp file (for app quit). */
+  function close() {
+    closed = true;
+    if (spare) cleanupSpare(spare, { kill: true });
+  }
+
+  return { runPrompt, warm, close };
 }
 
 module.exports = { createRun, claudeError, WORDS };

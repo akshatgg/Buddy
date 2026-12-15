@@ -546,3 +546,28 @@ test('chat: free_no_vision sends the step again with the text only; chatVision f
   assert.strictEqual(await setup({ free: FREE_OFF, vision: true }).ai.chatVision(), true);
   assert.strictEqual(await setup({ free: FREE_ON, vision: false }).ai.chatVision(), true);
 });
+
+test('warm: warms Claude Code chat prompt when picked, ignores test fakes without warm, and never throws', () => {
+  // Fake run with only runPrompt (the default in setup) must not break.
+  assert.doesNotThrow(() => setup({ picked: 'claude-code', claude: CLAUDE_IN }).ai.warm());
+
+  const warmed = [];
+  const makeAi = (picked, warmImpl = (opts) => warmed.push(opts)) => createAi({
+    store: { get: (k) => ({ provider: picked, models: { 'claude-code': 'opus' } })[k] },
+    secrets: { get: () => null, has: () => false },
+    providers: { getProvider: () => ({ fallbackModels: ['m'], isVisionModel: () => true }) },
+    account: { isSignedIn: () => true },
+    cloud: { settings: async () => FREE_OFF },
+    run: { runPrompt: async () => ({ text: '', model: 'opus', usage: {} }), warm: warmImpl },
+  });
+
+  makeAi('openai').warm();
+  assert.strictEqual(warmed.length, 0);
+
+  makeAi('claude-code').warm();
+  assert.strictEqual(warmed.length, 1);
+  assert.strictEqual(warmed[0].model, 'opus');
+  assert.match(warmed[0].system, /"kind"/);
+
+  assert.doesNotThrow(() => makeAi('claude-code', () => { throw new Error('boom'); }).warm());
+});

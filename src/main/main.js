@@ -42,6 +42,8 @@ const { createMyVoice } = require('./my-voice');
 const { createSettingsWindows } = require('./settings-windows');
 const { installAppMenu } = require('./app-menu');
 const { createActions } = require('./actions');
+const { createQuick } = require('./quick');
+const { createMail } = require('./mail');
 const { createApps, appDirs, ownBundle, createSpotlight } = require('./apps');
 const { createMacHands } = require('./agent/mac-hands');
 const { createAgentRunner } = require('./agent/runner');
@@ -163,6 +165,10 @@ async function start(options = {}) {
   const ear = options.ear !== undefined ? options.ear : createEarWindow({ BrowserWindow, ipcMain, model: voiceModel });
   // As Buddy quits the ear's window goes, and the wake loop would ask for it again (wake.js 'gone'): no new one then.
   quit.onQuit(() => ear?.quit?.());
+  // Claude Code is started ahead of the next question (claude/run.js): as Buddy hears its name, and as it starts.
+  ear?.on?.('woke', () => ai.warm?.());
+  quit.onQuit(() => ai.close?.());
+  ai.warm?.();
   const lock = createLock({ powerMonitor });
   // Spoken chats are on the Mac only (Windows keeps its cards). The server writes down an answer the model cannot hear;
   // `actions` is read lazily, as it is made below. The end-to-end test passes `talkBack: null`, so that it never opens an ear or speaks (only an undefined option builds the real one).
@@ -319,6 +325,27 @@ async function start(options = {}) {
   helper.on('took_over', () => agentRunner?.tookOver());
   silenceOnQuit(ui, () => quit.quitting()); // a job stopped by the quit says nothing and opens no window
   quit.onQuit(() => agentRunner?.stop('quit'));
+  const runOsascript = promisify(options.execFile || execFile);
+  // A new mail, ready to send: Gmail in the browser when a browser opens mail links, else the Mac's mail app.
+  const mail = createMail({ openUrl: (u) => shell.openExternal(u), handler: () => app.getApplicationNameForProtocol('mailto:') });
+  const quick = createQuick({
+    apps: macApps,
+    openUrl: (u) => shell.openExternal(u),
+    osascript: (args) => runOsascript('osascript', args, { timeout: 5000 }),
+    fetchText: async (url, { timeoutMs } = {}) => {
+      const res = await fetch(url, {
+        signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          'Accept-Language': 'en',
+        },
+      });
+      if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+      return res.text();
+    },
+    system: process.platform,
+    buddyName: () => String(store.get('buddyName') ?? ''),
+  });
   const actions = createActions({
     helper,
     ai,
@@ -346,6 +373,8 @@ async function start(options = {}) {
     jobs, // Claude Code jobs in the person's projects
     // "Open Safari": the Mac's apps, opened as the Finder would. Windows has none (yet).
     apps: macApps,
+    quick,
+    mail,
     agent: agentRunner,
     eyes: macHands, // "what is this?" sees the whole screen and reads its text (null on Windows)
   });

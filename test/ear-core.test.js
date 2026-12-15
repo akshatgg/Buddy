@@ -93,6 +93,18 @@ test('with a model an undecided answer ends on quiet after the voice, not at 8 s
   assert.deepStrictEqual(b.timeUp(''), { text: '' }, 'nothing said: no, and nothing to the server');
 });
 
+test('in a quiet room, a soft 0.03 answer sets voice with VoiceTiming and goes to the server; without timing it does not', () => {
+  const timing = VoiceTiming.createVoiceTiming({ quietMs: 1500, nothingMs: 8000, maxMs: 10000 });
+  const withTiming = EarCore.createAnswerTurn({ decisive: decisive('send'), needsServer: true, timing });
+  for (let ms = 100; ms <= 1000; ms += 100) withTiming.feed(0.003, ms);
+  assert.strictEqual(withTiming.feed(0.03, 1100), 'listen');
+  assert.deepStrictEqual(withTiming.timeUp('[unk]'), { audio: true });
+
+  const noTiming = EarCore.createAnswerTurn({ decisive: decisive('send'), needsServer: true });
+  noTiming.feed(0.03, 1100);
+  assert.deepStrictEqual(noTiming.timeUp('[unk]'), { text: '[unk]' });
+});
+
 // ---- the wake turn ("Hey <name>") ----
 
 test('the wake turn decides as wakeFrom does, for every case Android is checked with', () => {
@@ -113,9 +125,40 @@ test('the wake turn decides as wakeFrom does, for every case Android is checked 
 test('the wake turn says where the request begins: after the phrase, counted in samples from the keeper\'s start', () => {
   const turn = EarCore.createWakeTurn({ phrases: ['rahul', 'hey rahul'], floor: 0.6 });
   const said = { result: [{ word: 'hey', conf: 0.9, start: 1, end: 1.2 }, { word: 'rahul', conf: 0.8, start: 1.2, end: 1.6 }, { word: 'call', conf: 0.9, start: 1.7, end: 2 }] };
-  assert.deepStrictEqual(turn.result(said, 32000), { follows: true, fromSample: 32000 + 25600, phraseStartSec: 1, phraseEndSec: 1.6, phrase: { from: 46400, to: 59200 } });
+  assert.deepStrictEqual(turn.result(said, 32000), { follows: true, fromSample: 32000 + 25600, spokenToSample: 32000 + 32000, phraseStartSec: 1, phraseEndSec: 1.6, phrase: { from: 46400, to: 59200 } });
   assert.strictEqual(turn.result({ result: [] }, 0), null);
   assert.strictEqual(turn.result(null, 0), null);
+});
+
+test('the wake turn spokenToSample uses the last word end, falls back to nowSample, and is never before fromSample', () => {
+  const turn = EarCore.createWakeTurn({ phrases: ['hey rahul'], floor: 0.6 });
+  const missingEnd = { result: [{ word: 'hey', conf: 0.9, start: 1, end: 1.2 }, { word: 'rahul', conf: 0.8, start: 1.2, end: 1.6 }, { word: 'call', conf: 0.9, start: 1.7 }] };
+  assert.strictEqual(turn.result(missingEnd, 1000, 50000).spokenToSample, 50000);
+  const nanEnd = { result: [{ word: 'hey', conf: 0.9, start: 1, end: 1.2 }, { word: 'rahul', conf: 0.8, start: 1.2, end: 1.6 }, { word: 'call', conf: 0.9, start: 1.7, end: Number.NaN }] };
+  assert.strictEqual(turn.result(nanEnd, 1000, 50000).spokenToSample, 50000);
+  const earlierEnd = { result: [{ word: 'hey', conf: 0.9, start: 1, end: 1.2 }, { word: 'rahul', conf: 0.8, start: 1.2, end: 1.6 }, { word: 'call', conf: 0.9, start: 1.0, end: 1.1 }] };
+  const gotEarlier = turn.result(earlierEnd, 1000, 50000);
+  assert.strictEqual(gotEarlier.spokenToSample, gotEarlier.fromSample);
+  const gotEarlyNow = turn.result(missingEnd, 1000, 1000);
+  assert.strictEqual(gotEarlyNow.spokenToSample, gotEarlyNow.fromSample);
+});
+
+test('levelsOf computes RMS levels for full windows and a last part window of at least 160 samples', () => {
+  assert.deepStrictEqual(EarCore.levelsOf(new Int16Array(0)), []);
+  assert.deepStrictEqual(EarCore.levelsOf(new Int16Array(3200)), [0, 0]);
+  const square = new Int16Array(1600);
+  for (let i = 0; i < square.length; i++) square[i] = i % 2 === 0 ? 32767 : -32768;
+  const [sqLevel] = EarCore.levelsOf(square);
+  assert.ok(Math.abs(sqLevel - 1) < 1e-4, `expected ~1, got ${sqLevel}`);
+
+  assert.strictEqual(EarCore.levelsOf(new Int16Array(159)).length, 0);
+  assert.strictEqual(EarCore.levelsOf(new Int16Array(160)).length, 1);
+  assert.strictEqual(EarCore.levelsOf(new Int16Array(1600)).length, 1);
+  assert.strictEqual(EarCore.levelsOf(new Int16Array(1759)).length, 1);
+  assert.strictEqual(EarCore.levelsOf(new Int16Array(1760)).length, 2);
+  assert.strictEqual(EarCore.levelsOf(new Int16Array(3200)).length, 2);
+  assert.strictEqual(EarCore.levelsOf(new Int16Array(1000), 400).length, 3);
+  assert.strictEqual(EarCore.levelsOf(new Int16Array(900), 400).length, 2);
 });
 
 test('the page keeps copies of the shared phrase numbers and cut', () => {

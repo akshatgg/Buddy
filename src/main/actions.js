@@ -129,6 +129,8 @@ function createActions({
   talkBack = null,
   agent = null,
   eyes = null, // the Mac's hands: look() gives the whole screen and its text (agent/mac-hands.js)
+  quick = null,
+  mail = null,
   lock = { locked: () => false, unlocked: async () => true },
   userName = () => '',
   now = Date.now,
@@ -166,6 +168,7 @@ function createActions({
     return {
       app, items: [], nextId: 1, selection: '', notice: '', noticeFix: '', busy: false, talking: 0, lastPut: null, resumed: false, live: false,
       quiet: false, quietAt: 0, jobFelt: false, spoken: false, asking: null, followUps: 0, run: 0, speaking: false, listening: false, cancelWait: null, waitingFor: null, saying: 0, epoch: 0,
+      lastMail: null,
     };
   }
 
@@ -276,6 +279,7 @@ function createActions({
    * the panel shows it.
    */
   async function openPanel({ show = true } = {}) {
+    ai.warm?.(); // Claude Code is started ahead of the question that is coming (claude/run.js)
     const app = helper.lastApp;
     let selection = '';
     let notice = '';
@@ -456,12 +460,24 @@ function createActions({
    * when it stopped short (the reason is in the chat) or the chat was closed meanwhile.
    */
   async function answer(c, you) {
+    if (quick && !c.selection) {
+      const go = quick.try(you.text);
+      if (go) {
+        const r = await go();
+        if (c !== chat) return false;
+        if (r.ok) add(c, { type: 'event', text: r.event, buttons: [] });
+        else add(c, { type: 'buddy', say: '', text: r.line, notes: [], buttons: [] });
+        return r.ok;
+      }
+    }
     const asked = { message: you.text, history: historyBefore(c, you), facts: memory.facts(), appName: c.app?.name || '', userName: firstName() };
     if (jobs?.projects().length) asked.projects = jobs.projects().map((p) => p.name); // only when there are any
     if (system === 'darwin') asked.canMessage = true; // the Mac can message on WhatsApp; Windows cannot (yet)
     if (system === 'darwin') asked.canOpen = true; // the Mac opens apps
     if (system === 'darwin') asked.canCall = true; // the Mac makes WhatsApp calls (a phone call says it can't)
     if (agent) asked.canDo = true; // the Mac runs jobs on this computer (the "do" kind)
+    if (mail) asked.canMail = true;
+    if (mail && c.lastMail) asked.lastMail = c.lastMail;
     const sent = c.selection;
     const selection = sent ? { selection: sent } : {};
     let from = sent ? 'selection' : null; // where the text the answer works on came from
@@ -526,7 +542,7 @@ function createActions({
     }
     // The same for a call, an app to open, their calls or notifications: Buddy does these by itself, so only from
     // their own words.
-    if (second && ['call', 'open', 'calls', 'notifs', 'do'].includes(reply.kind)) {
+    if (second && ['call', 'open', 'calls', 'notifs', 'do', 'mail'].includes(reply.kind)) {
       add(c, { type: 'buddy', say: SECOND_ASK, text: '', notes: [], buttons: [] });
       return true;
     }
@@ -567,6 +583,7 @@ function createActions({
   /** The final answer: what it shows, and what Buddy does in the app. */
   async function finish(c, reply, from) {
     if (reply.kind === 'message') return startMessage(c, reply);
+    if (reply.kind === 'mail') return startMail(c, reply);
     if (['call', 'open', 'calls', 'notifs'].includes(reply.kind)
       && (system === 'win32' || reply.kind === 'calls' || reply.kind === 'notifs' || (reply.kind === 'call' && reply.how === 'phone'))) {
       return elsewhere(c, reply);
@@ -910,6 +927,13 @@ function createActions({
     if (reply.say) add(c, { type: 'buddy', say: reply.say, text: '', notes: [], buttons: [] });
     const found = apps.find(reply.app);
     if (found.kind !== 'one') {
+      const site = quick?.site(reply.app);
+      if (site) {
+        const problem = await quick.openSite(site);
+        if (problem) add(c, { type: 'buddy', say: '', text: `I couldn't open ${site.name}.`, notes: [], buttons: [] });
+        else add(c, { type: 'event', text: `✅ Opened ${site.name}`, buttons: [] });
+        return true;
+      }
       if (found.kind === 'none' && agent && store.get('agentOn') !== false) return startDo(c, { say: '', text: `Open the app "${reply.app}".` });
       add(c, { type: 'buddy', say: '', text: found.line, notes: [], buttons: [] });
       return true;
@@ -979,6 +1003,35 @@ function createActions({
     if (!found.answered) return false;
     if (found.name) add(c, { type: 'question', text: `To ${found.name}: ${reply.text}`, buttons: ['send-message', 'not-now'], message: { name: found.name, text: reply.text } });
     await comeBack(c);
+    return true;
+  }
+
+  /** Start a new mail draft (Gmail or mailto:), keeping it as `lastMail` so follow-up edits can update it. */
+  async function startMail(c, reply) {
+    const to = reply.to || '';
+    const subject = reply.subject || '';
+    const text = reply.text || '';
+    add(c, { type: 'buddy', say: reply.say, text, notes: [], buttons: ['copy'] });
+    if (!mail) return true;
+    const changed = Boolean(c.lastMail);
+    const r = await mail.start({ to, subject, text });
+    if (c !== chat) return false;
+    if (r.ok) {
+      c.lastMail = { to, subject, text };
+      const done = changed
+        ? '✅ I opened the changed mail. Close the old one.'
+        : to
+          ? `✅ Mail to ${to} is ready. Check it and press Send.`
+          : '✅ Your mail is ready. Add who it goes to and press Send.';
+      add(c, { type: 'event', text: done, buttons: [] });
+      if (r.bodyLeftOut) {
+        await clipboard.writeText(forClipboard(text));
+        if (c !== chat) return false;
+        add(c, { type: 'buddy', say: '', text: 'It was too long to put in. It is copied: press ⌘V in the mail.', notes: [], buttons: [] });
+      }
+    } else {
+      add(c, { type: 'buddy', say: '', text: "I couldn't open your mail.", notes: [], buttons: [] });
+    }
     return true;
   }
 

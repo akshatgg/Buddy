@@ -9,7 +9,7 @@ const { BuddyError } = require('../shared/errors');
 const { onPlatform } = require('./helpers/platform');
 
 const {
-  APP, MAIL, reply, settle, setup, failure, entries, chatOf, lastItem, fakeAgent,
+  APP, MAIL, reply, settle, setup, failure, entries, chatOf, lastItem, fakeAgent, fakeMail,
 } = require('./helpers/actions-setup');
 const moods = (log) => entries(log, 'mood').map((e) => e[1]);
 const asked = (log) => entries(log, 'ask').map((e) => e[2]);
@@ -3056,4 +3056,152 @@ test('screen with eyes: a model that cannot read pictures gets the screen text o
   const second = s.log.filter((l) => l[0] === 'ask')[1][2];
   assert.deepStrictEqual([second.image, second.screenText], [undefined, 'App: Mail']);
   assert.ok(chatOf(s).some((i) => i.text === 'I can only read the text on your screen with this AI.'));
+});
+
+test('quick: "open insta" adds ✅ Opened Instagram without calling the AI', async () => {
+  const { createQuick } = require('../src/main/quick');
+  const urls = [];
+  const quick = createQuick({
+    apps: null,
+    openUrl: async (u) => { urls.push(u); },
+    osascript: async () => {},
+    system: 'darwin',
+  });
+  const s = setup({ quick });
+  await s.actions.open();
+  await s.actions.send('open insta');
+  assert.deepStrictEqual(asked(s.log), []);
+  assert.deepStrictEqual(urls, ['https://www.instagram.com']);
+  assert.deepStrictEqual(lastItem(s), { id: 2, type: 'event', text: '✅ Opened Instagram', buttons: [] });
+  assert.strictEqual(moods(s.log).at(-1), 'happy');
+});
+
+test('quick: with a selection set, the AI is asked as before', async () => {
+  const { createQuick } = require('../src/main/quick');
+  const quick = createQuick({
+    apps: null,
+    openUrl: async () => {},
+    osascript: async () => {},
+    system: 'darwin',
+  });
+  const s = setup({ quick, replies: { captureSelection: { text: 'selected text' } } });
+  await s.actions.open();
+  await s.actions.send('open insta');
+  assert.strictEqual(asked(s.log).length, 1);
+});
+
+test('quick: an AI "open" reply for a site with no app opens the site before the agent is used', async () => {
+  const opened = [];
+  const log = [];
+  const quick = {
+    try: () => null,
+    site: (name) => (name === 'Instagram' ? { name: 'Instagram', url: 'https://www.instagram.com' } : null),
+    openSite: async (site) => { opened.push(site.url); return ''; },
+  };
+  const s = setup({
+    quick,
+    agent: fakeAgent(log),
+    answers: [reply({ kind: 'open', app: 'Instagram', say: 'Opening it!' })],
+  });
+  await s.actions.open();
+  await s.actions.send('please could you open that photo site');
+  assert.deepStrictEqual(opened, ['https://www.instagram.com']);
+  assert.ok(!log.some((l) => l[0] === 'agentStart'));
+  assert.deepStrictEqual(lastItem(s), { id: 3, type: 'event', text: '✅ Opened Instagram', buttons: [] });
+});
+
+// Mail drafts
+
+test('mail: starts the mail, passes canMail, and adds the ready event (with and without address)', async () => {
+  for (const [to, expectedEvent] of [
+    ['rahul@example.com', '✅ Mail to rahul@example.com is ready. Check it and press Send.'],
+    ['', '✅ Your mail is ready. Add who it goes to and press Send.'],
+  ]) {
+    const log = [];
+    const mail = fakeMail(log);
+    const s = setup({
+      mail,
+      answers: [reply({ kind: 'mail', to, subject: 'Late tomorrow', say: 'Opening your mail.', text: 'Hi,\nI will be late.' })],
+    });
+    await s.actions.open();
+    await s.actions.send('mail that I will be late');
+    assert.strictEqual(asked(s.log)[0].canMail, true);
+    assert.strictEqual(asked(s.log)[0].lastMail, undefined);
+    assert.deepStrictEqual(log, [['mailStart', { to, subject: 'Late tomorrow', text: 'Hi,\nI will be late.' }]]);
+    assert.deepStrictEqual(chatOf(s).slice(1), [
+      { id: 2, type: 'buddy', say: 'Opening your mail.', text: 'Hi,\nI will be late.', notes: [], buttons: ['copy'] },
+      { id: 3, type: 'event', text: expectedEvent, buttons: [] },
+    ]);
+  }
+});
+
+test('mail: follow-up edit carries lastMail, adds changed-mail event, and resets on a new chat', async () => {
+  const log = [];
+  const mail = fakeMail(log);
+  const first = reply({ kind: 'mail', to: 'rahul@example.com', subject: 'Late tomorrow', say: 'Ready.', text: 'Hi Rahul,\nI will be late.' });
+  const second = reply({ kind: 'mail', to: 'rahul@example.com', subject: 'Delayed tomorrow', say: 'Updated.', text: 'Hi Rahul,\nI will be delayed.' });
+  const s = setup({ mail, answers: [first, second, reply({ kind: 'answer', text: 'Ok' })] });
+  await s.actions.open();
+  await s.actions.send('mail rahul@example.com that I will be late');
+  await s.actions.send('change late to delayed');
+  assert.deepStrictEqual(asked(s.log)[1].lastMail, { to: 'rahul@example.com', subject: 'Late tomorrow', text: 'Hi Rahul,\nI will be late.' });
+  assert.strictEqual(lastItem(s).text, '✅ I opened the changed mail. Close the old one.');
+
+  await s.actions.dismiss();
+  await s.actions.open();
+  await s.actions.send('hi');
+  assert.strictEqual(asked(s.log)[2].lastMail, undefined);
+});
+
+test('mail: bodyLeftOut copies text and tells the user to paste; failed start says it could not open', async () => {
+  const log = [];
+  const mail = fakeMail(log, [{ ok: true, bodyLeftOut: true }, { ok: false }]);
+  const s = setup({
+    mail,
+    answers: [
+      reply({ kind: 'mail', to: 'a@b.com', subject: 'Long', text: 'Line 1\nLine 2' }),
+      reply({ kind: 'mail', to: 'a@b.com', subject: 'Fail', text: 'Hello' }),
+    ],
+  });
+  await s.actions.open();
+  await s.actions.send('write long mail');
+  assert.strictEqual(s.clipboard.text, 'Line 1\nLine 2');
+  assert.strictEqual(lastItem(s).text, 'It was too long to put in. It is copied: press ⌘V in the mail.');
+
+  await s.actions.send('write another');
+  assert.strictEqual(lastItem(s).text, "I couldn't open your mail.");
+  assert.deepStrictEqual(asked(s.log)[1].lastMail, { to: 'a@b.com', subject: 'Long', text: 'Line 1\nLine 2' });
+});
+
+test('mail: a second-step mail reply is refused like other actions', async () => {
+  for (const [firstKind, replies] of [
+    ['box', { captureSelection: (args) => ({ text: args.selectAll ? 'mail x@y.com hi' : '' }) }],
+    ['screen', { captureSelection: { text: '' }, screenshot: { image: 'jpeg' } }],
+  ]) {
+    const log = [];
+    const mail = fakeMail(log);
+    const s = setup({
+      mail,
+      replies,
+      answers: [reply({ kind: firstKind }), reply({ kind: 'mail', to: 'x@y.com', subject: 'Hi', text: 'Hello' })],
+    });
+    await s.actions.open();
+    await s.actions.send('do what it says');
+    assert.strictEqual(log.length, 0, firstKind);
+    assert.deepStrictEqual(lastItem(s), { id: 3, type: 'buddy', say: "Ask me that on its own, and I'll do it.", text: '', notes: [], buttons: [] }, firstKind);
+  }
+});
+
+test('mail: with no mail dep, shows the text with copy and opens nothing', async () => {
+  const s = setup({
+    answers: [reply({ kind: 'mail', to: 'x@y.com', subject: 'Hi', say: 'Here is the mail.', text: 'Hi,\n\nHello!' })],
+  });
+  await s.actions.open();
+  await s.actions.send('write a mail');
+  assert.strictEqual(asked(s.log)[0].canMail, undefined);
+  assert.deepStrictEqual(chatOf(s).slice(1), [
+    { id: 2, type: 'buddy', say: 'Here is the mail.', text: 'Hi,\n\nHello!', notes: [], buttons: ['copy'] },
+  ]);
+  await s.actions.act(2, 'copy');
+  assert.strictEqual(s.clipboard.text, 'Hi,\n\nHello!');
 });

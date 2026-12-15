@@ -3,7 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const {
-  createVoiceTiming, levelOf, recordingMime, listensOnOpen, SPEECH_LEVEL, QUIET_MS, MIN_SPEECH_MS, NOTHING_MS, MAX_MS,
+  createVoiceTiming, levelOf, recordingMime, listensOnOpen,
+  SPEECH_LEVEL, MIN_LEVEL, FLOOR_START, FLOOR_TIMES, FLOOR_RISE_MS, QUIET_MS, MIN_SPEECH_MS, NOTHING_MS, MAX_MS,
 } = require('../src/renderer/panel/voice-timing.js');
 
 const LOUD = 0.2;
@@ -21,6 +22,10 @@ function run(timing, from, to, level) {
 
 test('the numbers are the ones agreed', () => {
   assert.strictEqual(SPEECH_LEVEL, 0.06);
+  assert.strictEqual(MIN_LEVEL, 0.015);
+  assert.strictEqual(FLOOR_START, 0.01);
+  assert.strictEqual(FLOOR_TIMES, 3);
+  assert.strictEqual(FLOOR_RISE_MS, 1000);
   assert.strictEqual(QUIET_MS, 1500);
   assert.strictEqual(MIN_SPEECH_MS, 300);
   assert.strictEqual(NOTHING_MS, 8000);
@@ -52,12 +57,12 @@ test('a pause shorter than 1.5 s between words does not end it', () => {
   assert.strictEqual(out.get(4500), 'done');
 });
 
-test('a level just at the speech level counts as speech; one just under it does not', () => {
+test('a level just at the bar counts as speech; one just under it does not', () => {
   const loud = createVoiceTiming();
-  run(loud, 100, 300, SPEECH_LEVEL);
+  run(loud, 100, 300, loud.level());
   assert.strictEqual(loud.heardVoice(), true);
   const quiet = createVoiceTiming();
-  run(quiet, 100, 3000, SPEECH_LEVEL - 0.001);
+  run(quiet, 100, 3000, quiet.level() - 0.001);
   assert.strictEqual(quiet.heardVoice(), false);
 });
 
@@ -142,9 +147,71 @@ test('a long gap with no levels is not taken for that much speech', () => {
 
 test('a level that is not a number is quiet', () => {
   const timing = createVoiceTiming();
+  const startBar = timing.level();
   for (let ms = 100; ms <= 1000; ms += 100) assert.strictEqual(timing.feed(Number.NaN, ms), 'listen');
   assert.strictEqual(timing.feed(undefined, 1100), 'listen');
   assert.strictEqual(timing.heardVoice(), false);
+  assert.strictEqual(timing.level(), startBar);
+});
+
+test('in a quiet room, a soft voice at 0.03 for 1 s then quiet is heard and ends done after quietMs', () => {
+  const timing = createVoiceTiming();
+  run(timing, 100, 1000, 0.003);
+  assert.strictEqual(timing.level(), MIN_LEVEL);
+  const speech = run(timing, 1100, 2000, 0.03);
+  assert.ok([...speech.values()].every((answer) => answer === 'listen'));
+  assert.strictEqual(timing.heardVoice(), true);
+  const after = run(timing, 2100, 3500, 0.003);
+  assert.strictEqual(after.get(3400), 'listen');
+  assert.strictEqual(after.get(3500), 'done');
+});
+
+test('levels of 0.05 are a voice', () => {
+  const timing = createVoiceTiming();
+  run(timing, 100, 300, 0.05);
+  assert.strictEqual(timing.heardVoice(), true);
+});
+
+test('a steady 0.02 from the start is never a voice and ends nothing at nothingMs; then a 0.08 voice is heard', () => {
+  const timing = createVoiceTiming();
+  const out = run(timing, 100, NOTHING_MS, 0.02);
+  assert.strictEqual(out.get(NOTHING_MS - 100), 'listen');
+  assert.strictEqual(out.get(NOTHING_MS), 'nothing');
+  assert.strictEqual(timing.heardVoice(), false);
+  assert.ok(timing.level() > 0.059 && timing.level() <= SPEECH_LEVEL);
+
+  // With the floor raised by steady 0.02 (bar near 0.06), a 0.08 voice is still heard.
+  const noisy = createVoiceTiming();
+  run(noisy, 100, 5000, 0.02);
+  assert.strictEqual(noisy.heardVoice(), false);
+  assert.ok(noisy.level() > 0.059);
+  run(noisy, 5100, 5500, 0.08);
+  assert.strictEqual(noisy.heardVoice(), true);
+  const after = run(noisy, 5600, 7000, 0.02);
+  assert.strictEqual(after.get(6900), 'listen');
+  assert.strictEqual(after.get(7000), 'done');
+});
+
+test('a voice at 0.04 held for 5 s stays loud the whole time (the floor does not climb during speech)', () => {
+  const timing = createVoiceTiming();
+  const startBar = timing.level();
+  const out = run(timing, 100, 5000, 0.04);
+  assert.ok([...out.values()].every((answer) => answer === 'listen'));
+  assert.strictEqual(timing.heardVoice(), true);
+  assert.strictEqual(timing.level(), startBar);
+});
+
+test('the bar never goes above 0.06 nor below 0.015', () => {
+  const silent = createVoiceTiming();
+  run(silent, 100, 1000, 0);
+  assert.strictEqual(silent.level(), MIN_LEVEL);
+
+  const loudRoom = createVoiceTiming();
+  run(loudRoom, 100, 3000, 0.025);
+  assert.strictEqual(loudRoom.level(), SPEECH_LEVEL);
+  run(loudRoom, 3100, 6000, 0.05);
+  assert.strictEqual(loudRoom.level(), SPEECH_LEVEL);
+  assert.strictEqual(loudRoom.heardVoice(), false);
 });
 
 test('a fresh timing has heard nothing', () => {

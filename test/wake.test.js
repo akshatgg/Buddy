@@ -387,7 +387,7 @@ test('"Hey Buddy" with nothing after it: says Yes?, then listens with the reques
   s.wake.refresh();
   await s.handlers.woke(ASK);
   assert.deepStrictEqual(order(s), ['say Yes?', 'call listen', 'voice']);
-  assert.deepStrictEqual(s.log.find((l) => l[0] === 'call')[2], { ...MAC_REQUEST, settleMs: 250 });
+  assert.deepStrictEqual(s.log.find((l) => l[0] === 'call')[2], { ...MAC_REQUEST, settleMs: 250, early: true });
   assert.deepStrictEqual(s.log.filter((l) => l[0] === 'voice'), [['voice', 'call mom']]);
 });
 
@@ -586,4 +586,94 @@ test('a wake with no job running goes on as before', async (t) => {
   await s.handlers.request({ audio: 'AAAA' });
   assert.deepStrictEqual(stops, []);
   assert.ok(s.log.some((l) => l[0] === 'voice'));
+});
+
+// ---- early writing down ----
+
+test('a request the page had written down early is sent as those words, and nothing is written down a second time', async (t) => {
+  const s = setup(t);
+  s.wake.refresh();
+  let transcribed = 0;
+  s.actions.transcribe = async () => { transcribed += 1; return { text: 'something else' }; };
+  await s.handlers.request({ audio: null, phrase: 'AAAA', text: 'open chrome' });
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'voice'), [['voice', 'open chrome']]);
+  assert.strictEqual(transcribed, 0);
+  await s.handlers.request({ audio: null, text: null });
+  assert.strictEqual(s.log.filter((l) => l[0] === 'voice').length, 1, 'neither audio nor words: silent');
+});
+
+test('"Hey Buddy" alone: the request listened to after Yes? may come back as words, and they are sent once', async (t) => {
+  const s = setup(t, { listenResult: { text: 'play arijit singh' } });
+  s.wake.refresh();
+  let transcribed = 0;
+  s.actions.transcribe = async () => { transcribed += 1; return { text: 'x' }; };
+  await s.handlers.woke(ASK);
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'voice'), [['voice', 'play arijit singh']]);
+  assert.strictEqual(transcribed, 0);
+});
+
+test('early: a request being spoken is written down only when it would be accepted at the end', async (t) => {
+  const s = setup(t);
+  s.wake.refresh();
+  const written = [];
+  s.actions.transcribe = async (audio, mime) => { written.push([audio, mime]); return { text: ' open chrome ' }; };
+  assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG', phrase: 'AAAA' }), { ok: true, text: ' open chrome ' });
+  assert.deepStrictEqual(written, [['UklG', 'audio/wav']]);
+  assert.deepStrictEqual(await s.handlers.early({ audio: '' }), { ok: false });
+  assert.deepStrictEqual(await s.handlers.early(null), { ok: false });
+  s.state.busy = true;
+  assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG' }), { ok: false }, 'the chat is busy: nothing is sent');
+  s.state.busy = false;
+  s.wake.turn(true);
+  assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG' }), { ok: false }, 'a spoken turn runs');
+  s.wake.turn(false);
+  s.data.wakeOn = false;
+  assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG' }), { ok: false }, 'switched off');
+  assert.strictEqual(written.length, 1);
+  assert.deepStrictEqual(s.talk.said, [], 'an early check says nothing, not even the busy line');
+});
+
+test('early: a job running is not stopped by it, and nothing is written down', async (t) => {
+  const stopped = [];
+  const s = setup(t, { agent: { running: () => true, stop: (why) => stopped.push(why) } });
+  s.wake.refresh();
+  let transcribed = 0;
+  s.actions.transcribe = async () => { transcribed += 1; return { text: 'x' }; };
+  assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG', phrase: 'AAAA' }), { ok: false });
+  assert.deepStrictEqual(stopped, []);
+  assert.strictEqual(transcribed, 0);
+});
+
+test('early with only my voice: someone else is never written down, and the owner is checked once for both the early run and the request', async (t) => {
+  const seen = [];
+  const s = setup(t, { myVoice: { on: true, allow: (p) => { seen.push(p); return p === 'ME'; } } });
+  s.wake.refresh();
+  let transcribed = 0;
+  s.actions.transcribe = async () => { transcribed += 1; return { text: 'call mom' }; };
+  assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG', phrase: 'THEM' }), { ok: false });
+  assert.strictEqual(transcribed, 0);
+  assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG', phrase: 'ME' }), { ok: true, text: 'call mom' });
+  await s.handlers.request({ audio: null, phrase: 'ME', text: 'call mom' });
+  assert.deepStrictEqual(seen, ['THEM', 'ME'], 'the voice was checked once per phrase');
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'voice'), [['voice', 'call mom']]);
+  await s.handlers.request({ audio: null, phrase: 'THEM', text: 'call mom' });
+  assert.strictEqual(s.log.filter((l) => l[0] === 'voice').length, 1, 'words written down early for someone else are not sent');
+});
+
+test('early: a failed writing down is no answer, not an error', async (t) => {
+  const s = setup(t);
+  s.wake.refresh();
+  s.actions.transcribe = async () => { throw new Error('network'); };
+  assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG' }), { ok: false });
+});
+
+test('early: in the Yes? flow the request is written down early without a second voice check', async (t) => {
+  const seen = [];
+  const s = setup(t, { myVoice: { on: true, allow: (p) => { seen.push(p); return true; } } });
+  s.wake.refresh();
+  s.talk.onCall = () => { s.early = s.handlers.early({ audio: 'UklG' }); }; // the page asks while the request is listened to
+  s.actions.transcribe = async () => ({ text: 'call mom' });
+  await s.handlers.woke({ phrase: 'ME', asks: true });
+  assert.deepStrictEqual(await s.early, { ok: true, text: 'call mom' });
+  assert.deepStrictEqual(seen, ['ME']);
 });

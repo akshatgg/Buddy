@@ -195,7 +195,7 @@ test('the page\'s woke and request reach main\'s listeners, only from the ear\'s
   assert.deepStrictEqual(seen, [
     ['woke', { phrase: 'AAAA', asks: false }], ['woke', { phrase: null, asks: false }], ['woke', { phrase: null, asks: false }], ['woke', { phrase: null, asks: false }],
     ['woke', { phrase: 'AAAA', asks: true }], ['woke', { phrase: 'AAAA', asks: false }],
-    { audio: 'x', phrase: 'AAAA' }, { audio: null, phrase: null },
+    { audio: 'x', phrase: 'AAAA', text: null }, { audio: null, phrase: null, text: null },
   ]);
   ipcMain.emit('ear:woke', { sender: made[0].webContents }, { phrase: 'A'.repeat(128000) });
   assert.strictEqual(seen.at(-1)[1].phrase.length, 128000, 'the longest clip is kept');
@@ -227,7 +227,7 @@ test('an ear:request with no message at all is a request with no audio and no ph
   const seen = [];
   ear.on('request', (r) => seen.push(r));
   ipcMain.emit('ear:request', { sender: made[0].webContents }, null);
-  assert.deepStrictEqual(seen, [{ audio: null, phrase: null }]);
+  assert.deepStrictEqual(seen, [{ audio: null, phrase: null, text: null }]);
 });
 
 test('a window made only to list the voices is loaded quietly; any other is not', async (t) => {
@@ -260,4 +260,55 @@ test('once Buddy quits no window is made: the loop is not told the window went, 
   await ear.wake({ phrases: ['hey rahul', 'hey buddy'], floor: 0.6 });
   assert.deepStrictEqual(await ear.call('say', { text: 'Bye' }), { gone: true });
   assert.strictEqual(made.length, 1);
+});
+
+test('a request the page already had written down early arrives as its words, with no audio', async (t) => {
+  const { ear, made, ipcMain, tick } = setup(t);
+  await ear.wake({ phrases: ['hey buddy'], floor: 0.6 });
+  await tick();
+  const seen = [];
+  ear.on('request', (r) => seen.push(r));
+  const page = { sender: made[0].webContents };
+  ipcMain.emit('ear:request', page, { audio: null, phrase: 'AAAA', text: '  open chrome ' });
+  ipcMain.emit('ear:request', page, { audio: null, text: '   ' });
+  ipcMain.emit('ear:request', page, { audio: null, text: 5 });
+  ipcMain.emit('ear:request', page, { audio: null, text: 'x'.repeat(5000) });
+  ipcMain.emit('ear:request', { sender: {} }, { text: 'open chrome' });
+  assert.deepStrictEqual(seen, [
+    { audio: null, phrase: 'AAAA', text: 'open chrome' }, { audio: null, phrase: null, text: null },
+    { audio: null, phrase: null, text: null }, { audio: null, phrase: null, text: null },
+  ]);
+});
+
+test('ear:early hands a recording so far to main and answers its words, only for the ear page and only a recording', async (t) => {
+  const { ear, made, ipcMain, tick } = setup(t);
+  await ear.wake({ phrases: ['hey buddy'], floor: 0.6 });
+  await tick();
+  const asked = [];
+  ear.on('early', async (m) => { asked.push(m); return { ok: true, text: 'open chrome' }; });
+  const early = ipcMain.handlers['ear:early'];
+  const page = { sender: made[0].webContents };
+  assert.deepStrictEqual(await early(page, { audio: 'UklG', phrase: 'AAAA' }), { ok: true, text: 'open chrome' });
+  assert.deepStrictEqual(asked, [{ audio: 'UklG', phrase: 'AAAA' }]);
+  assert.deepStrictEqual(await early(page, { audio: 'UklG', phrase: 7 }), { ok: true, text: 'open chrome' });
+  assert.strictEqual(asked[1].phrase, null);
+  for (const bad of [null, {}, { audio: 5 }, { audio: '' }, { audio: 'x'.repeat(2_800_001) }]) assert.deepStrictEqual(await early(page, bad), { ok: false });
+  assert.deepStrictEqual(await early({ sender: {} }, { audio: 'UklG' }), { ok: false }, 'not the ear page');
+  assert.strictEqual(asked.length, 2, 'main was asked only for the two real ones');
+});
+
+test('ear:early answers not ok when main refuses, fails or has no listener', async (t) => {
+  const { ear, made, ipcMain, tick } = setup(t);
+  await ear.wake({ phrases: ['hey buddy'], floor: 0.6 });
+  await tick();
+  const page = { sender: made[0].webContents };
+  assert.deepStrictEqual(await ipcMain.handlers['ear:early'](page, { audio: 'UklG' }), { ok: false }, 'no listener');
+  let answer = { ok: false };
+  ear.on('early', async () => answer);
+  assert.deepStrictEqual(await ipcMain.handlers['ear:early'](page, { audio: 'UklG' }), { ok: false });
+  answer = { ok: true };
+  assert.deepStrictEqual(await ipcMain.handlers['ear:early'](page, { audio: 'UklG' }), { ok: false }, 'no words');
+  ear.on('early', async () => { throw new Error('x'); });
+  answer = { ok: true, text: 'a' };
+  assert.deepStrictEqual(await ipcMain.handlers['ear:early'](page, { audio: 'UklG' }), { ok: true, text: 'a' }, 'the first listener answers');
 });

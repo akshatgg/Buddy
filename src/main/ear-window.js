@@ -16,6 +16,10 @@ const CALL_LIMIT_MS = 120000; // a page that never answers is gone, whatever els
 // The longest phrase clip taken (MY_VOICE.maxPhraseMs of 16 kHz PCM16 as base64); a longer one is not a clip.
 const MAX_PHRASE_CHARS = Math.ceil((MY_VOICE.maxPhraseMs * 16 * 2) / 3) * 4;
 
+// The longest request taken for writing down early (as much as the page keeps of a recording: its words are a line or two).
+const EARLY_MAX_CHARS = 2_800_000;
+const TEXT_MAX = 4000; // words of a request that were already written down
+
 const phraseOf = (v) => (typeof v === 'string' && v.length <= MAX_PHRASE_CHARS ? v : null);
 
 function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null }) {
@@ -25,7 +29,7 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
   let kept = false;
   let nextId = 1;
   const pending = new Map(); // id -> { resolve, timer }
-  const listeners = { woke: [], request: [], gone: [] }; // main's ears on the wake loop (wake.js)
+  const listeners = { woke: [], request: [], early: [], gone: [] }; // main's ears on the wake loop (wake.js)
   let wakeArgs = null; // what the page was last told to listen for, sent again to a page made after a crash
   let quitting = false; // Buddy quits: no new window, and the loop is not told the window went
 
@@ -126,7 +130,22 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
     if (!mine(event?.sender)) return;
     const audio = msg && typeof msg.audio === 'string' && msg.audio ? msg.audio : null;
     const phrase = phraseOf(msg?.phrase);
-    for (const fn of listeners.request) fn({ audio, phrase });
+    // `text`: the words, when the page had them written down early (then there is no audio). Never longer than a request can be.
+    const text = msg && typeof msg.text === 'string' && msg.text.trim() && msg.text.length <= TEXT_MAX ? msg.text.trim() : null;
+    for (const fn of listeners.request) fn({ audio, phrase, text });
+  });
+  // The page has a request so far and asks for it to be written down before the person has finished (early writing down):
+  // main's listener decides whether that may be done at all (the checks a request gets) and answers { ok, text }.
+  ipcMain.handle('ear:early', async (event, msg) => {
+    try {
+      if (!mine(event?.sender) || !listeners.early.length) return { ok: false };
+      const audio = msg && typeof msg.audio === 'string' && msg.audio.length <= EARLY_MAX_CHARS ? msg.audio : null;
+      if (!audio) return { ok: false };
+      const r = await listeners.early[0]({ audio, phrase: phraseOf(msg?.phrase) });
+      return r && r.ok === true && typeof r.text === 'string' ? { ok: true, text: r.text } : { ok: false };
+    } catch {
+      return { ok: false };
+    }
   });
 
   ipcMain.on('ear:done', (event, msg) => {
@@ -167,7 +186,7 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
       clearTimeout(idleTimer);
       idleTimer = null;
     },
-    /** Listens for events from the wake loop: 'woke' ({ phrase, asks }), 'request' ({ audio, phrase }; audio may be null; phrase is base64 PCM16 of the wake phrase or null) and 'gone' (the window went while the loop ran). */
+    /** Listens for events from the wake loop: 'woke' ({ phrase, asks }), 'request' ({ audio, phrase, text }; audio may be null, text is the words when they were written down early; phrase is base64 PCM16 of the wake phrase or null), 'early' (async ({ audio, phrase }) => { ok, text }: the first listener answers) and 'gone' (the window went while the loop ran). */
     on(event, fn) {
       if (listeners[event]) listeners[event].push(fn);
     },

@@ -7,6 +7,7 @@
  */
 
 const { KEY_NAMES, KEY_MODIFIERS } = require('../keys');
+const rules = require('./platform-rules');
 
 const RISK_WORDS = [
   'send', 'post', 'publish', 'tweet', 'share', 'invite', 'submit', 'pay', 'pay now', 'buy', 'buy now', 'purchase',
@@ -25,32 +26,23 @@ const COMFORT_NAMES = ['dark', 'light', 'auto', 'appearance', 'focus'];
 const COMFORT_ROLES = ['switch', 'checkbox', 'slider', 'radio'];
 const CHANGE_ROLES = ['checkbox', 'switch', 'radio', 'slider', 'popup', 'combobox', 'menuitem', 'button', 'textfield', 'incrementor'];
 const BUTTON_ROLES = ['button', 'link', 'menuitem', 'menubutton'];
-const SETTINGS_APPS = ['com.apple.systempreferences', 'com.apple.Settings'];
-const INSTALL_APPS = ['com.apple.installer', 'com.apple.AppStore'];
-const MESSAGING_APPS = [
-  'com.apple.mail', 'com.apple.MobileSMS', 'net.whatsapp.WhatsApp', 'com.tinyspeck.slackmacgap', 'ru.keepcoder.Telegram',
-  'com.hnc.Discord', 'com.microsoft.teams2', 'com.microsoft.Outlook', 'org.whispersystems.signal-desktop', 'com.facebook.archon',
-  'com.tencent.xinWeChat', 'jp.naver.line.mac', 'com.viber.osx', 'com.skype.skype', 'us.zoom.xos',
-];
 const MESSAGING_NAMES = /^(wechat|line|viber|skype|zoom|zoom\.us|google chat)$/i;
 const MESSAGING_TITLES = ['gmail', 'outlook', 'whatsapp', 'slack', 'telegram', 'discord', 'messenger', 'linkedin', 'twitter', 'instagram', 'facebook', 'teams', 'mail', 'wechat', 'viber', 'skype', 'zoom', 'google chat'];
 const PAY_TITLES = ['bank', 'banking', 'checkout', 'payment', 'pay', 'upi', 'wallet', 'billing', 'card'];
-const PASSWORD_APPS = ['com.dashlane.dashlanephonefinal', 'com.dashlane.Dashlane', 'com.enpass.Enpass', 'io.enpass.Enpass', 'com.callpod.keepermac', 'com.nordpass.macos', 'com.protonpass.pass', 'ch.protonmail.pass', 'com.roboform.roboform', 'com.stickypassword.StickyPassword', 'com.1password.1password', 'com.agilebits.onepassword7', 'com.bitwarden.desktop', 'com.apple.keychainaccess', 'com.apple.Passwords', 'com.lastpass.LastPass', 'org.keepassxc.keepassxc'];
+const PASSWORD_APPS = rules.PASSWORD_APPS.mac; // the Mac's bundle ids, also what the helper leaves out of a screenshot
+const WINDOWS_PASSWORD_EXES = rules.PASSWORD_APPS.windows; // the same for the Windows helper (`excludeExes`)
 const PASSWORD_NAMES = /1password|bitwarden|keychain access|lastpass|dashlane|keepass|enpass|nordpass|proton pass|roboform|sticky password|keeper password|^keeper$|^passwords$/i;
-const SECRET_PATHS = /(^|[/\s])(\.ssh|\.gnupg|\.aws|\.netrc|\.pgpass|\.git-credentials|\.npmrc|\.kube|\.buddy-release|\.claude|\.vercel|\.config\/gcloud|\.env(\.[\w-]+)?|id_rsa[\w.]*|id_ed25519[\w.]*|id_ecdsa[\w.]*|logins\.json|key4\.db)([/\s]|$)|\.docker\/config\.json|\.config\/gh\/hosts\.yml|keychains?|login data|web data|cookies/i;
-const INSTALLER_FILES = /\.(pkg|mpkg|dmg|app|command|sh|tool|scpt|terminal|workflow|mobileconfig|prefpane|fileloc|webloc|jar|kext|scptd|inetloc|saver|qlgenerator|plugin|bundle)$/i;
-const TERMINAL_APPS = [
-  'com.apple.Terminal', 'com.googlecode.iterm2', 'dev.warp.Warp-Stable', 'dev.warp.Warp', 'com.apple.ScriptEditor2', 'com.mitchellh.ghostty',
-  'net.kovidgoyal.kitty', 'com.microsoft.VSCode', 'com.todesktop.230313mzl4w4u92', 'org.alacritty', 'co.zeit.hyper', 'org.tabby',
-  'com.github.wez.wezterm', 'com.apple.Automator', 'com.apple.shortcuts',
-];
+const SECRET_BASE = /(^|[/\s])(\.ssh|\.gnupg|\.aws|\.netrc|\.pgpass|\.git-credentials|\.npmrc|\.kube|\.buddy-release|\.claude|\.vercel|\.config\/gcloud|\.env(\.[\w-]+)?|id_rsa[\w.]*|id_ed25519[\w.]*|id_ecdsa[\w.]*|logins\.json|key4\.db)([/\s]|$)|\.docker\/config\.json|\.config\/gh\/hosts\.yml|keychains?|login data|web data|cookies/i;
+const SECRET_PATHS = new RegExp(`${SECRET_BASE.source}|${rules.SECRET_PATH_EXTRA}`, 'i'); // one list for every platform
+
 const TERMINAL_PREFIXES = ['com.jetbrains.'];
-const TERMINAL_NAMES = /^(terminal|iterm2?|warp|script editor|ghostty|kitty|visual studio code|code|cursor|alacritty|hyper|tabby|wezterm|automator|shortcuts|intellij idea.*|pycharm.*|webstorm|goland|clion|rider|phpstorm|rubymine|datagrip|android studio)$/i;
+const installerFiles = (platform) => rules.INSTALLER_FILES[platform];
+const lower = (id) => String(id || '').toLowerCase();
+const TERMINAL_NAMES = new RegExp(`^(terminal|iterm2?|warp|${rules.WINDOWS_TERMINAL_NAMES}|script editor|ghostty|kitty|visual studio code|code|cursor|alacritty|hyper|tabby|wezterm|automator|shortcuts|intellij idea.*|pycharm.*|webstorm|goland|clion|rider|phpstorm|rubymine|datagrip|android studio)$`, 'i');
 const TERMINAL_KEYS = ['up', 'down', 'left', 'right', 'escape', 'esc', 'pageup', 'pagedown', 'page up', 'page down'];
 const PASSWORD_PAGES = /bitwarden|1password|lastpass|dashlane|passwords\.google|google password manager|password manager/i;
-const SAFE_TYPES = ['open_app', 'open_settings', 'look', 'zoom', 'scroll', 'focus', 'wait', 'handover', 'ask_user', 'done', 'stuck'];
+const SAFE_TYPES = ['open_app', 'open_settings', 'look', 'zoom', 'scroll', 'focus', 'wait', 'handover', 'ask_user', 'done', 'stuck', 'back', 'home', 'recents', 'notifications_shade', 'quick_settings'];
 const DOWNLOAD_LINKS = /\.(dmg|pkg|mpkg|exe|msi|apk|zip)(\?|#|$)/i;
-const SAFE_SCHEMES = ['http:', 'https:', 'mailto:', 'x-apple.systempreferences:'];
 
 const READ_ONLY_COMMANDS = ['ls', 'pwd', 'cat', 'head', 'tail', 'wc', 'echo', 'date', 'cal', 'which', 'whoami', 'df', 'du', 'uptime', 'mdfind', 'find', 'sw_vers', 'uname', 'file', 'stat', 'sort', 'grep', 'open'];
 const NEVER_COMMANDS = [
@@ -96,14 +88,20 @@ const ask = (reason, question) => ({ risk: 'ask', reason, question });
 const never = (reason) => ({ risk: 'never', reason, question: '' });
 
 function isPasswordApp(app) {
-  return Boolean(app) && (PASSWORD_APPS.includes(app.id) || PASSWORD_NAMES.test(app.name || ''));
+  return Boolean(app) && (rules.ALL_PASSWORD_APPS.has(app.id) || rules.ALL_PASSWORD_APPS.has(lower(app.id)) || PASSWORD_NAMES.test(app.name || ''));
 }
 
 const unquote = (text) => String(text).replace(/["'\\]/g, '');
 
-/** A path made comparable: lower case, "~" and /Users/<name> become "~", "." and ".." resolved. Relative paths: null. */
-function normPath(path) {
-  let p = String(path || '').trim().toLowerCase();
+/**
+ * A path made comparable: lower case, "~" and /Users/<name> become "~", "." and ".." resolved. Relative paths: null. On
+ * Windows the path is the hands' view (forward slashes, /c/..., //server/...), and a UNC path keeps its two slashes.
+ */
+function normPath(path, platform = 'mac') {
+  const windows = platform === 'windows';
+  const given = windows && (/\\/.test(String(path)) || /^[a-z]:/i.test(String(path).trim())) ? rules.windowsPathView(path, '') : path;
+  let p = String(given || '').trim().toLowerCase();
+  if (windows && p.startsWith('//')) return `//${p.slice(2).split('/').filter((seg) => seg && seg !== '.').join('/')}`;
   p = p.replace(/^\/system\/volumes\/data(?=\/|$)/, '').replace(/^\/volumes\/macintosh hd(?=\/|$)/, '');
   if (p === '~' || p.startsWith('~/')) p = `/users/~${p.slice(1)}`;
   if (p === '') p = '/';
@@ -118,12 +116,12 @@ function normPath(path) {
   return home ? `~${home[1] || ''}` : full;
 }
 /** Any part starting with "." (raw or resolved), or anything under ~/Library: reading or writing it asks. */
-function hiddenPath(path) {
+function hiddenPath(path, platform = 'mac') {
   const dotted = (p) => String(p || '').split('/').some((seg) => seg.startsWith('.') && seg !== '.' && seg !== '..');
-  const n = normPath(path);
-  return dotted(unquote(path)) || dotted(n) || Boolean(n && /^~\/library(\/|$)/.test(n));
+  const n = normPath(path, platform);
+  return dotted(unquote(path)) || dotted(n) || Boolean(n && rules.HIDDEN_HOME_DIRS[platform].test(n));
 }
-const isSecretPath = (path) => SECRET_PATHS.test(unquote(path)) || SECRET_PATHS.test(normPath(path) || '');
+const isSecretPath = (path, platform = 'mac') => SECRET_PATHS.test(unquote(path)) || SECRET_PATHS.test(String(path).replace(/\\/g, '/')) || SECRET_PATHS.test(normPath(path, platform) || '');
 
 const webLink = (arg) => /^https?:\/\/[^\s'"]+$/i.test(arg);
 const PATH_WORD = /^[\w@%+,.:/~ -]+$/;
@@ -215,7 +213,7 @@ function checkArgs(cmd, args) {
     const urls = args.every((a) => webLink(a.text));
     if (urls) {
       for (const a of args) {
-        try { const u = new URL(a.text); if (DOWNLOAD_LINKS.test(u.pathname) || INSTALLER_FILES.test(u.pathname) || PASSWORD_PAGES.test(u.hostname)) return bad('it downloads an installer'); } catch { return bad(); }
+        try { const u = new URL(a.text); if (DOWNLOAD_LINKS.test(u.pathname) || rules.INSTALLER_FILES.mac.test(u.pathname) || PASSWORD_PAGES.test(u.hostname)) return bad('it downloads an installer'); } catch { return bad(); }
       }
       return '';
     }
@@ -240,7 +238,22 @@ function relativeArgs(cmd, args) {
  * few read-only commands with only their known flags and plain path arguments (`open` only with web links or one
  * folder). Anything else asks. Never: harmful commands, and any command that names a file with keys or passwords.
  */
-function commandRisk(command) {
+function powershellRisk(command) {
+  const r = rules.readPowerShell(command);
+  if (r.never) return { risk: 'never', reason: r.never };
+  if (SECRET_PATHS.test(String(command || '').replace(/\\/g, '/'))) return { risk: 'never', reason: 'that file holds keys or passwords' };
+  if (!r.plain) return { risk: 'ask', reason: 'the command can change things' };
+  for (const word of r.words) {
+    const p = rules.powershellPath(word);
+    if (!p) continue;
+    if (!p.absolute) return { risk: 'ask', reason: 'it uses a path I cannot check' };
+    if (p.hidden) return { risk: 'ask', reason: 'it looks in a hidden or system folder' };
+  }
+  return { risk: 'safe', reason: '' };
+}
+
+function commandRisk(command, platform = 'mac') {
+  if (platform === 'windows') return powershellRisk(command);
   const c = String(command || '');
   if (NEVER_COMMANDS.some((re) => re.test(c))) return { risk: 'never', reason: 'that command could harm the computer or show passwords' };
   if (SECRET_PATHS.test(unquote(c).toLowerCase())) return { risk: 'never', reason: 'that file holds keys or passwords' };
@@ -260,11 +273,13 @@ function commandRisk(command) {
 }
 
 function messaging(c) {
-  return MESSAGING_APPS.includes(c.app?.id) || MESSAGING_NAMES.test(c.app?.name || '') || hasWord(c.title, MESSAGING_TITLES);
+  return rules.ALL_MESSAGING_APPS.has(c.app?.id) || MESSAGING_NAMES.test(c.app?.name || '') || hasWord(c.title, MESSAGING_TITLES);
 }
 
-const inSettings = (c) => SETTINGS_APPS.includes(c.app?.id);
-const inTerminal = (c) => (Boolean(c.app) && (TERMINAL_APPS.includes(c.app.id) || TERMINAL_PREFIXES.some((x) => String(c.app.id || '').startsWith(x)) || TERMINAL_NAMES.test(c.app.name || '')))
+const inSettings = (c) => rules.SETTINGS_APPS[c.platform].includes(c.app?.id);
+const inInstallApp = (c) => rules.INSTALL_APPS[c.platform].includes(c.app?.id);
+const inPayApp = (c) => rules.PAY_APPS[c.platform].includes(c.app?.id);
+const inTerminal = (c) => (Boolean(c.app) && (rules.ALL_TERMINAL_APPS.has(c.app.id) || rules.ALL_TERMINAL_APPS.has(lower(c.app.id)) || TERMINAL_PREFIXES.some((x) => String(c.app.id || '').startsWith(x)) || TERMINAL_NAMES.test(c.app.name || '')))
   || /terminal/i.test(`${c.target?.role || ''} ${c.target?.subrole || ''} ${c.target?.description || ''}`);
 
 /** A comfort setting (spec §15): the right kind of control, a comfort name, and no risk word ("Reset Bluetooth…" asks). */
@@ -277,11 +292,10 @@ function comfortSetting(action, name, role) {
 /** Things the owner never lets Buddy do in Settings (spec §7.1, §7.4). */
 function settingsNever(action, name) {
   const p = plain(name);
-  if (/ buddy /.test(p)) return never("I don't change my own permissions");
-  if (/ firewall /.test(p)) return never("I don't change the firewall");
-  if (/ file ?vault /.test(p) && (action.on === false || / turn off /.test(p))) return never("I don't turn off FileVault");
-  if (/ gatekeeper | anywhere /.test(p)) return never("I don't change what apps may open");
-  return null;
+  const fileVault = / file ?vault /.test(p);
+  if (fileVault && (action.on === false || / turn off /.test(p))) return never("I don't turn off FileVault");
+  const found = rules.SETTINGS_NEVER.find((r) => p.includes(r.words));
+  return found ? never(found.why) : null;
 }
 
 /**
@@ -310,7 +324,7 @@ function elementRisk(action, c, target) {
       return ask('a system setting changes', `Change "${short(name || 'this setting')}" in System Settings?`);
     }
   }
-  if (INSTALL_APPS.includes(c.app?.id) && BUTTON_ROLES.includes(role)) {
+  if (inInstallApp(c) && BUTTON_ROLES.includes(role)) {
     return ask('it installs or buys', `Click "${short(name || 'this')}" in ${app}?`);
   }
   if (hasWord(c.title, PAY_TITLES) && BUTTON_ROLES.includes(role)) {
@@ -320,57 +334,60 @@ function elementRisk(action, c, target) {
 }
 
 const underHome = (n) => n === '~' || n.startsWith('~/');
-const SYSTEM_DIRS = /^\/(system|library|applications|usr|bin|sbin|etc|private|var|opt)(\/|$)/;
 
 /** Where a file would be written: dotfiles and ~/Library run code at login, system folders change the Mac, relative paths are unknown. */
-function writeTargetRisk(path) {
-  const n = normPath(path);
+function writeTargetRisk(path, platform = 'mac') {
+  const n = normPath(path, platform);
   if (n === null) return pathAsk('it is not clear where this goes', path, (w) => `Change files in ${w}?`);
-  if (SYSTEM_DIRS.test(n)) return pathAsk('it changes system folders', path, (w) => `Change files in ${w}?`);
-  if (underHome(n) && (/^~\/library(\/|$)/.test(n) || /^~\/\.[^/]/.test(n))) return pathAsk('it can run code at login', path, (w) => `Change files in ${w}?`);
+  if (rules.SYSTEM_DIRS[platform].test(n)) return pathAsk('it changes system folders', path, (w) => `Change files in ${w}?`);
+  if (underHome(n) && (rules.LOGIN_DIRS[platform].test(n) || /^~\/\.[^/]/.test(n))) return pathAsk('it can run code at login', path, (w) => `Change files in ${w}?`);
   return null;
 }
 
-const relative = (p) => normPath(p) === null;
+const relative = (p, platform = 'mac') => normPath(p, platform) === null;
 
 function filesRisk(action, c) {
+  const pf = c.platform;
   for (const p of [action.path, action.to]) {
-    if (p && isSecretPath(p)) return never('that file holds keys or passwords');
+    if (p && isSecretPath(p, pf)) return never('that file holds keys or passwords');
   }
   for (const p of [action.path, action.to]) {
-    if (p && relative(p)) return pathAsk('it is not clear where this is', p, (w) => `Use ${w}?`);
-    if (p && hiddenPath(p)) return pathAsk('it is a hidden or system folder', p, (w) => `Use ${w}?`);
+    if (p && relative(p, pf)) return pathAsk('it is not clear where this is', p, (w) => `Use ${w}?`);
+    if (p && pf === 'windows' && String(normPath(p, pf)).startsWith('//')) return pathAsk('it is on another computer', p, (w) => `Use ${w}?`);
+    if (p && hiddenPath(p, pf)) return pathAsk('it is a hidden or system folder', p, (w) => `Use ${w}?`);
   }
   if (action.op === 'trash') return pathAsk('it deletes', action.path, (w) => `Move ${w} to the Trash?`);
   const writes = ['copy', 'move', 'rename', 'write', 'new_folder'].includes(action.op);
   if (writes) {
     for (const p of [action.path, action.to]) {
-      const r = p ? writeTargetRisk(p) : null;
+      const r = p ? writeTargetRisk(p, pf) : null;
       if (r) return r;
     }
   }
   if (['copy', 'move', 'rename'].includes(action.op) && c.exists) return pathAsk('it replaces a file', action.to || '', (w) => `Replace ${w}?`);
   if (action.op === 'write' && c.exists) return pathAsk('it replaces a file', action.path, (w) => `Replace ${w}?`);
   if (['copy', 'move'].includes(action.op) && action.to) {
-    const to = normPath(action.to);
+    const to = normPath(action.to, pf);
     if (to && !underHome(to)) return pathAsk('it leaves your home folder', action.path, (w) => `Put ${w} outside your home folder?`);
   }
   return safe();
 }
 
-function urlRisk(url) {
+function urlRisk(url, platform = 'mac') {
   let parsed;
   try { parsed = new URL(url); } catch { return never('that is not a link'); }
   if (parsed.protocol === 'javascript:' || parsed.protocol === 'data:' || parsed.protocol === 'file:') return never('that kind of link is not allowed');
   if (PASSWORD_PAGES.test(parsed.hostname)) return never("I don't open password manager pages");
   if (parsed.protocol === 'tel:' || parsed.protocol === 'facetime:' || parsed.protocol === 'facetime-audio:') return fullAsk('it calls', decodeURIComponent(parsed.pathname), (t) => `Call ${t}?`, 'number');
   if (parsed.protocol === 'sms:') return fullAsk('it texts', decodeURIComponent(parsed.pathname), (t) => `Text ${t}?`, 'number');
-  if (!SAFE_SCHEMES.includes(parsed.protocol)) return fullAsk('it opens another app', url, (t) => `Open this link: ${t}?`, 'link');
-  if (/download/i.test(parsed.search) || DOWNLOAD_LINKS.test(parsed.pathname) || INSTALLER_FILES.test(parsed.pathname)) return ask('it downloads an installer', `Download ${short(base(parsed.pathname))}?`);
+  if (!rules.SAFE_SCHEMES[platform].includes(parsed.protocol)) return fullAsk('it opens another app', url, (t) => `Open this link: ${t}?`, 'link');
+  if (/download/i.test(parsed.search) || DOWNLOAD_LINKS.test(parsed.pathname) || installerFiles(platform).test(parsed.pathname)) return ask('it downloads an installer', `Download ${short(base(parsed.pathname))}?`);
   return safe();
 }
 
 function keysRisk(action, c) {
+  const winKey = c.platform === 'windows' ? rules.windowsKeyRule(action.combo) : null;
+  if (winKey) return winKey.risk === 'never' ? never(winKey.reason) : ask(winKey.reason, winKey.question);
   const parts = action.combo.toLowerCase().split('+').map((p) => p.trim());
   const key = parts.at(-1);
   const mods = parts.slice(0, -1);
@@ -392,7 +409,7 @@ function keysRisk(action, c) {
 
 function typedRisk(action, c) {
   if (inTerminal(c)) {
-    const r = commandRisk(action.text);
+    const r = commandRisk(action.text, c.platform);
     if (r.risk === 'never') return never(r.reason);
     return r.risk === 'ask' ? fullAsk(r.reason, action.text, (t) => `Type this command: ${t}?`, 'command') : safe();
   }
@@ -400,11 +417,17 @@ function typedRisk(action, c) {
   return null;
 }
 
-const ACTING = ['click', 'toggle', 'pick', 'click_at', 'keys', 'type', 'set_value', 'drag', 'menu', 'zoom'];
+const ACTING = ['click', 'long_press', 'toggle', 'pick', 'click_at', 'keys', 'type', 'set_value', 'drag', 'swipe', 'menu', 'zoom'];
+// In a pay app these all ask: a tap may pay (spec 2026-12-18 §4.4).
+const PAY_ACTS = ['click', 'long_press', 'toggle', 'pick', 'click_at', 'swipe', 'type', 'set_value'];
 
 function baseRisk(action, c) {
   if (isPasswordApp(c.app)) return never("I don't touch password apps");
   if (ACTING.includes(action.type) && PASSWORD_PAGES.test(c.title)) return never("I don't touch password manager pages");
+  if (inPayApp(c) && PAY_ACTS.includes(action.type)) {
+    const typing = action.type === 'type' || action.type === 'set_value';
+    return ask('it may pay', `${typing ? 'Type' : 'Tap'} in ${c.app?.name || 'this app'}? It may pay.`);
+  }
   const target = c.target;
   switch (action.type) {
     case 'type':
@@ -415,6 +438,7 @@ function baseRisk(action, c) {
       return inSettings(c) ? elementRisk(action, c, target) : safe(); // spec §7.2(3): a settings change asks
     }
     case 'click':
+    case 'long_press':
     case 'toggle':
     case 'pick':
       return elementRisk(action, c, target);
@@ -423,6 +447,7 @@ function baseRisk(action, c) {
       if (c.dialog) return ask('a dialog is open', 'Click there in the dialog?');
       return inSettings(c) ? ask('a system setting may change', 'Click there in System Settings?') : safe();
     case 'drag':
+    case 'swipe':
       return hasWord(`${target?.name || ''} ${c.title}`, ['trash', 'bin']) ? ask('it deletes', 'Drag it to the Trash?') : safe();
     case 'keys':
       if (c.secure) return never("I don't type into password fields");
@@ -432,16 +457,16 @@ function baseRisk(action, c) {
       return hasWord(last, RISK_WORDS) ? ask(`"${last}" can't be undone`, `Use "${short(last)}" in ${c.app?.name || 'this app'}?`) : safe();
     }
     case 'run': {
-      const r = commandRisk(action.command);
+      const r = commandRisk(action.command, c.platform);
       if (r.risk === 'never') return never(r.reason);
       return r.risk === 'ask' ? fullAsk(r.reason, action.command, (t) => `Run this command: ${t}?`, 'command') : safe();
     }
     case 'files': return filesRisk(action, c);
-    case 'open_url': return urlRisk(action.url);
+    case 'open_url': return urlRisk(action.url, c.platform);
     case 'open_file': {
       const clean = String(action.path).replace(/\/+$/, '');
-      if (isSecretPath(clean)) return never('that file holds keys or passwords');
-      if (INSTALLER_FILES.test(clean)) return ask('it can install or run things', `Open "${base(clean)}"? It can install or run things.`);
+      if (isSecretPath(clean, c.platform)) return never('that file holds keys or passwords');
+      if (installerFiles(c.platform).test(clean)) return ask('it can install or run things', `Open "${base(clean)}"? It can install or run things.`);
       if (!/\.[A-Za-z0-9]{1,8}$/.test(base(clean))) return ask('it may be a program', `Open "${base(clean)}"? It may be a program.`);
       return safe();
     }
@@ -450,10 +475,10 @@ function baseRisk(action, c) {
   }
 }
 
-const CONTEXT_CHECKED = ['click', 'toggle', 'pick', 'click_at'];
+const CONTEXT_CHECKED = ['click', 'long_press', 'toggle', 'pick', 'click_at'];
 
 function riskOf(action, ctx = {}) {
-  const c = { app: null, title: '', target: null, dialog: '', exists: false, secure: false, risky: false, ...ctx };
+  const c = { app: null, title: '', target: null, dialog: '', exists: false, secure: false, risky: false, ...ctx, platform: rules.platformOf(ctx.platform) };
   const r = baseRisk(action, c);
   if (r.risk === 'safe') {
     const key = action.type === 'keys' ? action.combo.toLowerCase().split('+').pop().trim() : '';
@@ -466,4 +491,17 @@ function riskOf(action, ctx = {}) {
   return r;
 }
 
-module.exports = { PASSWORD_APPS, KEY_NAMES, KEY_MODIFIERS, riskOf, commandRisk, isPasswordApp, RISK_WORDS, COMFORT_WORDS, COMFORT_NAMES, COMFORT_ROLES, READ_ONLY_COMMANDS };
+const asRegExp = (re) => ({ source: re.source, flags: re.flags });
+/** Every list and pattern riskOf reads, as plain data, for a port (the Android app reads them from shared.json). */
+const SAFETY_DATA = Object.freeze({
+  riskWords: RISK_WORDS, comfortWords: COMFORT_WORDS, comfortNames: COMFORT_NAMES, comfortRoles: COMFORT_ROLES, changeRoles: CHANGE_ROLES, buttonRoles: BUTTON_ROLES,
+  messagingTitles: MESSAGING_TITLES, payTitles: PAY_TITLES, lookalikes: LOOKALIKES, questionMax: QUESTION_MAX, safeTypes: SAFE_TYPES, payActs: PAY_ACTS, acting: ACTING,
+  passwordNames: asRegExp(PASSWORD_NAMES), passwordPages: asRegExp(PASSWORD_PAGES), secretPaths: asRegExp(SECRET_PATHS), messagingNames: asRegExp(MESSAGING_NAMES),
+  downloadLinks: asRegExp(DOWNLOAD_LINKS), settingsNever: rules.SETTINGS_NEVER,
+  android: {
+    passwordApps: [...rules.ALL_PASSWORD_APPS], terminalApps: [...rules.ALL_TERMINAL_APPS], messagingApps: [...rules.ALL_MESSAGING_APPS], settingsApps: rules.SETTINGS_APPS.android,
+    installApps: rules.INSTALL_APPS.android, payApps: rules.PAY_APPS.android, safeSchemes: rules.SAFE_SCHEMES.android, installerFiles: asRegExp(rules.INSTALLER_FILES.android),
+  },
+});
+
+module.exports = { SAFETY_DATA, PASSWORD_APPS, WINDOWS_PASSWORD_EXES, KEY_NAMES, KEY_MODIFIERS, riskOf, commandRisk, isPasswordApp, RISK_WORDS, COMFORT_WORDS, COMFORT_NAMES, COMFORT_ROLES, READ_ONLY_COMMANDS };

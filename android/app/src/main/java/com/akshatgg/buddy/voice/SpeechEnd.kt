@@ -9,7 +9,7 @@ enum class End { LISTEN, DONE, NOTHING, TOO_LONG }
 /**
  * When listening ends, from how loud the microphone is: after `quietMs` of quiet that follows speech, after `nothingMs`
  * in which nothing was said, or at `maxMs`. A port of createVoiceTiming (src/renderer/panel/voice-timing.js), checked
- * against its cases (voice-early-cases.json). Feed it each level with the time it was measured (ms since listening began).
+ * against its cases (early-cases.json). Feed it each level with the time it was measured (ms since listening began).
  * Once it has ended, it stays so.
  *
  * What counts as a voice follows the room: the bar is three times the room's level, never under 0.015 and never over

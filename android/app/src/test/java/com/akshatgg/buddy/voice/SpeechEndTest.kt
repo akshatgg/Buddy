@@ -122,9 +122,9 @@ class SpeechEndTest {
         assertFalse(end.heardVoice)
     }
 
-    // ---- the JavaScript's own traces (voice-early-cases.json: timing) ----
+    // ---- the JavaScript's own traces (early-cases.json: timing) ----
 
-    private val cases = Json.parseToJsonElement(File("src/test/resources/voice-early-cases.json").readText()).jsonObject
+    private val cases = Json.parseToJsonElement(File("src/test/resources/early-cases.json").readText()).jsonObject
 
     @Test fun theNumbersAreTheJavaScriptsOwn() {
         val n = cases.getValue("timingNumbers").jsonObject

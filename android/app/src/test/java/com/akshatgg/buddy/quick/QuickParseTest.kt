@@ -8,6 +8,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -50,7 +52,7 @@ class QuickParseTest {
 
     @Test fun everyCaseIsParsedAsTheJavaScriptParsesIt() {
         val cases = root.getValue("cases").jsonArray.map { it.jsonObject }
-        assertEquals(555, cases.size)
+        assertTrue(cases.size >= 600)
         val wrong = ArrayList<String>()
         for (c in cases) {
             val text = c.getValue("text").jsonPrimitive.content
@@ -60,6 +62,22 @@ class QuickParseTest {
             if (want != got) wrong += "[${c.getValue("family").jsonPrimitive.content}] \"$text\" $names: want $want, got $got"
         }
         assertTrue("${wrong.size} of ${cases.size} cases differ:\n" + wrong.take(40).joinToString("\n"), wrong.isEmpty())
+    }
+
+    @Test fun everyChainIsSplitAsTheJavaScriptSplitsIt() {
+        val chains = root.getValue("chains").jsonArray.map { it.jsonObject }
+        assertTrue(chains.size >= 30 && chains.any { it.getValue("expected") is JsonNull })
+        val wrong = ArrayList<String>()
+        for (c in chains) {
+            val text = c.getValue("text").jsonPrimitive.content
+            val names = c.getValue("names").jsonArray.map { it.jsonPrimitive.content }
+            val want: JsonElement = c.getValue("expected")
+            val got: JsonElement = QuickParse.parseCommands(text, names)?.let { list -> JsonArray(list.map { it.json() }) } ?: JsonNull
+            if (want != got) wrong += "\"$text\" $names: want $want, got $got"
+        }
+        assertTrue("${wrong.size} of ${chains.size} chains differ:\n" + wrong.take(40).joinToString("\n"), wrong.isEmpty())
+        assertEquals(root.getValue("maxChain").jsonPrimitive.int, QuickParse.MAX_CHAIN)
+        assertEquals(root.getValue("againMs").jsonPrimitive.long, QuickParse.AGAIN_MS)
     }
 
     @Test fun theSitesAreTheJavaScriptsSites() {

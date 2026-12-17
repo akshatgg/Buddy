@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseStep, describe, MAC_ABILITIES, ACTION_TYPES, STEP_LIMITS } = require('../shared/agent/actions');
+const { parseStep, describe, MAC_ABILITIES, PHONE_ONLY, ACTION_TYPES, STEP_LIMITS } = require('../shared/agent/actions');
 
 const reply = (action, extra = {}) => JSON.stringify({ say: 'Clicking Appearance…', thought: 'It is there.', action, ...extra });
 
@@ -50,8 +50,8 @@ test('fields are cut to their limits; only known fields are kept; wait is at mos
   assert.deepStrictEqual(parseStep(reply({ type: 'drag', from: { x: 1, y: 2 }, to: { x: 3, y: 4 } })).action, { type: 'drag', from: { x: 1, y: 2 }, to: { x: 3, y: 4 } });
 });
 
-test('the Mac can do every action type', () => {
-  assert.deepStrictEqual([...MAC_ABILITIES].sort(), Object.keys(ACTION_TYPES).sort());
+test('the Mac can do every action type but the phone-only ones', () => {
+  assert.deepStrictEqual([...MAC_ABILITIES].sort(), Object.keys(ACTION_TYPES).filter((t) => !PHONE_ONLY.includes(t)).sort());
 });
 
 test('describe gives a short line for the log', () => {

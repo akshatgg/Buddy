@@ -7,8 +7,8 @@ const prompts = require('../shared/prompts');
 const { PROVIDER_IDS } = require('../shared/providers');
 const memoryRules = require('../shared/memory-rules');
 const memorySync = require('../shared/memory-sync');
-const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildEarlyCases, EARLY_TO, buildQuickCases, QUICK_TO } = require('../tools/sync-android-shared');
-const { parseQuick } = require('../shared/quick-parse');
+const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO } = require('../tools/sync-android-shared');
+const { parseQuick, parseCommands } = require('../shared/quick-parse');
 const { pickChat, pickLine } = require('../shared/message-pick');
 const { contactLine, appLine } = require('../shared/pick-lines');
 
@@ -26,6 +26,18 @@ test('shared.json holds every tone, the three system prompts and the refusals, a
   assert.equal(s.messages.writeEmpty, 'Tell me what to write first.');
   assert.match(s.messages.tooLongText, /over 8000 characters/);
   assert.deepEqual(s.providers.map((p) => p.id), PROVIDER_IDS);
+});
+
+test('shared.json holds what the parser reads, for the Kotlin port: the sites, the key names, how a chain is split', () => {
+  const { quick } = buildShared();
+  assert.deepEqual(quick.sites, require('../shared/quick-parse').SITES);
+  assert.deepEqual(quick.keys.names, [...require('../shared/keys').KEY_NAMES]);
+  assert.deepEqual(quick.keys.modifiers, require('../shared/keys').KEY_MODIFIERS);
+  const split = new RegExp(quick.multiSplit.source, quick.multiSplit.flags);
+  assert.deepEqual('open a and b, then c'.split(split), 'open a and b, then c'.split(require('../shared/quick-parse').MULTI_SPLIT_RE));
+  assert.deepEqual(quick.notInAChain, ['ui', 'again']);
+  assert.equal(quick.maxChain, 4);
+  assert.equal(quick.againMs, 15000);
 });
 
 test('shared.json holds the chat: its system prompt, kinds, limits and refusals, as buildPrompt makes them', () => {
@@ -101,8 +113,10 @@ test('quick-cases.json is up to date, and holds every case the parser must answe
   const cases = JSON.parse(fs.readFileSync(QUICK_TO, 'utf8'));
   assert.equal(cases.cases.length, require('../shared/quick-cases').CASES.length);
   for (const { text, names, expected } of cases.cases) assert.deepEqual(parseQuick(text, names), expected, text); // what was written down is what the parser says
+  assert.ok(cases.chains.length >= 30 && cases.chains.some((c) => c.expected?.length === 4) && cases.chains.some((c) => c.expected === null));
+  for (const { text, names, expected } of cases.chains) assert.deepEqual(parseCommands(text, names), expected, text);
   assert.ok(cases.cases.some((c) => c.expected === null) && cases.cases.some((c) => c.names.length) && cases.cases.some((c) => c.expected?.kind === 'ui'));
-  assert.deepEqual(Object.keys(cases).sort(), ['cases', 'keys', 'multiSplit', 'notInAChain', 'note', 'sites']);
+  assert.deepEqual(Object.keys(cases).sort(), ['againMs', 'cases', 'chains', 'keys', 'maxChain', 'multiSplit', 'notInAChain', 'note', 'sites']);
   assert.equal(cases.sites.instagram.url, 'https://www.instagram.com');
   assert.ok(cases.keys.names.includes('enter') && cases.keys.modifiers.includes('cmd'));
 });
@@ -115,12 +129,109 @@ test('my-voice-cases.json is up to date, and covers every setup step', () => {
   assert.ok(cases.isMe.length >= 4 && cases.spans.length >= 5 && cases.profiles.length >= 4);
 });
 
-test('voice-early-cases.json is up to date, and covers a start, a drop, a click and every way a listening ends', () => {
-  assert.equal(fs.readFileSync(EARLY_TO, 'utf8'), `${JSON.stringify(buildEarlyCases(), null, 2)}\n`);
+// ---- The agent (spec 2026-12-18 §4.5): the shared.json block, agent-cases.json, early-cases.json ----
+
+const { buildAgentCases, AGENT_TO, buildEarlyCases, EARLY_TO, buildAgentBlock } = require('../tools/sync-android-shared');
+const { SYSTEM_AGENT, agentPrompt, SETTINGS_PAGES, AGENT_LIMITS, agentMaxTokens } = require('../shared/agent/prompt');
+const { ABILITIES, BATCH_ENDERS, STEP_LIMITS, MAX_BATCH, parseSteps, createStepReader } = require('../shared/agent/actions');
+const { LOOP_LINES, FEEDBACK, WHY_DROPPED, LOOP_NUMBERS, CHANGE_CHECKED, NEEDS_PICTURE } = require('../shared/agent/loop');
+const { RANKS, ACTIONS_PER_STEP, rankOf } = require('../shared/agent/limits');
+const { riskOf } = require('../shared/agent/safety');
+const { gridToPixels } = require('../shared/agent/grid');
+const { RUNNER_LINES } = require('../shared/agent/runner-lines');
+const VoiceEarly = require('../src/renderer/panel/voice-early');
+
+test('shared.json holds the agent: the phone prompts whole, the limits, the lists, the words', () => {
+  const { agent } = JSON.parse(fs.readFileSync(TO, 'utf8'));
+  assert.deepEqual(agent, JSON.parse(JSON.stringify(buildAgentBlock())));
+  assert.equal(agent.system.pixels, SYSTEM_AGENT('android', { format: 2, coords: 'pixels' }));
+  assert.equal(agent.system.grid, SYSTEM_AGENT('android', { format: 2, coords: 'grid' }));
+  assert.notEqual(agent.system.pixels, agent.system.grid);
+  assert.equal(agent.maxTokens, agentMaxTokens(2));
+  assert.deepEqual(agent.limits, AGENT_LIMITS);
+  assert.deepEqual(agent.stepLimits, { ...STEP_LIMITS, maxBatch: MAX_BATCH });
+  assert.deepEqual(agent.ranks, RANKS);
+  assert.equal(agent.actionsPerStep, ACTIONS_PER_STEP);
+  assert.deepEqual(agent.abilities, ABILITIES.android);
+  assert.deepEqual(agent.batchEnders, BATCH_ENDERS);
+  assert.deepEqual(agent.changeChecked, CHANGE_CHECKED);
+  assert.deepEqual(agent.needsPicture, NEEDS_PICTURE);
+  assert.deepEqual(agent.loopLines, LOOP_LINES);
+  assert.deepEqual(agent.loopNumbers, LOOP_NUMBERS);
+  assert.deepEqual(agent.whyDropped, WHY_DROPPED);
+  assert.deepEqual(agent.settingsPages, SETTINGS_PAGES.android);
+  assert.deepEqual(agent.runnerLines, RUNNER_LINES.android);
+  // The words with a hole in them are templates: {what} is the step in a few words.
+  assert.equal(agent.feedback.noChange, FEEDBACK.noChange('{what}'));
+  assert.equal(agent.feedback.stillNoChange, FEEDBACK.stillNoChange('{what}'));
+  assert.equal(agent.feedback.stale, FEEDBACK.stale);
+  assert.match(agent.feedback.noChange, /\{what\}/);
+  // What riskOf reads: its lists for the phone, as data.
+  assert.ok(agent.safety.riskWords.includes('delete') && agent.safety.android.payApps.includes('net.one97.paytm'));
+  assert.deepEqual(agent.safety.android.settingsApps, ['com.android.settings', 'com.google.android.permissioncontroller', 'com.android.systemui']);
+  assert.match(agent.system.pixels, /uses an Android phone/);
+  for (const t of agent.abilities) assert.match(agent.system.pixels, new RegExp(`^- ${t}: `, 'm'));
+});
+
+test('agent-cases.json is up to date, and every answer in it is what the JavaScript says', async () => {
+  const built = await buildAgentCases();
+  assert.equal(fs.readFileSync(AGENT_TO, 'utf8'), `${JSON.stringify(built, null, 2)}\n`);
+  const cases = JSON.parse(fs.readFileSync(AGENT_TO, 'utf8'));
+  assert.deepEqual(Object.keys(cases), ['note', 'abilities', 'parseSteps', 'stepReader', 'riskOf', 'formatScreen', 'agentUser', 'limits', 'grid', 'loop']);
+  assert.deepEqual(cases.abilities, ABILITIES.android);
+  for (const c of cases.parseSteps) assert.deepEqual(parseSteps(c.text, { abilities: ABILITIES.android, grid: c.grid }), c.expect, c.name);
+  for (const c of cases.stepReader) {
+    const reader = createStepReader({ abilities: ABILITIES.android, grid: c.grid });
+    assert.deepEqual([...c.chunks.flatMap((chunk) => reader.push(chunk)), ...reader.end()], c.expect, c.name);
+  }
+  for (const c of cases.riskOf) assert.deepEqual(riskOf(c.action, c.ctx), c.expect, c.action.type);
+  for (const c of cases.agentUser) if (!c.expect.error) assert.equal(agentPrompt(c.input).user, c.expect.user, c.name);
+  for (const c of cases.limits.rankOf) assert.equal(rankOf(c.provider, c.model), c.rank);
+  for (const c of cases.grid.actions) assert.deepEqual(gridToPixels(c.action, cases.grid.size), c.pixels);
+});
+
+test('agent-cases.json covers every kind of step, risk, screen, error and way a job ends', () => {
+  const cases = JSON.parse(fs.readFileSync(AGENT_TO, 'utf8'));
+  const seen = new Set(cases.parseSteps.flatMap((c) => c.expect.steps.map((s) => s.action.type)));
+  for (const type of ['swipe', 'long_press', 'back', 'home', 'recents', 'notifications_shade', 'quick_settings', 'click_at', 'zoom', 'type', 'toggle', 'pick', 'done', 'stuck', 'ask_user', 'handover', 'open_settings', 'open_url', 'wait', 'look', 'scroll', 'click']) {
+    assert.ok(seen.has(type), type);
+  }
+  assert.ok(cases.parseSteps.some((c) => c.expect.dropped > 0) && cases.parseSteps.some((c) => c.expect.error) && cases.parseSteps.some((c) => c.grid && c.expect.error));
+  assert.ok(cases.stepReader.some((c) => c.expect.some((e) => e.dropped)) && cases.stepReader.some((c) => c.expect.some((e) => e.bad)) && cases.stepReader.some((c) => c.expect.some((e) => e.step)));
+  for (const risk of ['safe', 'ask', 'never']) assert.ok(cases.riskOf.filter((c) => c.expect.risk === risk).length >= 10, risk);
+  assert.ok(cases.riskOf.every((c) => c.ctx.platform === 'android'));
+  assert.ok(cases.riskOf.some((c) => c.expect.question === 'Tap in Paytm? It may pay.'));
+  assert.ok(cases.formatScreen.some((c) => c.coords === 'grid' && /@\d+,\d+/.test(c.expect)) && cases.formatScreen.some((c) => c.maxChars < 1000 && c.expect.length <= c.maxChars));
+  assert.ok(cases.agentUser.some((c) => c.expect.error) && cases.agentUser.some((c) => c.expect.image === 'IMG'));
+  assert.ok(cases.limits.rankOf.length >= 20 && cases.limits.limitsFor.length === 12 && cases.limits.warningFor.some((c) => c.warning === null));
+  assert.deepEqual(cases.grid.pixelsToGrid[1].grid, { x: 500, y: 500 });
+  const ends = new Set(cases.loop.map((c) => c.expect.end));
+  assert.deepEqual([...ends].sort(), ['done', 'error', 'limit', 'stopped', 'stuck']);
+  assert.ok(cases.loop.length >= 30);
+  for (const c of cases.loop) assert.ok(c.name && c.brain.length && c.observations.length && c.expect.end, c.name);
+});
+
+test('early-cases.json is up to date, and covers the gate, every way a listening ends and who wins the words', async () => {
+  const built = await buildEarlyCases();
+  assert.equal(fs.readFileSync(EARLY_TO, 'utf8'), `${JSON.stringify(built, null, 2)}\n`);
   const cases = JSON.parse(fs.readFileSync(EARLY_TO, 'utf8'));
-  const events = cases.runs.flatMap((r) => r.feeds.map((f) => f.event));
-  assert.ok(events.includes('start') && events.includes('again'));
+  assert.deepEqual(cases.constants, { pauseMs: VoiceEarly.PAUSE_MS, minSpeechMs: VoiceEarly.MIN_SPEECH_MS, maxRuns: VoiceEarly.MAX_RUNS, waitMs: VoiceEarly.WAIT_MS });
+  for (const c of cases.gate) {
+    const gate = VoiceEarly.createEarlyGate(c.options);
+    const answers = c.feeds.map(([level, ms]) => { const event = gate.feed(level, ms); return { event, valid: gate.valid() }; });
+    assert.deepEqual(answers, c.expect, c.name);
+  }
+  const gateEvents = new Set(cases.gate.flatMap((c) => c.expect.map((e) => e.event)));
+  assert.deepEqual([...gateEvents].sort((a, b) => String(a).localeCompare(String(b))), ['again', null, 'start']);
+  for (const c of cases.endOf) assert.deepEqual(VoiceEarly.endOf(c.why, { heardVoice: c.heardVoice, heardAny: c.heardAny }), c.expect);
+  for (const why of ['done', 'too-long', 'nothing', 'tap', 'release', 'hidden', 'mic-lost', 'cancel', 'typing', 'close', 'settings', 'reopened', 'claude']) assert.ok(cases.endOf.some((c) => c.why === why), why);
+  assert.ok(cases.endOf.some((c) => c.expect.say === 'nothing') && cases.endOf.some((c) => c.expect.say === 'mic') && cases.endOf.some((c) => c.expect.send === true));
+  assert.ok(cases.resolveWords.length >= 8);
+  for (const c of cases.resolveWords) assert.ok(c.name && c.expect.answer !== undefined, c.name);
+  assert.ok(cases.resolveWords.some((c) => c.expect.answer?.text === 'early words') && cases.resolveWords.some((c) => c.expect.answer?.text === 'whole recording'));
+  // The runs every 100 ms: a start, a drop, a click; the timing traces: every way a listening ends by itself.
+  const runEvents = new Set(cases.runs.flatMap((r) => r.feeds.map((f) => f.event)));
+  assert.ok(runEvents.has('start') && runEvents.has('again'));
   assert.ok(cases.runs.some((r) => r.feeds.every((f) => f.event === null)));
   assert.ok(cases.timing.length >= 15 && cases.timing.some((r) => r.feeds.some((f) => f.end === 'done')) && cases.timing.some((r) => r.feeds.some((f) => f.end === 'too-long')));
-  assert.ok(cases.ends.some((c) => c.end.send) && cases.ends.some((c) => c.end.say === 'nothing') && cases.ends.some((c) => c.end.say === 'mic'));
 });

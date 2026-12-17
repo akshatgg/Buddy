@@ -43,7 +43,7 @@ interface QuickDevice {
     fun mediaKey(change: String): Boolean
 }
 
-private const val AGAIN_MS = 15_000L // "again" within this long of the last volume or media act
+private const val AGAIN_MS = QuickParse.AGAIN_MS // "again" within this long of the last volume or media act
 private const val YOUTUBE_PKG = "com.google.android.youtube"
 private const val SPOTIFY_PKG = "com.spotify.music"
 
@@ -83,21 +83,10 @@ class QuickRunner(
     }
 
     private suspend fun tryText(text: String): QuickResult {
-        val s = QuickParse.cleanPhrase(text, names())
-        if (s.isEmpty()) return QuickResult.Pass
-        val single = QuickParse.parseCleaned(s) ?: QuickParse.parseType(text, names())
-        if (single != null) return runOne(single)
-
-        val parts = s.split(QuickParse.MULTI_SPLIT).map { it.trim() }
-        if (parts.size < 2 || parts.size > 4 || parts.any { it.isEmpty() }) return QuickResult.Pass
-        // A chain of asks is a task for the AI, unless every part is plain: an open, a search, volume or media.
-        val cmds = ArrayList<Quick>()
-        for ((i, part) in parts.withIndex()) {
-            var cmd = QuickParse.parseCleaned(part)
-            if (cmd == null && i > 0 && cmds[0] is Quick.Open) cmd = QuickParse.parseCleaned("open $part")
-            if (cmd == null || !QuickParse.inAChain(cmd) || !canChain(cmd)) return QuickResult.Pass
-            cmds += cmd
-        }
+        val cmds = QuickParse.parseCommands(text, names()) ?: return QuickResult.Pass
+        if (cmds.size == 1) return runOne(cmds[0])
+        // A chain of asks runs only when the phone can run every part; else the whole request is the AI's.
+        if (!cmds.all { canChain(it) }) return QuickResult.Pass
         val lines = ArrayList<String>()
         for (cmd in cmds) {
             when (val r = runOne(cmd)) {

@@ -4692,6 +4692,708 @@
       "text": "play hold on tight",
       "names": [],
       "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search for lofi",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "lofi"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google best laptops 2026",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "best laptops 2026"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search google for lofi",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "lofi"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google search for cheap flights",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "cheap flights"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "look up python tutorials",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "python tutorials"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search how to tie a tie on google",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "how to tie a tie"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "youtube pe lofi search karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi",
+        "play": false
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "weather dhundo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google kya hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google ka ceo kaun hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google kaise kaam karta hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search engine kaunsa best hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search history delete kaise kare",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search bar kaha hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search kaise karte hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "isme galti dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "is paragraph ki galtiyan dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "is sentence ka matlab dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "iska synonym dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "look up the reviews for it",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "look up more about this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search for more recipes like this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search for a good restaurant near me and book a table",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search karna hai mujhe divorce lawyer",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google karna sikhao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google what is the capital of france",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search who won the match",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "look up why the sky is blue",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search for where to eat",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google ke baare mein batao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search karke batao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search kar ke batao weather",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google se pucho",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play arijit singh album",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh album",
+        "play": true
+      }
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play call me maybe",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "call me maybe",
+        "play": true
+      }
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play stand by me",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "stand by me",
+        "play": true
+      }
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play kesariya",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play the weeknd",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "the weeknd",
+        "play": true
+      }
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play the role of my interviewer",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play role of a doctor",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play devil's advocate",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play antakshari with me",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play tic tac toe",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play 20 questions",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play along",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play chess with me",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play a game with me",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play along with me on youtube",
+      "names": [],
+      "expected": null
+    }
+  ],
+  "chains": [
+    {
+      "text": "open youtube and open spotify",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "spotify"
+        }
+      ]
+    },
+    {
+      "text": "open youtube and spotify",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "spotify"
+        }
+      ]
+    },
+    {
+      "text": "open insta and whatsapp",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "insta"
+        },
+        {
+          "kind": "open",
+          "target": "whatsapp"
+        }
+      ]
+    },
+    {
+      "text": "youtube kholo aur spotify kholo",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "spotify"
+        }
+      ]
+    },
+    {
+      "text": "open spotify and volume up",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "spotify"
+        },
+        {
+          "kind": "volume",
+          "change": "up"
+        }
+      ]
+    },
+    {
+      "text": "hey max, please open youtube, then insta, phir mute",
+      "names": [
+        "Max"
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "insta"
+        },
+        {
+          "kind": "volume",
+          "change": "mute"
+        }
+      ]
+    },
+    {
+      "text": "open youtube, insta, github, canva",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "insta"
+        },
+        {
+          "kind": "open",
+          "target": "github"
+        },
+        {
+          "kind": "open",
+          "target": "canva"
+        }
+      ]
+    },
+    {
+      "text": "open youtube, insta, github, canva, reddit",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "open youtube and play kesariya",
+      "names": [],
+      "expected": [
+        {
+          "kind": "search",
+          "where": "youtube",
+          "query": "kesariya",
+          "play": true
+        }
+      ]
+    },
+    {
+      "text": "open spotify and play kesariya",
+      "names": [],
+      "expected": [
+        {
+          "kind": "search",
+          "where": "spotify",
+          "query": "kesariya",
+          "play": true
+        }
+      ]
+    },
+    {
+      "text": "youtube kholo aur kesariya chalao",
+      "names": [],
+      "expected": [
+        {
+          "kind": "search",
+          "where": "youtube",
+          "query": "kesariya",
+          "play": true
+        }
+      ]
+    },
+    {
+      "text": "pause and next",
+      "names": [],
+      "expected": [
+        {
+          "kind": "media",
+          "change": "pause"
+        },
+        {
+          "kind": "media",
+          "change": "next"
+        }
+      ]
+    },
+    {
+      "text": "mute, then google weather in delhi",
+      "names": [],
+      "expected": [
+        {
+          "kind": "volume",
+          "change": "mute"
+        },
+        {
+          "kind": "search",
+          "where": "google",
+          "query": "weather in delhi"
+        }
+      ]
+    },
+    {
+      "text": "quit safari and open notes",
+      "names": [],
+      "expected": [
+        {
+          "kind": "quit",
+          "target": "safari"
+        },
+        {
+          "kind": "open",
+          "target": "notes"
+        }
+      ]
+    },
+    {
+      "text": "volume up",
+      "names": [],
+      "expected": [
+        {
+          "kind": "volume",
+          "change": "up"
+        }
+      ]
+    },
+    {
+      "text": "type hello",
+      "names": [],
+      "expected": [
+        {
+          "kind": "ui",
+          "act": "type",
+          "text": "hello"
+        }
+      ]
+    },
+    {
+      "text": "scroll down",
+      "names": [],
+      "expected": [
+        {
+          "kind": "ui",
+          "act": "scroll",
+          "dir": "down",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "text": "again",
+      "names": [],
+      "expected": [
+        {
+          "kind": "again",
+          "half": false
+        }
+      ]
+    },
+    {
+      "text": "open notes and scroll down",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "scroll down and open notes",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "open notes and press cmd t",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "again and mute",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "open notes and again",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "open notes and write a shopping list",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "notes"
+        },
+        {
+          "kind": "open",
+          "target": "write a shopping list"
+        }
+      ]
+    },
+    {
+      "text": "open the phone app and call Prince",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "phone"
+        },
+        {
+          "kind": "open",
+          "target": "call prince"
+        }
+      ]
+    },
+    {
+      "text": "open whatsapp and message Rahul",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "whatsapp"
+        },
+        {
+          "kind": "open",
+          "target": "message rahul"
+        }
+      ]
+    },
+    {
+      "text": "open youtube and play this song",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "play this song"
+        }
+      ]
+    },
+    {
+      "text": "open spotify and play this song",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "spotify"
+        },
+        {
+          "kind": "open",
+          "target": "play this song"
+        }
+      ]
+    },
+    {
+      "text": "open youtube and ",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "   ",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "how are you",
+      "names": [],
+      "expected": null
     }
   ],
   "sites": {
@@ -5003,5 +5705,7 @@
   "notInAChain": [
     "ui",
     "again"
-  ]
+  ],
+  "maxChain": 4,
+  "againMs": 15000
 }

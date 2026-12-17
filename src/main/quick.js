@@ -7,7 +7,7 @@
 
 const { riskOf, isPasswordApp } = require('../../shared/agent/safety');
 const {
-  parseQuick, parseCleaned, parseType, cleanPhrase, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN,
+  parseQuick, parseCommands, siteFor, searchUrl, clampVolume, SITES, AGAIN_MS,
 } = require('../../shared/quick-parse');
 const { ROLE_NAMES } = require('./agent/mac-hands');
 
@@ -21,7 +21,6 @@ const MEDIA_SPEC = {
 };
 
 const PROTECTED_QUIT = new Set(['Buddy', 'Finder']);
-const AGAIN_MS = 15_000;
 const BROWSER_NAME = /^(safari|google chrome|chrome|arc|firefox|microsoft edge|brave browser|opera|vivaldi|chromium|orion|zen|dia|comet|duckduckgo)\b/i;
 
 function volumeScript(cmd) {
@@ -372,26 +371,13 @@ function createQuick({
   };
 
   function tryText(text) {
-    const names = [buddyName()];
-    const s = cleanPhrase(text, names);
-    if (!s) return null;
-    const single = parseCleaned(s) || parseType(text, names);
-    if (single) return resolveCmd(single);
+    const commands = parseCommands(text, [buddyName()]);
+    if (!commands) return null;
+    if (commands.length === 1) return resolveCmd(commands[0]);
 
-    const parts = s.split(MULTI_SPLIT_RE).map((p) => p.trim());
-    if (parts.length < 2 || parts.length > 4 || parts.some((p) => !p)) return null;
-
-    // A chain of two asks is a task for the AI, unless every part is an open, search, volume, media or quit.
-    const firstCmd = parseCleaned(parts[0]);
-    if (!firstCmd || NOT_IN_A_CHAIN.has(firstCmd.kind)) return null;
-    const firstRun = resolveCmd(firstCmd);
-    if (!firstRun) return null;
-
-    const runners = [firstRun];
-    for (let i = 1; i < parts.length; i += 1) {
-      let cmd = parseCleaned(parts[i]);
-      if (!cmd && firstCmd.kind === 'open') cmd = parseCleaned(`open ${parts[i]}`);
-      if (!cmd || NOT_IN_A_CHAIN.has(cmd.kind)) return null;
+    // A chain of asks runs only when this platform can run every part; else the whole request is the AI's.
+    const runners = [];
+    for (const cmd of commands) {
       const run = resolveCmd(cmd);
       if (!run) return null;
       runners.push(run);

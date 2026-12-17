@@ -85,6 +85,15 @@ const DEICTIC_QUERIES = new Set([
 ]);
 // Hinglish "play" verbs ("X chalao", "X ka gaana bajao", "X sunao"); the English one is a leading "play".
 const HI_PLAY = 'chalao|chala do|chalado|bajao|baja do|bajado|lagao|laga do|lagado|sunao|suna do|sunado|play karo|play kar do|play kardo|play kro';
+// A Google search is only for plain words to look up. These make it a question or a task for the AI: Hindi grammar at the
+// front ("ka ceo kaun hai", "karna hai"), a question word, a word that points back ("isme", "this"), or a second ask.
+const SEARCH_HI_START = new Set(['ka', 'ki', 'ke', 'se', 'kya', 'kaise', 'karna', 'karke', 'pe']);
+const SEARCH_QUESTION_WORDS = new Set([
+  'kya', 'kaise', 'kaisa', 'kaisi', 'kaun', 'kaunsa', 'kaunsi', 'kaunse', 'kahan', 'kaha', 'kidhar', 'kab', 'kyun', 'kyu',
+  'what', 'how', 'who', 'why', 'where', 'when',
+]);
+const SEARCH_BACK_WORDS = new Set(['it', 'this', 'is', 'isme', 'iska', 'iski', 'iske', 'isko']);
+const SEARCH_THEN_TASK_RE = /(?:^| )(?:and|aur|then|phir|fir)\s+(?:book|order|buy|send|call|message|text|email|mail|open|close|remind|add|set|play|pay|reserve|schedule|download|share|tell|show|find)(?: |$)/;
 const HI_PLAY_RE = new RegExp(`^(?:${HI_PLAY})$`);
 const isPlayVerb = (verb) => verb === 'play' || HI_PLAY_RE.test(verb);
 const BROWSERS = {
@@ -116,6 +125,9 @@ const NOT_A_SONG_WORDS = new Set([
   'code', 'app', 'program', 'project', 'deploy', 'backup', 'class', 'call', 'phone', 'video', 'screen', 'share', 'sharing', 'mic', 'speaker',
   'timer', 'alarm', 'reminder', 'store', 'shop', 'dukaan', 'business', 'kaaam', 'padhai', 'office', 'zoom', 'meet', 'teams',
 ]);
+// Not songs: a role to play, a game or playing along ("play antakshari with me").
+const PLAY_ROLE_RE = /(?:^| )(?:role|advocate|along)(?: |$)|(?:^| )with me$/;
+const PLAY_GAME_RE = /^(?:(?:the|a) )?(?:antakshari|antakshri|chess|games?|tic[ -]tac[ -]toe|(?:20|twenty) questions)(?: |$)/;
 const SPOKEN_ASK_VERB_RE = /^(?:bajao|baja do|bajado|lagao|laga do|lagado|sunao|suna do|sunado)$/;
 const CHALAO_VERB_RE = /^(?:chalao|chala do|chalado)$/;
 const ENGLISH_PLAY_NOT_FIRST = new Set(['store', 'pause', 'again', 'back', 'with', 'chess', 'game', 'games', 'cricket']);
@@ -189,6 +201,16 @@ function validTarget(target) {
   const words = target.split(/\s+/);
   if (words.length > 4) return false;
   return !words.some((w) => CONNECTORS.has(w) || LOC_WORDS.has(w) || QUESTION_WORDS.has(w));
+}
+
+/** Whether the words are something to look up, not a question, not about "this", not a task with it. */
+function searchQueryOk(query) {
+  const words = query.split(/\s+/);
+  if (SEARCH_HI_START.has(words[0]) || (words[0] === 'kar' && words[1] === 'ke')) return false;
+  // "how to tie a tie" is a fine thing to look up; any other question word is a question for the AI.
+  const rest = words[0] === 'how' && words[1] === 'to' ? words.slice(2) : words;
+  if (rest.some((w) => SEARCH_QUESTION_WORDS.has(w) || SEARCH_BACK_WORDS.has(w))) return false;
+  return !SEARCH_THEN_TASK_RE.test(query);
 }
 
 function validQuery(query, checkPersonal) {
@@ -317,6 +339,7 @@ function playQueryOk(query, strict = false) {
   const first = words[0] === 'the' && words.length > 1 ? words[1] : words[0];
   if (PLAY_FIRST_REJECT.has(first)) return false;
   if (words.every((w) => GENERIC_MUSIC.has(w) || w === 'the')) return false;
+  if (PLAY_ROLE_RE.test(query) || PLAY_GAME_RE.test(query)) return false;
   if (PLAY_TASK_RE.test(query) || PLAY_THEN_TASK_RE.test(query) || PLAY_I_SENT_RE.test(query)) return false;
   if (words.some((w) => NON_MUSIC_WORDS.has(w)) && !words.some((w) => MUSICY_WORDS.has(w))) return false;
   if (words.some((w) => PLAY_LOC_WORDS.has(w)) || /(?:^| )(?:on|from|via|using|through) \S+(?: \S+)?$/.test(query)) return false;
@@ -596,7 +619,7 @@ function parseCleaned(s) {
 
   const plainHinglishSearch = s.match(/^(.+?) (?:search karo|dhundo)$/);
   const gg = s.match(/^google (?:pe|par) (.+?) (?:search karo|dhundo)$/)
-    || s.match(/^(?:google search(?: for)?|google|look up|search for|search) (.+?)(?: on google)?$/)
+    || s.match(/^(?:google search(?: for)?|search google for|google|look up|search for|search) (.+?)(?: on google)?$/)
     || s.match(/^(.+?) google karo$/)
     || plainHinglishSearch;
   if (gg) {
@@ -605,7 +628,7 @@ function parseCleaned(s) {
     if (gg === plainHinglishSearch && !hasGoogle && query.split(/\s+/).some((w) => HINGLISH_LOC_WORDS.has(w))) {
       return null;
     }
-    return validQuery(query, !hasGoogle) ? { kind: 'search', where: 'google', query } : null;
+    return validQuery(query, !hasGoogle) && searchQueryOk(query) ? { kind: 'search', where: 'google', query } : null;
   }
 
   const quit = s.match(/^(?:quit|close|exit) (.+)$/);
@@ -622,10 +645,39 @@ function parseQuick(text, names = []) {
   return parseCleaned(cleanPhrase(text, names)) || parseType(text, names);
 }
 
+/**
+ * A whole request as the commands to run in order: one command ("open youtube" -> [that]), or a chain of two to four
+ * ("open youtube and spotify", "open insta, then mute"). null when it is for the AI: nothing matched, a part is not a
+ * plain command, a part is a key, scroll, click, type or "again" (those are one act on their own), or there are more than
+ * four parts. A later part with no verb of its own takes the first part's "open". The platform runs the list in order and
+ * leaves the whole request to the AI if it cannot run any one command in it.
+ */
+function parseCommands(text, names = []) {
+  const s = cleanPhrase(text, names);
+  if (!s) return null;
+  const single = parseCleaned(s) || parseType(text, names);
+  if (single) return [single];
+
+  const parts = s.split(MULTI_SPLIT_RE).map((part) => part.trim());
+  if (parts.length < 2 || parts.length > MAX_CHAIN || parts.some((part) => !part)) return null;
+  const first = parseCleaned(parts[0]);
+  if (!first || NOT_IN_A_CHAIN.has(first.kind)) return null;
+  const commands = [first];
+  for (const part of parts.slice(1)) {
+    let cmd = parseCleaned(part);
+    if (!cmd && first.kind === 'open') cmd = parseCleaned(`open ${part}`);
+    if (!cmd || NOT_IN_A_CHAIN.has(cmd.kind)) return null;
+    commands.push(cmd);
+  }
+  return commands;
+}
+
 // A chain of asks is for the AI when any one of them is one of these kinds.
 const NOT_IN_A_CHAIN = new Set(['ui', 'again']);
+const MAX_CHAIN = 4; // the most commands in one request
+const AGAIN_MS = 15_000; // "again" repeats the last scroll, volume or media act this long after it
 
 module.exports = {
-  parseQuick, parseCleaned, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN,
+  parseQuick, parseCommands, parseCleaned, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN, MAX_CHAIN, AGAIN_MS,
   KEY_NAMES, KEY_MODIFIERS,
 };

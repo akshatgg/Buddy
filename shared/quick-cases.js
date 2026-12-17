@@ -739,7 +739,113 @@ const EXTRA = {
   },
 };
 
-const FAMILIES = { ...PHRASES, ...BASICS, ...EXTRA };
+// Typed asks that are for the AI, not a search or a song: questions, Hinglish grammar, "it" and "this", roles and games.
+const TIGHT = {
+  'searches that are questions or about something said before': {
+    yes: [
+      ['search for lofi', google('lofi')],
+      ['google best laptops 2026', google('best laptops 2026')],
+      ['search google for lofi', google('lofi')],
+      ['google search for cheap flights', google('cheap flights')],
+      ['look up python tutorials', google('python tutorials')],
+      ['search how to tie a tie on google', google('how to tie a tie')],
+      ['youtube pe lofi search karo', yt('lofi', false)],
+      ['weather dhundo', google('weather')],
+    ],
+    no: [
+      'google kya hai',
+      'google ka ceo kaun hai',
+      'google kaise kaam karta hai',
+      'search engine kaunsa best hai',
+      'search history delete kaise kare',
+      'search bar kaha hai',
+      'search kaise karte hai',
+      'isme galti dhundo',
+      'is paragraph ki galtiyan dhundo',
+      'is sentence ka matlab dhundo',
+      'iska synonym dhundo',
+      'look up the reviews for it',
+      'look up more about this',
+      'search for more recipes like this',
+      'search for a good restaurant near me and book a table',
+      'search karna hai mujhe divorce lawyer',
+      'google karna sikhao',
+      'google what is the capital of france',
+      'search who won the match',
+      'look up why the sky is blue',
+      'search for where to eat',
+      'google ke baare mein batao',
+      'search karke batao',
+      'search kar ke batao weather',
+      'google se pucho',
+    ],
+  },
+  'plays that are roles, games or company': {
+    yes: [
+      ['play arijit singh album', yt('arijit singh album')],
+      ['play call me maybe', yt('call me maybe')],
+      ['play stand by me', yt('stand by me')],
+      ['play kesariya', yt('kesariya')],
+      ['play the weeknd', yt('the weeknd')],
+    ],
+    no: [
+      'play the role of my interviewer',
+      'play role of a doctor',
+      "play devil's advocate",
+      'play antakshari with me',
+      'play tic tac toe',
+      'play 20 questions',
+      'play along',
+      'play chess with me',
+      'play a game with me',
+      'play along with me on youtube',
+    ],
+  },
+};
+
+const FAMILIES = { ...PHRASES, ...BASICS, ...EXTRA, ...TIGHT };
+
+/**
+ * Whole requests, for parseCommands: { text, names, expected }, where expected is the list of commands run in order, or
+ * null when the request goes to the AI (a part that is not a plain command, a "ui" or "again" part, more than four parts).
+ * A list can still go to the AI: the platform answers null for a command it cannot run (an "open" of something that is no app
+ * or site), and then the whole request is the AI's.
+ */
+const CHAINS = [
+  ['open youtube and open spotify', [open('youtube'), open('spotify')]],
+  ['open youtube and spotify', [open('youtube'), open('spotify')]],
+  ['open insta and whatsapp', [open('insta'), open('whatsapp')]],
+  ['youtube kholo aur spotify kholo', [open('youtube'), open('spotify')]],
+  ['open spotify and volume up', [open('spotify'), vol('up')]],
+  ['hey max, please open youtube, then insta, phir mute', [open('youtube'), open('insta'), vol('mute')], ['Max']],
+  ['open youtube, insta, github, canva', [open('youtube'), open('insta'), open('github'), open('canva')]],
+  ['open youtube, insta, github, canva, reddit', null],
+  ['open youtube and play kesariya', [yt('kesariya')]],
+  ['open spotify and play kesariya', [sp('kesariya')]],
+  ['youtube kholo aur kesariya chalao', [yt('kesariya')]],
+  ['pause and next', [media('pause'), media('next')]],
+  ['mute, then google weather in delhi', [vol('mute'), google('weather in delhi')]],
+  ['quit safari and open notes', [quit('safari'), open('notes')]],
+  ['volume up', [vol('up')]],
+  ['type hello', [type('hello')]],
+  ['scroll down', [scroll('down', 2)]],
+  ['again', [again()]],
+  ['open notes and scroll down', null],
+  ['scroll down and open notes', null],
+  ['open notes and press cmd t', null],
+  ['again and mute', null],
+  ['open notes and again', null],
+  // These parse as two opens: the second target is no app or site, so the platform's resolver says no and the AI takes it.
+  ['open notes and write a shopping list', [open('notes'), open('write a shopping list')]],
+  ['open the phone app and call Prince', [open('phone'), open('call prince')]],
+  ['open whatsapp and message Rahul', [open('whatsapp'), open('message rahul')]],
+  ['open youtube and play this song', [open('youtube'), open('play this song')]],
+  ['open spotify and play this song', [open('spotify'), open('play this song')]],
+  ['open youtube and ', null],
+  ['', null],
+  ['   ', null],
+  ['how are you', null],
+].map(([text, expected, names = []]) => ({ text, names, expected }));
 
 /** Every case, flat: { family, text, names, expected } (expected is null when the parser must not match). */
 const CASES = Object.entries(FAMILIES).flatMap(([family, { yes, no }]) => [
@@ -750,4 +856,4 @@ const CASES = Object.entries(FAMILIES).flatMap(([family, { yes, no }]) => [
   }),
 ]);
 
-module.exports = { FAMILIES, PHRASES, CASES, helpers: { open, quit, google, yt, sp, vol, media, keys, scroll, press, type, click, again, find } };
+module.exports = { FAMILIES, PHRASES, CASES, CHAINS, helpers: { open, quit, google, yt, sp, vol, media, keys, scroll, press, type, click, again, find } };

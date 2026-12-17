@@ -26,14 +26,14 @@ import java.io.File
 /** The early writing down (src/renderer/panel/voice-early.js, test/voice-early.test.js), on the phone. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoiceEarlyTest {
-    private val root = Json.parseToJsonElement(File("src/test/resources/voice-early-cases.json").readText()).jsonObject
+    private val root = Json.parseToJsonElement(File("src/test/resources/early-cases.json").readText()).jsonObject
 
     private val loud = 0.2
     private val soft = 0.009
     private val room = 0.002
 
     @Test fun theNumbersAreTheOnesTheJavaScriptHas() {
-        val n = root.getValue("numbers").jsonObject
+        val n = root.getValue("constants").jsonObject
         assertEquals(n.getValue("pauseMs").jsonPrimitive.long, VoiceEarly.PAUSE_MS)
         assertEquals(n.getValue("minSpeechMs").jsonPrimitive.long, VoiceEarly.MIN_SPEECH_MS)
         assertEquals(n.getValue("maxRuns").jsonPrimitive.int, VoiceEarly.MAX_RUNS)
@@ -57,12 +57,38 @@ class VoiceEarlyTest {
         }
     }
 
+    @Test fun theGateAnswersTheJavaScriptsFeedsWithTheirOptions() {
+        val cases = root.getValue("gate").jsonArray.map { it.jsonObject }
+        assertTrue(cases.size >= 10)
+        for (c in cases) {
+            val name = c.getValue("name").jsonPrimitive.content
+            val o = c.getValue("options").jsonObject
+            val gate = EarlyGate(
+                o["pauseMs"]?.jsonPrimitive?.long ?: VoiceEarly.PAUSE_MS,
+                o["minSpeechMs"]?.jsonPrimitive?.long ?: VoiceEarly.MIN_SPEECH_MS,
+                o["maxRuns"]?.jsonPrimitive?.int ?: VoiceEarly.MAX_RUNS,
+            )
+            val feeds = c.getValue("feeds").jsonArray.map { it.jsonArray }
+            val expect = c.getValue("expect").jsonArray.map { it.jsonObject }
+            assertEquals(name, feeds.size, expect.size)
+            feeds.forEachIndexed { i, f ->
+                // JSON has no NaN: a level or a time that is not a number is null, and the gate ignores the feed either way.
+                val level = f[0].let { if (it is JsonNull) Double.NaN else it.jsonPrimitive.double }
+                val ms = f[1].let { if (it is JsonNull) null else it.jsonPrimitive.long }
+                val event = if (ms == null) gate.feed(Double.NaN, 0) else gate.feed(level, ms)
+                val want = expect[i].getValue("event").let { if (it is JsonNull) null else it.jsonPrimitive.content }
+                assertEquals("$name feed $i", want, event?.name?.lowercase())
+                assertEquals("$name valid at $i", expect[i].getValue("valid").jsonPrimitive.boolean, gate.valid)
+            }
+        }
+    }
+
     @Test fun everyWayAListeningEndsIsJudgedAsTheJavaScriptDoes() {
-        val ends = root.getValue("ends").jsonArray.map { it.jsonObject }
-        assertTrue(ends.size >= 30)
+        val ends = root.getValue("endOf").jsonArray.map { it.jsonObject }
+        assertTrue(ends.size >= 50)
         for (c in ends) {
             val why = c.getValue("why").jsonPrimitive.content
-            val e = c.getValue("end").jsonObject
+            val e = c.getValue("expect").jsonObject
             val say = e.getValue("say").let { if (it is JsonNull) null else it.jsonPrimitive.content }
             val got = VoiceEarly.endOf(why, c.getValue("heardVoice").jsonPrimitive.boolean, c.getValue("heardAny").jsonPrimitive.boolean)
             assertEquals("$why $c", EarlyEnd(e.getValue("send").jsonPrimitive.boolean, say), got)

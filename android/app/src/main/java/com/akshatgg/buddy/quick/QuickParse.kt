@@ -96,6 +96,9 @@ object QuickParse {
     /** A chain of asks is for the AI when any one of them is one of these kinds. */
     val NOT_IN_A_CHAIN = setOf("ui", "again")
 
+    const val MAX_CHAIN = 4 // the most commands in one request
+    const val AGAIN_MS = 15_000L // "again" repeats the last scroll, volume or media act this long after it
+
     const val MULTI_SPLIT_SOURCE = """(?:\s*,\s*(?:and then|then|and|aur|phir|fir)\s+|\s+(?:and then|then|and|aur|phir|fir)\s+|,\s+)"""
     val MULTI_SPLIT = Regex(MULTI_SPLIT_SOURCE)
 
@@ -125,6 +128,13 @@ object QuickParse {
         "ye", "yeh", "ye gaana", "yeh gaana", "is gaane ko",
     )
     // Hinglish "play" verbs ("X chalao", "X ka gaana bajao", "X sunao"); the English one is a leading "play".
+    private val SEARCH_HI_START = setOf("ka", "ki", "ke", "se", "kya", "kaise", "karna", "karke", "pe")
+    private val SEARCH_QUESTION_WORDS = setOf(
+        "kya", "kaise", "kaisa", "kaisi", "kaun", "kaunsa", "kaunsi", "kaunse", "kahan", "kaha", "kidhar", "kab", "kyun", "kyu",
+        "what", "how", "who", "why", "where", "when",
+    )
+    private val SEARCH_BACK_WORDS = setOf("it", "this", "is", "isme", "iska", "iski", "iske", "isko")
+    private val SEARCH_THEN_TASK_RE = r("""(?:^| )(?:and|aur|then|phir|fir)\s+(?:book|order|buy|send|call|message|text|email|mail|open|close|remind|add|set|play|pay|reserve|schedule|download|share|tell|show|find)(?: |$)""")
     private const val HI_PLAY = "chalao|chala do|chalado|bajao|baja do|bajado|lagao|laga do|lagado|sunao|suna do|sunado|play karo|play kar do|play kardo|play kro"
     private val HI_PLAY_RE = r("^(?:$HI_PLAY)$")
     private fun isPlayVerb(verb: String) = verb == "play" || HI_PLAY_RE.containsMatchIn(verb)
@@ -158,6 +168,9 @@ object QuickParse {
     private val SPOKEN_ASK_VERB_RE = r("""^(?:bajao|baja do|bajado|lagao|laga do|lagado|sunao|suna do|sunado)$""")
     private val CHALAO_VERB_RE = r("""^(?:chalao|chala do|chalado)$""")
     private val ENGLISH_PLAY_NOT_FIRST = setOf("store", "pause", "again", "back", "with", "chess", "game", "games", "cricket")
+    // Not songs: a role to play, a game or playing along ("play antakshari with me").
+    private val PLAY_ROLE_RE = r("""(?:^| )(?:role|advocate|along)(?: |$)|(?:^| )with me$""")
+    private val PLAY_GAME_RE = r("""^(?:(?:the|a) )?(?:antakshari|antakshri|chess|games?|tic[ -]tac[ -]toe|(?:20|twenty) questions)(?: |$)""")
     private val PLAY_TASK_RE = r("""(?:^| )(?:send|share|forward|bhej|bhejo|bhejna|whatsapp|email|mail|download|upload|remind|schedule|record|reply|save|sent|bheja|bheji)(?: |$)""")
     private val PLAY_SEQUENCE_RE = r("""(?:^| )(?:then|phir|fir|baad me|uske baad|after that)(?: |$)|[,&]""")
     private val PLAY_THEN_TASK_RE = r("""(?:^| )(?:and|aur)\s+(?:open|close|quit|call|set|turn|search|google|tell|volume|pause|stop|message|ping|remind|add|write|type|click|press|scroll|go|show|find)(?: |$)""")
@@ -232,6 +245,16 @@ object QuickParse {
         val words = target.split(WS)
         if (words.size > 4) return false
         return words.none { it in CONNECTORS || it in LOC_WORDS || it in QUESTION_WORDS }
+    }
+
+    /** Whether the words are something to look up, not a question, not about "this", not a task with it. */
+    private fun searchQueryOk(query: String): Boolean {
+        val words = query.split(WS)
+        if (words[0] in SEARCH_HI_START || (words[0] == "kar" && words.getOrNull(1) == "ke")) return false
+        // "how to tie a tie" is a fine thing to look up; any other question word is a question for the AI.
+        val rest = if (words[0] == "how" && words.getOrNull(1) == "to") words.drop(2) else words
+        if (rest.any { it in SEARCH_QUESTION_WORDS || it in SEARCH_BACK_WORDS }) return false
+        return !SEARCH_THEN_TASK_RE.containsMatchIn(query)
     }
 
     private fun validQuery(query: String, checkPersonal: Boolean): Boolean {
@@ -369,6 +392,7 @@ object QuickParse {
         val first = if (words[0] == "the" && words.size > 1) words[1] else words[0]
         if (first in PLAY_FIRST_REJECT) return false
         if (words.all { it in GENERIC_MUSIC || it == "the" }) return false
+        if (PLAY_ROLE_RE.containsMatchIn(query) || PLAY_GAME_RE.containsMatchIn(query)) return false
         if (PLAY_TASK_RE.containsMatchIn(query) || PLAY_THEN_TASK_RE.containsMatchIn(query) || PLAY_I_SENT_RE.containsMatchIn(query)) return false
         if (words.any { it in NON_MUSIC_WORDS } && words.none { it in MUSICY_WORDS }) return false
         if (words.any { it in PLAY_LOC_WORDS } || ON_FROM_RE.containsMatchIn(query)) return false
@@ -649,7 +673,7 @@ object QuickParse {
 
     private val PLAY_STORE = "play store"
     private val GOOGLE_1 = r("""^google (?:pe|par) (.+?) (?:search karo|dhundo)$""")
-    private val GOOGLE_2 = r("""^(?:google search(?: for)?|google|look up|search for|search) (.+?)(?: on google)?$""")
+    private val GOOGLE_2 = r("""^(?:google search(?: for)?|search google for|google|look up|search for|search) (.+?)(?: on google)?$""")
     private val GOOGLE_3 = r("""^(.+?) google karo$""")
     private val GOOGLE_4 = r("""^(.+?) (?:search karo|dhundo)$""")
     private val QUIT_RE = r("""^(?:quit|close|exit) (.+)$""")
@@ -688,7 +712,7 @@ object QuickParse {
             val query = jsTrim(gg[1]!!)
             val hasGoogle = s.split(WS).contains("google")
             if (gg === plainHinglishSearch && !hasGoogle && query.split(WS).any { it in HINGLISH_LOC_WORDS }) return null
-            return if (validQuery(query, !hasGoogle)) Quick.Search("google", query, null) else null
+            return if (validQuery(query, !hasGoogle) && searchQueryOk(query)) Quick.Search("google", query, null) else null
         }
 
         QUIT_RE.m(s)?.let { return targetResult(true, it[1]!!) }
@@ -701,6 +725,32 @@ object QuickParse {
 
     /** What the words are as an instant command, or null when they are a request for the AI. `names`: the buddy's own names. */
     fun parse(text: String?, names: List<String> = emptyList()): Quick? = parseCleaned(cleanPhrase(text, names)) ?: parseType(text, names)
+
+    /**
+     * A whole request as the commands to run in order: one command ("open youtube" -> that), or a chain of two to four
+     * ("open youtube and spotify", "open insta, then mute"). null when it is for the AI: nothing matched, a part is not a plain
+     * command, a part is a key, scroll, click, type or "again" (one act on their own), or there are more than four parts. A later
+     * part with no verb of its own takes the first part's "open". The platform runs the list in order.
+     */
+    fun parseCommands(text: String?, names: List<String> = emptyList()): List<Quick>? {
+        val s = cleanPhrase(text, names)
+        if (s.isEmpty()) return null
+        val single = parseCleaned(s) ?: parseType(text, names)
+        if (single != null) return listOf(single)
+
+        val parts = s.split(MULTI_SPLIT).map { jsTrim(it) }
+        if (parts.size < 2 || parts.size > MAX_CHAIN || parts.any { it.isEmpty() }) return null
+        val first = parseCleaned(parts[0])
+        if (first == null || !inAChain(first)) return null
+        val commands = arrayListOf(first)
+        for (part in parts.drop(1)) {
+            var cmd = parseCleaned(part)
+            if (cmd == null && first is Quick.Open) cmd = parseCleaned("open $part")
+            if (cmd == null || !inAChain(cmd)) return null
+            commands += cmd
+        }
+        return commands
+    }
 
     /** Whether a command is one of the kinds a chain of asks may hold (a screen act or "again" sends the whole chain to the AI). */
     fun inAChain(q: Quick): Boolean = !(q is Quick.Ui || q is Quick.Again)

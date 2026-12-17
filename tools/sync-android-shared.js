@@ -26,10 +26,20 @@ const PICK_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'p
 const LINES_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'line-cases.json');
 const VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'voice-cases.json');
 const MY_VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'my-voice-cases.json');
+const AGENT_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'agent-cases.json');
+const EARLY_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'early-cases.json');
 const QUICK_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'quick-cases.json');
 const quickParse = require('../shared/quick-parse');
 const { CASES: QUICK_CASES, CHAINS: QUICK_CHAINS } = require('../shared/quick-cases');
 const myVoice = require('../shared/my-voice');
+const VoiceEarly = require('../src/renderer/panel/voice-early');
+const { SYSTEM_AGENT, AGENT_LIMITS, SETTINGS_PAGES, agentMaxTokens } = require('../shared/agent/prompt');
+const { ABILITIES, BATCH_ENDERS, STEP_LIMITS, MAX_BATCH } = require('../shared/agent/actions');
+const { LOOP_LINES, FEEDBACK, WHY_DROPPED, LOOP_NUMBERS, CHANGE_CHECKED, NEEDS_PICTURE } = require('../shared/agent/loop');
+const { RANKS, ACTIONS_PER_STEP } = require('../shared/agent/limits');
+const { SAFETY_DATA } = require('../shared/agent/safety');
+const { RUNNER_LINES } = require('../shared/agent/runner-lines');
+const { buildAgentCases } = require('./agent-cases');
 const voice = require('../shared/voice-words');
 const HEARD = [['yes', 'send'], ['Haan.', 'call'], ['ok send it', 'send'], ['send', 'call'], ['call', 'call'], ['no, send it', 'send'],
   ['Don’t', 'call'], ['nahin', 'send'], ['[unk] [unk]', 'send'], ['', 'call'], ['maybe later', 'send'],
@@ -132,6 +142,120 @@ function quickConstants() {
   };
 }
 
+// ---- The agent for the phone (spec 2026-12-18 §4.5) ----
+
+/**
+ * What AgentPrompt.kt, Actions.kt, Limits.kt, Safety.kt and AgentLoop.kt read from shared.json: the phone's prompts
+ * whole (the AI is told exactly this), and every number, list and line the JavaScript loop and checks use.
+ */
+function buildAgentBlock() {
+  const noChangeWhat = '{what}';
+  return {
+    system: { pixels: SYSTEM_AGENT('android', { format: 2, coords: 'pixels' }), grid: SYSTEM_AGENT('android', { format: 2, coords: 'grid' }) },
+    maxTokens: agentMaxTokens(2),
+    limits: AGENT_LIMITS,
+    stepLimits: { ...STEP_LIMITS, maxBatch: MAX_BATCH },
+    ranks: RANKS,
+    actionsPerStep: ACTIONS_PER_STEP,
+    abilities: ABILITIES.android,
+    batchEnders: BATCH_ENDERS,
+    changeChecked: CHANGE_CHECKED,
+    needsPicture: NEEDS_PICTURE,
+    loopLines: LOOP_LINES,
+    loopNumbers: LOOP_NUMBERS,
+    feedback: {
+      stale: FEEDBACK.stale,
+      noChange: FEEDBACK.noChange(noChangeWhat),
+      stillNoChange: FEEDBACK.stillNoChange(noChangeWhat),
+      doneNoChange: FEEDBACK.doneNoChange,
+      doneAfterActs: FEEDBACK.doneAfterActs,
+    },
+    whyDropped: WHY_DROPPED,
+    runnerLines: RUNNER_LINES.android,
+    settingsPages: SETTINGS_PAGES.android,
+    safety: SAFETY_DATA,
+  };
+}
+
+// ---- Early writing down (shared in src/renderer/panel/voice-early.js): what VoiceEarly.kt is checked against ----
+
+const level = (kind) => ({ voice: 0.2, sound: 0.01, quiet: 0.001 })[kind];
+/** [kind, ms] steps as the [level, ms] feeds the gate gets: every 100 ms. */
+const feedsOf = (kinds, start = 100) => kinds.map((kind, i) => [level(kind), start + i * 100]);
+const GATE_CASES = [
+  ['silence is never a start', {}, feedsOf(Array(12).fill('quiet'))],
+  ['a voice then a pause starts an early run once', {}, feedsOf([...Array(5).fill('voice'), ...Array(8).fill('quiet')])],
+  ['a click or a cough is not a voice', {}, feedsOf(['voice', ...Array(8).fill('quiet')])],
+  ['talking again after the start drops it', {}, feedsOf([...Array(5).fill('voice'), ...Array(6).fill('quiet'), 'voice', 'quiet', 'quiet'])],
+  ['a soft last word after the start also drops it', {}, feedsOf([...Array(5).fill('voice'), ...Array(6).fill('quiet'), 'sound', 'quiet'])],
+  ['a soft sound before any voice is just the room', {}, feedsOf(['sound', 'sound', 'quiet', ...Array(5).fill('voice'), ...Array(6).fill('quiet')])],
+  ['one run only: after it is dropped no other starts', {}, feedsOf([...Array(5).fill('voice'), ...Array(6).fill('quiet'), 'voice', ...Array(8).fill('quiet')])],
+  ['two runs when two are allowed', { maxRuns: 2 }, feedsOf([...Array(5).fill('voice'), ...Array(6).fill('quiet'), 'voice', ...Array(3).fill('voice'), ...Array(8).fill('quiet')])],
+  ['a shorter pause and a shorter voice', { pauseMs: 100, minSpeechMs: 100 }, feedsOf(['voice', 'voice', 'quiet', 'quiet', 'quiet'])],
+  ['a level that is not a number is ignored', {}, [[Number.NaN, 100], [0.2, Number.NaN], [0.2, 100], [0.2, 200], [0.2, 300], [0.2, 400], [0.001, 500], [0.001, 900], [0.001, 1000]]],
+  ['a gap in the levels counts for at most 250 ms of voice', {}, [[0.2, 100], [0.2, 5000], [0.001, 5100], [0.001, 5600], [0.001, 5700]]],
+  ['a noisy room: the bar is higher, a voice still counts', {}, [...Array(8).fill(0).map((_, i) => [0.02, 100 + i * 100]), ...Array(6).fill(0).map((_, i) => [0.2, 900 + i * 100]), ...Array(8).fill(0).map((_, i) => [0.02, 1500 + i * 100])]],
+].map(([name, options, feeds]) => {
+  const gate = VoiceEarly.createEarlyGate(options);
+  return { name, options, feeds, expect: feeds.map(([l, ms]) => { const event = gate.feed(l, ms); return { event, valid: gate.valid() }; }) };
+});
+
+const END_WHYS = ['done', 'too-long', 'nothing', 'tap', 'release', 'hidden', 'mic-lost', 'cancel', 'typing', 'close', 'settings', 'reopened', 'claude', 'unknown'];
+const END_CASES = END_WHYS.flatMap((why) => [[false, false], [true, false], [false, true], [true, true]]
+  .map(([heardVoice, heardAny]) => ({ why, heardVoice, heardAny, expect: VoiceEarly.endOf(why, { heardVoice, heardAny }) })));
+
+/**
+ * `resolveWords(early, full)`: `peek` is what the early run says ('none', 'ready', 'pending'), `take` what taking it gives (after
+ * it is let go in `resolve` order), `full` what the whole recording gives. `order` is who answers first, one step at a time.
+ */
+const WORDS = [
+  ['no early run: the whole recording', 'none', { text: 'early words' }, { ok: true, text: 'whole recording' }, ['full']],
+  ['an early run that is back: its words, and the whole recording is never asked for', 'ready', { text: 'early words' }, { ok: true, text: 'whole recording' }, ['early']],
+  ['an early run that is back but is no good any more: the whole recording', 'ready', null, { ok: true, text: 'whole recording' }, ['full']],
+  ['still on its way, and it comes first: the early words', 'pending', { text: 'early words' }, { ok: true, text: 'whole recording' }, ['early', 'full']],
+  ['still on its way, the whole recording comes first: the whole recording', 'pending', { text: 'early words' }, { ok: true, text: 'whole recording' }, ['full', 'early']],
+  ['still on its way, gives up, then the whole recording: the whole recording', 'pending', null, { ok: true, text: 'whole recording' }, ['early', 'full']],
+  ['still on its way, the whole recording answers first and gives up: the early words', 'pending', { text: 'early words' }, { ok: false, error: 'network' }, ['full', 'early']],
+  ['still on its way, both give up: the whole recording\'s failure', 'pending', null, { ok: false, error: 'network' }, ['full', 'early']],
+  ['still on its way, gives up after the whole recording failed: the failure', 'pending', null, { ok: false, error: 'network' }, ['early', 'full']],
+];
+
+const tick = () => new Promise((resolve) => { setImmediate(resolve); });
+
+async function resolveWordsCase([name, peek, take, full, order]) {
+  const calls = { take: 0, full: 0 };
+  let giveEarly;
+  let giveFull;
+  const early = {
+    peek: () => peek,
+    take: () => {
+      calls.take += 1;
+      return peek === 'pending' ? new Promise((resolve) => { giveEarly = () => resolve(take); }) : Promise.resolve(take);
+    },
+  };
+  const fullRun = () => { calls.full += 1; return new Promise((resolve) => { giveFull = () => resolve(full); }); };
+  const settled = [];
+  const promise = VoiceEarly.resolveWords(early, fullRun).then((answer) => { settled.push(answer); return answer; });
+  await tick();
+  for (const who of order) {
+    if (who === 'full') giveFull?.();
+    else giveEarly?.();
+    await tick();
+  }
+  const answer = await Promise.race([promise, tick().then(() => 'never')]);
+  return { name, peek, take, full, order, expect: { answer, tookEarly: calls.take > 0, askedFull: calls.full > 0 } };
+}
+
+async function buildEarlyCases() {
+  return {
+    note: 'Made by tools/sync-android-shared.js from src/renderer/panel/voice-early.js. Do not edit: run npm run sync:android.',
+    constants: { pauseMs: VoiceEarly.PAUSE_MS, minSpeechMs: VoiceEarly.MIN_SPEECH_MS, maxRuns: VoiceEarly.MAX_RUNS, waitMs: VoiceEarly.WAIT_MS },
+    gate: GATE_CASES,
+    endOf: END_CASES,
+    resolveWords: await Promise.all(WORDS.map(resolveWordsCase)),
+  };
+}
+
 function buildShared() {
   const write = {};
   for (const tone of Object.keys(prompts.TONES)) write[tone] = prompts.buildPrompt('write', { instruction: 'x', tone }).system;
@@ -196,6 +320,8 @@ function buildShared() {
     },
     // What the instant-command parser reads (shared/quick-parse.js): QuickParse.kt starts from these lists, and quick-cases.json checks it.
     quick: quickConstants(),
+    // The fast agent on the phone (agent/*.kt): its prompts, limits, lists and words.
+    agent: buildAgentBlock(),
     // What Buddy knows, kept with the account (shared/memory-sync.js): the app's MemorySync.kt follows its rules.
     memorySync: { maxOps: memorySync.MAX_OPS, maxGone: memorySync.MAX_GONE },
   };
@@ -369,12 +495,18 @@ function buildQuickCases() {
   };
 }
 
-if (require.main === module) {
-  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()]]) {
+async function main() {
+  const agentCases = await buildAgentCases();
+  const earlyCases = await buildEarlyCases();
+  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()], [AGENT_TO, agentCases], [EARLY_TO, earlyCases]]) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, `${JSON.stringify(made, null, 2)}\n`);
     console.log(`wrote ${path.relative(ROOT, to)}`);
   }
 }
 
-module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases };
+if (require.main === module) {
+  main().catch((err) => { console.error(err); process.exitCode = 1; });
+}
+
+module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases, AGENT_TO, EARLY_TO, buildAgentBlock, buildAgentCases, buildEarlyCases };

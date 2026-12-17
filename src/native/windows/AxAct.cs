@@ -4,7 +4,8 @@
 //   request  {"pid": 123, "gen": 1700000000001, "id": "e7", "op": "press" | "setValue" | "toggle" | "pick" | "focus", "value": ...}
 //   reply    {"ok": true}   and for setValue also "verified": true | false | null
 //   errors   stale_id (the id no longer names what was read), not_frontmost, elevated, secure_field, not_settable, not_set,
-//            focus_failed, press_failed, no_option, no_frame, app_busy, bad_request
+//            focus_failed, press_failed, no_option, no_frame, app_busy, bad_request, secure_desktop (the screen is
+//            locked or a prompt that only the system may see is up), password_app
 //
 // "menu" (the menu bar, by titles) is here too.
 
@@ -25,8 +26,11 @@ namespace BuddyHelper
             {
                 throw new HelperError("bad_request", "op must be press, setValue, focus, toggle or pick");
             }
+            Screens.NeedDesktop();
             if (Front.SurelyRunsAboveUs(pid)) throw new HelperError("elevated", "That app runs as administrator, so I can't use it.");
-            AutomationElement e = Uia.Within(4000, delegate() { return Uia.Ref(args, pid); });
+            // Less than the 6 seconds Buddy waits (DEFAULT_TIMEOUTS in src/main/helper.js), all of it: the front, the look, the act.
+            var budget = new Uia.Budget(5200);
+            AutomationElement e = Uia.Within(budget.Left(3000), delegate() { return Uia.Ref(args, pid); });
             if (Front.EnsureFront(pid) == null) throw new HelperError("not_frontmost", "Could not switch to that app.");
             if (op == "press" || op == "toggle" || op == "pick") Settle.RecordBefore(pid); // what settle compares the screen to
 
@@ -34,25 +38,25 @@ namespace BuddyHelper
             switch (op)
             {
                 case "press":
-                    Uia.Within(5000, delegate() { Press(e); });
+                    Uia.Within(budget.Left(4500), delegate() { Press(e, pid); });
                     break;
                 case "setValue":
                     string text = Program.Get(args, "value") as string;
                     if (text == null) throw new HelperError("bad_request", "value is required");
-                    result["verified"] = Uia.Within(5000, delegate() { return SetValue(e, text); });
+                    result["verified"] = Uia.Within(budget.Left(4500), delegate() { return SetValue(e, text); });
                     break;
                 case "focus":
-                    Uia.Within(3000, delegate() { Focus(e); });
+                    Uia.Within(budget.Left(3000), delegate() { Focus(e); });
                     break;
                 case "toggle":
                     object want = Program.Get(args, "value");
                     bool on = !(want is bool) || (bool)want;
-                    Uia.Within(5000, delegate() { Toggle(e, on); });
+                    Uia.Within(budget.Left(4500), delegate() { Toggle(e, on, pid); });
                     break;
                 default:
                     string option = Program.Get(args, "value") as string;
                     if (option == null) throw new HelperError("bad_request", "value is required");
-                    Uia.Within(6000, delegate() { Pick(e, option); });
+                    Uia.Within(budget.Left(4500), delegate() { Pick(e, option, pid); });
                     break;
             }
             return result;
@@ -60,30 +64,36 @@ namespace BuddyHelper
 
         // ---- press
 
-        /// Uses a control the way a click does: Invoke, else Toggle, else Select, else Expand or Collapse; and a real click
-        /// on its middle when it has none of them, or they fail.
-        public static void Press(AutomationElement e)
+        /// Uses a control the way a click does: Invoke, else Toggle, else Select, else Expand or Collapse. A real click on its
+        /// middle only when it has none of them. Once one of them has been started it is never done again as a click, whatever
+        /// came of it: a control that acted and then said it failed would be pressed twice.
+        public static void Press(AutomationElement e, int appPid)
         {
             object pattern;
+            bool started = false;
             try
             {
                 if (e.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))
                 {
+                    started = true;
                     Invoke((InvokePattern)pattern);
                     return;
                 }
                 if (e.TryGetCurrentPattern(TogglePattern.Pattern, out pattern))
                 {
+                    started = true;
                     ((TogglePattern)pattern).Toggle();
                     return;
                 }
                 if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern))
                 {
+                    started = true;
                     ((SelectionItemPattern)pattern).Select();
                     return;
                 }
                 if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern))
                 {
+                    started = true;
                     var expand = (ExpandCollapsePattern)pattern;
                     if (expand.Current.ExpandCollapseState == ExpandCollapseState.Collapsed) expand.Expand();
                     else expand.Collapse();
@@ -94,20 +104,17 @@ namespace BuddyHelper
             {
                 throw new HelperError("stale_id", "That is not on the screen any more (gone). Look again.");
             }
-            catch (InvalidOperationException)
+            catch (Exception)
             {
-                // The control does not take it (it is disabled, or it changed): a real click is tried below.
+                // It does not take it (disabled, or it changed): said, not clicked, once it was tried.
+                if (started) throw new HelperError("press_failed", "I couldn't use that control.");
             }
-            catch (System.Runtime.InteropServices.COMException)
-            {
-                // As above.
-            }
-            ClickCentre(e);
+            ClickCentre(e, appPid);
         }
 
         /// A control that opens a dialog of its own (a message box, Save as) does not answer Invoke until that dialog is
         /// closed: the call is left to finish by itself after a moment, and counts as done.
-        static void Invoke(InvokePattern invoke)
+        public static void Invoke(InvokePattern invoke)
         {
             Exception failure = null;
             var thread = new Thread(delegate()
@@ -127,12 +134,17 @@ namespace BuddyHelper
             if (failure != null) throw new InvalidOperationException("Invoke failed", failure);
         }
 
-        static void ClickCentre(AutomationElement e)
+        /// A real click on the middle of a control that has no pattern to use. Only when it is what shows there: the window
+        /// at that point is the app's (or the control's own process), and the control is the element that is there.
+        /// Otherwise something is in front of it, and the click would land on that: stale_id, covered.
+        static void ClickCentre(AutomationElement e, int appPid)
         {
             System.Windows.Rect frame;
+            int owner;
             try
             {
                 frame = e.Current.BoundingRectangle;
+                owner = e.Current.ProcessId;
             }
             catch (Exception)
             {
@@ -141,7 +153,12 @@ namespace BuddyHelper
             if (frame.IsEmpty || frame.Width <= 0 || frame.Height <= 0) throw new HelperError("no_frame", "I couldn't find where that is.");
             int x = (int)Math.Round(frame.X + frame.Width / 2);
             int y = (int)Math.Round(frame.Y + frame.Height / 2);
-            Screens.NeedReachable(x, y);
+            Screens.NeedReachable(x, y, null);
+            int top = Screens.TopOwnerAt(x, y);
+            if ((top != appPid && top != owner) || !Uia.IsAt(e, x, y))
+            {
+                throw new HelperError("stale_id", "That is not on the screen any more (covered). Look again.");
+            }
             Inject.Click(x, y, false, 1);
         }
 
@@ -220,7 +237,7 @@ namespace BuddyHelper
             }
         }
 
-        static void Toggle(AutomationElement e, bool want)
+        static void Toggle(AutomationElement e, bool want, int appPid)
         {
             bool isOn = false;
             object pattern;
@@ -233,7 +250,7 @@ namespace BuddyHelper
             {
                 // Not told: it is taken as off, as on the Mac.
             }
-            if (isOn != want) Press(e);
+            if (isOn != want) Press(e, appPid);
         }
 
         static bool SameTitle(string a, string b)
@@ -247,7 +264,7 @@ namespace BuddyHelper
 
         /// A choice in a pop-up, a combo box or a list: the control is opened, the choice found by its name and chosen. Other
         /// controls (a tab, a radio button, a row) are selected.
-        static void Pick(AutomationElement e, string option)
+        static void Pick(AutomationElement e, string option, int appPid)
         {
             ControlType type = e.Current.ControlType;
             object pattern;
@@ -258,13 +275,13 @@ namespace BuddyHelper
                     ((SelectionItemPattern)pattern).Select();
                     return;
                 }
-                Press(e);
+                Press(e, appPid);
                 return;
             }
             ExpandCollapsePattern expand = null;
             if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern)) expand = (ExpandCollapsePattern)pattern;
             if (expand != null) expand.Expand();
-            else Press(e);
+            else Press(e, appPid);
             Thread.Sleep(300);
 
             AutomationElement item = FindOption(e, option);
@@ -284,8 +301,8 @@ namespace BuddyHelper
             try
             {
                 if (item.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern)) ((SelectionItemPattern)pattern).Select();
-                else if (item.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) ((InvokePattern)pattern).Invoke();
-                else ClickCentre(item);
+                else if (item.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) Invoke((InvokePattern)pattern);
+                else ClickCentre(item, appPid);
             }
             catch (HelperError)
             {
@@ -352,10 +369,12 @@ namespace BuddyHelper
                 }
             }
             if (path.Count < 1 || path.Count > 6) throw new HelperError("bad_request", "path must be 1 to 6 menu titles");
+            Screens.NeedDesktop();
             if (Front.SurelyRunsAboveUs(pid)) throw new HelperError("elevated", "That app runs as administrator, so I can't use it.");
+            var budget = new Uia.Budget(5200); // Buddy waits 6 seconds (DEFAULT_TIMEOUTS in src/main/helper.js)
             if (Front.EnsureFront(pid) == null) throw new HelperError("not_frontmost", "Could not switch to that app.");
             Settle.RecordBefore(pid);
-            Uia.Within(5500, delegate() { WalkMenu(pid, path); });
+            Uia.Within(budget.Left(4500), delegate() { WalkMenu(pid, path); });
             return Program.Obj("ok", true);
         }
 
@@ -422,7 +441,7 @@ namespace BuddyHelper
                     try
                     {
                         if (item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern)) ((ExpandCollapsePattern)pattern).Expand();
-                        else if (item.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) ((InvokePattern)pattern).Invoke();
+                        else if (item.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) Invoke((InvokePattern)pattern);
                     }
                     catch (Exception)
                     {

@@ -8,6 +8,7 @@
  */
 
 const { readJson } = require('../prompts');
+const { gridError } = require('./grid');
 
 const STEP_LIMITS = {
   say: 60, thought: 200, text: 4000, command: 1000, path: 1000, url: 2000, name: 200, combo: 40, question: 300,
@@ -36,6 +37,7 @@ const ACTION_TYPES = {
   focus: { fields: { id: 'id' } },
   click_at: { fields: { x: 'num', y: 'num' }, optional: { double: 'bool', right: 'bool' } },
   drag: { fields: { from: 'point', to: 'point' } },
+  zoom: { fields: { x: 'num', y: 'num', w: 'num', h: 'num' } },
   look: { fields: {} },
   wait: { fields: { ms: 'num' } },
   handover: { fields: { why: 'text:question' } },
@@ -44,6 +46,11 @@ const ACTION_TYPES = {
   stuck: { fields: { reason: 'text:summary' } },
 };
 const MAC_ABILITIES = Object.freeze(Object.keys(ACTION_TYPES));
+// Actions only the version 2 prompt tells the AI about (version 1 keeps the prompt it always had).
+const V2_ONLY = Object.freeze(['zoom']);
+// After one of these the screen must be looked at again, so the steps after it are dropped (fast-agent spec §5.3.1).
+const BATCH_ENDERS = Object.freeze(['open_app', 'open_url', 'open_file', 'open_settings', 'menu', 'look', 'zoom', 'wait', 'ask_user', 'handover']);
+const MAX_BATCH = 5;
 
 // The AI's own flag can only raise risk, so any truthy value counts (except the words for no).
 const isRisky = (v) => Boolean(v) && !(typeof v === 'string' && ['false', 'no', '0'].includes(v.trim().toLowerCase()));
@@ -97,6 +104,9 @@ function parseStep(text, { abilities = MAC_ABILITIES } = {}) {
     action[name] = r.value;
   }
   if (action.type === 'wait') action.ms = Math.max(0, Math.min(action.ms, STEP_LIMITS.waitMs));
+  if (action.type === 'zoom' && (action.x < 0 || action.y < 0 || action.w < 1 || action.h < 1)) {
+    return { ok: false, error: 'zoom: "x" and "y" must be 0 or more, "w" and "h" above 0.' };
+  }
   return {
     ok: true,
     say: typeof j.say === 'string' ? cut(j.say, STEP_LIMITS.say) : '',
@@ -125,6 +135,7 @@ function describe(action) {
     case 'scroll': return `scroll ${action.dir}${action.id ? ` in ${action.id}` : ''}`;
     case 'click_at': return `click_at ${action.x},${action.y}`;
     case 'drag': return `drag ${action.from.x},${action.from.y} to ${action.to.x},${action.to.y}`;
+    case 'zoom': return `zoom ${action.x},${action.y} ${action.w}x${action.h}`;
     case 'wait': return `wait ${action.ms} ms`;
     case 'handover': return `handover ${q(action.why)}`;
     case 'ask_user': return `ask_user ${q(action.question)}`;
@@ -132,4 +143,113 @@ function describe(action) {
   }
 }
 
-module.exports = { ACTION_TYPES, FILE_OPS, SCROLL_DIRS, STEP_LIMITS, MAC_ABILITIES, parseStep, describe };
+const NO_STEPS = 'Reply with one JSON object per line, and nothing else.';
+const CUT_OFF = 'A step was cut off or is not valid JSON.';
+
+/** One step line read by parseStep, and for a grid AI checked to be on the grid. Same shape as parseStep's. */
+function readStep(text, { abilities, grid }) {
+  const step = parseStep(text, abilities ? { abilities } : undefined);
+  if (step.ok && grid) {
+    const why = gridError(step.action);
+    if (why) return { ok: false, error: why };
+  }
+  return step;
+}
+
+/**
+ * Reads a version 2 reply as it arrives, chunk by chunk (fast-agent spec §5.1, §12). `push(chunk)` and `end()` answer
+ * the events found so far, in order: { step } (a valid step), { bad } (a JSON line that is not a valid step: it ends the
+ * batch there) and { dropped: 1 } (a step line after the batch ended: past `max` steps, or after a bad line). Blank
+ * lines, code fences and prose lines are skipped. A step may run over several lines: it is read when its braces close;
+ * another line that opens with "{" cuts a broken one off.
+ */
+function createStepReader({ abilities, max = MAX_BATCH, grid = false } = {}) {
+  let tail = ''; // the last line, until its end arrives
+  let open = ''; // a step that has not closed yet
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let taken = 0;
+  let dead = false; // a bad line came: the batch is over
+
+  const scan = (text) => {
+    for (const ch of text) {
+      if (escaped) escaped = false;
+      else if (inString) {
+        if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+      } else if (ch === '"') inString = true;
+      else if (ch === '{') depth += 1;
+      else if (ch === '}') depth -= 1;
+    }
+  };
+  const reset = () => { open = ''; depth = 0; inString = false; escaped = false; };
+
+  function finish(text, out) {
+    if (dead || taken >= max) { out.push({ dropped: 1 }); return; }
+    const step = text === null ? { ok: false, error: CUT_OFF } : readStep(text, { abilities, grid });
+    if (step.ok) { taken += 1; out.push({ step }); return; }
+    dead = true;
+    out.push({ bad: step.error });
+  }
+
+  function onLine(raw, out) {
+    const text = raw.trim();
+    if (open) {
+      if (text.startsWith('{')) { // the broken step never closed: it is bad, and this line starts again
+        reset();
+        finish(null, out);
+      } else {
+        open += `\n${raw}`;
+        scan(`\n${raw}`);
+        if (depth <= 0) { const done = open; reset(); finish(done, out); }
+        return;
+      }
+    }
+    if (!text.startsWith('{')) return; // a blank line, a fence or prose
+    reset();
+    scan(text);
+    if (depth <= 0) finish(text, out);
+    else open = text;
+  }
+
+  return {
+    push(chunk) {
+      const out = [];
+      tail += String(chunk);
+      const lines = tail.split('\n');
+      tail = lines.pop();
+      for (const l of lines) onLine(l, out);
+      return out;
+    },
+    end() {
+      const out = [];
+      if (tail) { const l = tail; tail = ''; onLine(l, out); }
+      if (open) { reset(); finish(null, out); }
+      return out;
+    },
+  };
+}
+
+/**
+ * The AI's whole reply as steps (version 2): the whole text as one JSON object first (a version 1 reply, or one step
+ * written over several lines), else line by line (createStepReader). Answers { steps, dropped, error }: the valid steps
+ * in order (at most `max`), how many step lines were dropped, and why the batch ended early (a bad JSON line), or null.
+ * Never throws.
+ */
+function parseSteps(text, { abilities, max = MAX_BATCH, grid = false } = {}) {
+  const whole = readJson(String(text || '').trim());
+  if (whole && typeof whole === 'object' && !Array.isArray(whole)) {
+    const step = readStep(String(text).trim(), { abilities, grid });
+    return step.ok ? { steps: [step], dropped: 0, error: null } : { steps: [], dropped: 0, error: step.error };
+  }
+  const reader = createStepReader({ abilities, max, grid });
+  const events = [...reader.push(`${String(text || '')}\n`), ...reader.end()];
+  const steps = events.filter((e) => e.step).map((e) => e.step);
+  const bad = events.find((e) => e.bad);
+  const dropped = events.filter((e) => e.dropped).length;
+  const error = bad ? bad.bad : (steps.length ? null : NO_STEPS);
+  return { steps, dropped, error };
+}
+
+module.exports = { ACTION_TYPES, FILE_OPS, SCROLL_DIRS, STEP_LIMITS, MAC_ABILITIES, V2_ONLY, BATCH_ENDERS, MAX_BATCH, parseStep, parseSteps, createStepReader, describe };

@@ -627,12 +627,39 @@ function parseQuick(text, names = []) {
   return parseCleaned(cleanPhrase(text, names)) || parseType(text, names);
 }
 
+/**
+ * A whole request as the commands to run in order: one command ("open youtube" -> [that]), or a chain of two to four
+ * ("open youtube and spotify", "open insta, then mute"). null when it is for the AI: nothing matched, a part is not a
+ * plain command, a part is a key, scroll, click, type or "again" (those are one act on their own), or there are more than
+ * four parts. A later part with no verb of its own takes the first part's "open". The platform runs the list in order and
+ * leaves the whole request to the AI if it cannot run any one command in it.
+ */
+function parseCommands(text, names = []) {
+  const s = cleanPhrase(text, names);
+  if (!s) return null;
+  const single = parseCleaned(s) || parseType(text, names);
+  if (single) return [single];
+
+  const parts = s.split(MULTI_SPLIT_RE).map((part) => part.trim());
+  if (parts.length < 2 || parts.length > 4 || parts.some((part) => !part)) return null;
+  const first = parseCleaned(parts[0]);
+  if (!first || NOT_IN_A_CHAIN.has(first.kind)) return null;
+  const commands = [first];
+  for (const part of parts.slice(1)) {
+    let cmd = parseCleaned(part);
+    if (!cmd && first.kind === 'open') cmd = parseCleaned(`open ${part}`);
+    if (!cmd || NOT_IN_A_CHAIN.has(cmd.kind)) return null;
+    commands.push(cmd);
+  }
+  return commands;
+}
+
 // A chain of asks is for the AI when any one of them is one of these kinds.
 const NOT_IN_A_CHAIN = new Set(['ui', 'again']);
 
 module.exports = {
-  parseQuick, parseCleaned, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN,
+  parseQuick, parseCommands, parseCleaned, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN,
   KEY_NAMES, KEY_MODIFIERS,
 };
 })();
-export const { parseQuick, parseCleaned, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN, KEY_NAMES, KEY_MODIFIERS } = module.exports;
+export const { parseQuick, parseCommands, parseCleaned, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN, KEY_NAMES, KEY_MODIFIERS } = module.exports;

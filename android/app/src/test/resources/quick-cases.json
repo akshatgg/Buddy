@@ -4694,6 +4694,362 @@
       "expected": null
     }
   ],
+  "chains": [
+    {
+      "text": "open youtube and open spotify",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "spotify"
+        }
+      ]
+    },
+    {
+      "text": "open youtube and spotify",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "spotify"
+        }
+      ]
+    },
+    {
+      "text": "open insta and whatsapp",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "insta"
+        },
+        {
+          "kind": "open",
+          "target": "whatsapp"
+        }
+      ]
+    },
+    {
+      "text": "youtube kholo aur spotify kholo",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "spotify"
+        }
+      ]
+    },
+    {
+      "text": "open spotify and volume up",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "spotify"
+        },
+        {
+          "kind": "volume",
+          "change": "up"
+        }
+      ]
+    },
+    {
+      "text": "hey max, please open youtube, then insta, phir mute",
+      "names": [
+        "Max"
+      ],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "insta"
+        },
+        {
+          "kind": "volume",
+          "change": "mute"
+        }
+      ]
+    },
+    {
+      "text": "open youtube, insta, github, canva",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "insta"
+        },
+        {
+          "kind": "open",
+          "target": "github"
+        },
+        {
+          "kind": "open",
+          "target": "canva"
+        }
+      ]
+    },
+    {
+      "text": "open youtube, insta, github, canva, reddit",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "open youtube and play kesariya",
+      "names": [],
+      "expected": [
+        {
+          "kind": "search",
+          "where": "youtube",
+          "query": "kesariya",
+          "play": true
+        }
+      ]
+    },
+    {
+      "text": "open spotify and play kesariya",
+      "names": [],
+      "expected": [
+        {
+          "kind": "search",
+          "where": "spotify",
+          "query": "kesariya",
+          "play": true
+        }
+      ]
+    },
+    {
+      "text": "youtube kholo aur kesariya chalao",
+      "names": [],
+      "expected": [
+        {
+          "kind": "search",
+          "where": "youtube",
+          "query": "kesariya",
+          "play": true
+        }
+      ]
+    },
+    {
+      "text": "pause and next",
+      "names": [],
+      "expected": [
+        {
+          "kind": "media",
+          "change": "pause"
+        },
+        {
+          "kind": "media",
+          "change": "next"
+        }
+      ]
+    },
+    {
+      "text": "mute, then google weather in delhi",
+      "names": [],
+      "expected": [
+        {
+          "kind": "volume",
+          "change": "mute"
+        },
+        {
+          "kind": "search",
+          "where": "google",
+          "query": "weather in delhi"
+        }
+      ]
+    },
+    {
+      "text": "quit safari and open notes",
+      "names": [],
+      "expected": [
+        {
+          "kind": "quit",
+          "target": "safari"
+        },
+        {
+          "kind": "open",
+          "target": "notes"
+        }
+      ]
+    },
+    {
+      "text": "volume up",
+      "names": [],
+      "expected": [
+        {
+          "kind": "volume",
+          "change": "up"
+        }
+      ]
+    },
+    {
+      "text": "type hello",
+      "names": [],
+      "expected": [
+        {
+          "kind": "ui",
+          "act": "type",
+          "text": "hello"
+        }
+      ]
+    },
+    {
+      "text": "scroll down",
+      "names": [],
+      "expected": [
+        {
+          "kind": "ui",
+          "act": "scroll",
+          "dir": "down",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "text": "again",
+      "names": [],
+      "expected": [
+        {
+          "kind": "again",
+          "half": false
+        }
+      ]
+    },
+    {
+      "text": "open notes and scroll down",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "scroll down and open notes",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "open notes and press cmd t",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "again and mute",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "open notes and again",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "open notes and write a shopping list",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "notes"
+        },
+        {
+          "kind": "open",
+          "target": "write a shopping list"
+        }
+      ]
+    },
+    {
+      "text": "open the phone app and call Prince",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "phone"
+        },
+        {
+          "kind": "open",
+          "target": "call prince"
+        }
+      ]
+    },
+    {
+      "text": "open whatsapp and message Rahul",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "whatsapp"
+        },
+        {
+          "kind": "open",
+          "target": "message rahul"
+        }
+      ]
+    },
+    {
+      "text": "open youtube and play this song",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "youtube"
+        },
+        {
+          "kind": "open",
+          "target": "play this song"
+        }
+      ]
+    },
+    {
+      "text": "open spotify and play this song",
+      "names": [],
+      "expected": [
+        {
+          "kind": "open",
+          "target": "spotify"
+        },
+        {
+          "kind": "open",
+          "target": "play this song"
+        }
+      ]
+    },
+    {
+      "text": "open youtube and ",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "   ",
+      "names": [],
+      "expected": null
+    },
+    {
+      "text": "how are you",
+      "names": [],
+      "expected": null
+    }
+  ],
   "sites": {
     "instagram": {
       "name": "Instagram",

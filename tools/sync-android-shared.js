@@ -28,7 +28,7 @@ const VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', '
 const MY_VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'my-voice-cases.json');
 const QUICK_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'quick-cases.json');
 const quickParse = require('../shared/quick-parse');
-const { CASES: QUICK_CASES } = require('../shared/quick-cases');
+const { CASES: QUICK_CASES, CHAINS: QUICK_CHAINS } = require('../shared/quick-cases');
 const myVoice = require('../shared/my-voice');
 const voice = require('../shared/voice-words');
 const HEARD = [['yes', 'send'], ['Haan.', 'call'], ['ok send it', 'send'], ['send', 'call'], ['call', 'call'], ['no, send it', 'send'],
@@ -349,6 +349,8 @@ function buildQuickCases() {
   return {
     note: 'Made by tools/sync-android-shared.js from shared/quick-cases.js and shared/quick-parse.js. Do not edit: run npm run sync:android.',
     cases: QUICK_CASES.map(({ family, text, names, expected }) => ({ family, text, names, expected })),
+    // parseCommands: the commands of a whole request in order (a chain of two to four), or null when it is for the AI.
+    chains: QUICK_CHAINS.map(({ text, names, expected }) => ({ text, names, expected })),
     sites: quickParse.SITES,
     keys: { names: [...quickParse.KEY_NAMES], modifiers: quickParse.KEY_MODIFIERS },
     // JavaScript pattern, as with memoryRules.patterns.

@@ -8,7 +8,7 @@ const { PROVIDER_IDS } = require('../shared/providers');
 const memoryRules = require('../shared/memory-rules');
 const memorySync = require('../shared/memory-sync');
 const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO } = require('../tools/sync-android-shared');
-const { parseQuick } = require('../shared/quick-parse');
+const { parseQuick, parseCommands } = require('../shared/quick-parse');
 const { pickChat, pickLine } = require('../shared/message-pick');
 const { contactLine, appLine } = require('../shared/pick-lines');
 
@@ -101,8 +101,10 @@ test('quick-cases.json is up to date, and holds every case the parser must answe
   const cases = JSON.parse(fs.readFileSync(QUICK_TO, 'utf8'));
   assert.equal(cases.cases.length, require('../shared/quick-cases').CASES.length);
   for (const { text, names, expected } of cases.cases) assert.deepEqual(parseQuick(text, names), expected, text); // what was written down is what the parser says
+  assert.ok(cases.chains.length >= 30 && cases.chains.some((c) => c.expected?.length === 4) && cases.chains.some((c) => c.expected === null));
+  for (const { text, names, expected } of cases.chains) assert.deepEqual(parseCommands(text, names), expected, text);
   assert.ok(cases.cases.some((c) => c.expected === null) && cases.cases.some((c) => c.names.length) && cases.cases.some((c) => c.expected?.kind === 'ui'));
-  assert.deepEqual(Object.keys(cases).sort(), ['cases', 'keys', 'multiSplit', 'notInAChain', 'note', 'sites']);
+  assert.deepEqual(Object.keys(cases).sort(), ['cases', 'chains', 'keys', 'multiSplit', 'notInAChain', 'note', 'sites']);
   assert.equal(cases.sites.instagram.url, 'https://www.instagram.com');
   assert.ok(cases.keys.names.includes('enter') && cases.keys.modifiers.includes('cmd'));
 });

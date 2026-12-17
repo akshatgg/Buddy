@@ -741,6 +741,48 @@ const EXTRA = {
 
 const FAMILIES = { ...PHRASES, ...BASICS, ...EXTRA };
 
+/**
+ * Whole requests, for parseCommands: { text, names, expected }, where expected is the list of commands run in order, or
+ * null when the request goes to the AI (a part that is not a plain command, a "ui" or "again" part, more than four parts).
+ * A list can still go to the AI: the platform answers null for a command it cannot run (an "open" of something that is no app
+ * or site), and then the whole request is the AI's.
+ */
+const CHAINS = [
+  ['open youtube and open spotify', [open('youtube'), open('spotify')]],
+  ['open youtube and spotify', [open('youtube'), open('spotify')]],
+  ['open insta and whatsapp', [open('insta'), open('whatsapp')]],
+  ['youtube kholo aur spotify kholo', [open('youtube'), open('spotify')]],
+  ['open spotify and volume up', [open('spotify'), vol('up')]],
+  ['hey max, please open youtube, then insta, phir mute', [open('youtube'), open('insta'), vol('mute')], ['Max']],
+  ['open youtube, insta, github, canva', [open('youtube'), open('insta'), open('github'), open('canva')]],
+  ['open youtube, insta, github, canva, reddit', null],
+  ['open youtube and play kesariya', [yt('kesariya')]],
+  ['open spotify and play kesariya', [sp('kesariya')]],
+  ['youtube kholo aur kesariya chalao', [yt('kesariya')]],
+  ['pause and next', [media('pause'), media('next')]],
+  ['mute, then google weather in delhi', [vol('mute'), google('weather in delhi')]],
+  ['quit safari and open notes', [quit('safari'), open('notes')]],
+  ['volume up', [vol('up')]],
+  ['type hello', [type('hello')]],
+  ['scroll down', [scroll('down', 2)]],
+  ['again', [again()]],
+  ['open notes and scroll down', null],
+  ['scroll down and open notes', null],
+  ['open notes and press cmd t', null],
+  ['again and mute', null],
+  ['open notes and again', null],
+  // These parse as two opens: the second target is no app or site, so the platform's resolver says no and the AI takes it.
+  ['open notes and write a shopping list', [open('notes'), open('write a shopping list')]],
+  ['open the phone app and call Prince', [open('phone'), open('call prince')]],
+  ['open whatsapp and message Rahul', [open('whatsapp'), open('message rahul')]],
+  ['open youtube and play this song', [open('youtube'), open('play this song')]],
+  ['open spotify and play this song', [open('spotify'), open('play this song')]],
+  ['open youtube and ', null],
+  ['', null],
+  ['   ', null],
+  ['how are you', null],
+].map(([text, expected, names = []]) => ({ text, names, expected }));
+
 /** Every case, flat: { family, text, names, expected } (expected is null when the parser must not match). */
 const CASES = Object.entries(FAMILIES).flatMap(([family, { yes, no }]) => [
   ...yes.map(([text, expected, names = []]) => ({ family, text, names, expected })),
@@ -750,4 +792,4 @@ const CASES = Object.entries(FAMILIES).flatMap(([family, { yes, no }]) => [
   }),
 ]);
 
-module.exports = { FAMILIES, PHRASES, CASES, helpers: { open, quit, google, yt, sp, vol, media, keys, scroll, press, type, click, again, find } };
+module.exports = { FAMILIES, PHRASES, CASES, CHAINS, helpers: { open, quit, google, yt, sp, vol, media, keys, scroll, press, type, click, again, find } };

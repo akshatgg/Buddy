@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const quickParse = require('../shared/quick-parse');
-const { CASES, FAMILIES } = require('../shared/quick-cases');
+const { CASES, CHAINS, FAMILIES } = require('../shared/quick-cases');
 
 test('shared/quick-parse.js is a plain module: it runs with no Node, Electron or browser globals at all', () => {
   const source = fs.readFileSync(require.resolve('../shared/quick-parse'), 'utf8');
@@ -21,8 +21,8 @@ test('shared/quick-parse.js is a plain module: it runs with no Node, Electron or
   vm.runInContext(source, world);
   assert.deepStrictEqual(required, ['./keys']);
   assert.deepStrictEqual(Object.keys(module.exports).sort(), [
-    'KEY_MODIFIERS', 'KEY_NAMES', 'MULTI_SPLIT_RE', 'NOT_IN_A_CHAIN', 'SITES', 'clampVolume', 'cleanPhrase', 'normalize', 'parseCleaned', 'parseQuick',
-    'parseType', 'searchUrl', 'siteFor',
+    'KEY_MODIFIERS', 'KEY_NAMES', 'MULTI_SPLIT_RE', 'NOT_IN_A_CHAIN', 'SITES', 'clampVolume', 'cleanPhrase', 'normalize', 'parseCleaned', 'parseCommands',
+    'parseQuick', 'parseType', 'searchUrl', 'siteFor',
   ]);
   assert.strictEqual(JSON.stringify(module.exports.parseQuick('open instagram')), JSON.stringify({ kind: 'open', target: 'instagram' })); // (made in another world, so compared as text)
 });
@@ -43,3 +43,22 @@ for (const [family, { yes, no }] of Object.entries(FAMILIES)) {
     }
   });
 }
+
+test('parseCommands: every chain is the commands to run in order, or null for the AI', () => {
+  assert.ok(CHAINS.length >= 30 && CHAINS.some((c) => c.expected?.length === 4) && CHAINS.some((c) => c.expected === null));
+  for (const { text, names, expected } of CHAINS) assert.deepStrictEqual(quickParse.parseCommands(text, names), expected, text);
+});
+
+test('parseCommands: one command is a list of one, and is what parseQuick says', () => {
+  for (const c of CASES) {
+    if (c.expected === null) continue;
+    assert.deepStrictEqual(quickParse.parseCommands(c.text, c.names), [c.expected], c.text);
+  }
+});
+
+test('parseCommands: never more than four parts, never a ui or again part in a chain', () => {
+  assert.strictEqual(quickParse.parseCommands('mute, mute, mute, mute, mute'), null);
+  assert.strictEqual(quickParse.parseCommands('mute and zoom in'), null);
+  assert.strictEqual(quickParse.parseCommands('mute and undo'), null);
+  assert.strictEqual(quickParse.parseCommands(undefined), null);
+});

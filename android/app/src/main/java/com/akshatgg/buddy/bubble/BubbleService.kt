@@ -238,6 +238,8 @@ class BubbleService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        // The buddy going away takes the head, the notification and their Stop with it: a phone job ends too.
+        AgentStop.request(AgentStop.Reason.NOTIFICATION)
         if (listening) wakeControl.stop()
         claudeWatch.stop()
         glide?.cancel()

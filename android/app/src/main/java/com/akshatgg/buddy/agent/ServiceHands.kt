@@ -67,6 +67,7 @@ class ServiceHands(
     private val log = ChangeLog()
     private val guess = TookOverGuess()
     private val took = MutableSharedFlow<TookOver>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    @Volatile
     private var keyboardPkg: String? = null
 
     /** The packages of the windows of the latest look (the app, its dialogs, the shade): a touch must land on one of them. */
@@ -148,7 +149,7 @@ class ServiceHands(
     override suspend fun tree(maxNodes: Int): AgentTree {
         if (closed) throw off()
         before = null // a mark left from an act that was never settled must not make the next settle end at once
-        val prepared = withContext(Dispatchers.Main) { prepare() }
+        val prepared = onHands { prepare() }
         // A password manager's windows are not walked at all: the check is before the walk, not after it (what is not read cannot be kept).
         val labels = HashMap<String, String>()
         val (allowed, frontPrivate) = AgentNodes.withoutPrivate(prepared.plan) { pkg -> isPrivate(pkg, labels.getOrPut(pkg) { labelOf(pkg) }) }
@@ -214,7 +215,10 @@ class ServiceHands(
         return facts
     }
 
-    private suspend fun <T> onHands(body: suspend () -> T): T = withContext(Dispatchers.Main) { body() }
+    private val thread = HandsThread()
+
+    /** Node work, on the hands' own thread: never the main one, which an app that hangs would hang with it (the head, the panel). */
+    private suspend fun <T> onHands(body: suspend () -> T): T = thread.run(body)
 
     /** The windows to walk, with their roots, from what the phone says is on screen now. Main thread. */
     private fun prepare(): Prepared {
@@ -251,10 +255,10 @@ class ServiceHands(
 
     // ----- acting on an element -----
 
-    override suspend fun act(gen: Int, id: String, op: ElementOp, value: String?): ScreenActResult = withContext(Dispatchers.Main) {
-        if (closed) return@withContext ScreenActResult.failed("no_accessibility")
+    override suspend fun act(gen: Int, id: String, op: ElementOp, value: String?): ScreenActResult = onHands {
+        if (closed) return@onHands ScreenActResult.failed("no_accessibility")
         val node = when (val r = resolve(gen, id)) {
-            is Resolved.Stale -> return@withContext ScreenActResult.stale(r.reason)
+            is Resolved.Stale -> return@onHands ScreenActResult.stale(r.reason)
             is Resolved.Node -> r.node
         }
         beginAct()
@@ -409,32 +413,32 @@ class ServiceHands(
 
     // ----- text -----
 
-    override suspend fun insertText(gen: Int?, id: String?, text: String): ScreenInserted = withContext(Dispatchers.Main) {
-        if (closed) return@withContext ScreenActResult.failed("no_accessibility")
+    override suspend fun insertText(gen: Int?, id: String?, text: String): ScreenInserted = onHands {
+        if (closed) return@onHands ScreenActResult.failed("no_accessibility")
         var temp: AccessibilityNodeInfo? = null
         val box: AccessibilityNodeInfo = if (gen != null && id != null) {
             when (val r = resolve(gen, id)) {
-                is Resolved.Stale -> return@withContext ScreenActResult.stale(r.reason)
+                is Resolved.Stale -> return@onHands ScreenActResult.stale(r.reason)
                 is Resolved.Node -> r.node
             }
         } else {
             val focused = try { service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (e: RuntimeException) { null }
             if (focused == null || focused.packageName?.toString() == buddyPkg) {
                 focused?.let(::release)
-                return@withContext ScreenActResult.failed("no_focus")
+                return@onHands ScreenActResult.failed("no_focus")
             }
             temp = focused
             focused
         }
         beginAct()
         try {
-            if (box.isPassword) return@withContext ScreenActResult.failed("secure_field")
-            if (!isBox(box)) return@withContext ScreenActResult.failed("not_inserted")
+            if (box.isPassword) return@onHands ScreenActResult.failed("secure_field")
+            if (!isBox(box)) return@onHands ScreenActResult.failed("not_inserted")
             val old = textOf(box)
             val edit = TextEdit.put(BoxText(old, box.textSelectionStart, box.textSelectionEnd), PutMode.INSERT, text)
             val words = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, edit.text) }
             // Never retried: a second try could type the words twice.
-            if (!box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, words)) return@withContext ScreenActResult.failed("not_inserted")
+            if (!box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, words)) return@onHands ScreenActResult.failed("not_inserted")
             val at = Bundle().apply {
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, edit.cursor)
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, edit.cursor)
@@ -469,12 +473,12 @@ class ServiceHands(
 
     // ----- scrolling -----
 
-    override suspend fun scroll(dir: String, gen: Int?, id: String?): ScreenActResult = withContext(Dispatchers.Main) {
-        if (closed) return@withContext ScreenActResult.failed("no_accessibility")
+    override suspend fun scroll(dir: String, gen: Int?, id: String?): ScreenActResult = onHands {
+        if (closed) return@onHands ScreenActResult.failed("no_accessibility")
         var node: AccessibilityNodeInfo? = null
         if (gen != null && id != null) {
             node = when (val r = resolve(gen, id)) {
-                is Resolved.Stale -> return@withContext ScreenActResult.stale(r.reason)
+                is Resolved.Stale -> return@onHands ScreenActResult.stale(r.reason)
                 is Resolved.Node -> r.node
             }
         }
@@ -562,10 +566,10 @@ class ServiceHands(
 
     // ----- gestures and global actions -----
 
-    override suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint?): ScreenActResult = withContext(Dispatchers.Main) {
-        if (closed) return@withContext ScreenActResult.failed("no_accessibility")
+    override suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint?): ScreenActResult = onHands {
+        if (closed) return@onHands ScreenActResult.failed("no_accessibility")
         val (w, h) = screenSize()
-        val plan = GesturePaths.plan(kind, from, to, w, h) ?: return@withContext ScreenActResult.failed("bad_request")
+        val plan = GesturePaths.plan(kind, from, to, w, h) ?: return@onHands ScreenActResult.failed("bad_request")
         beginAct()
         try {
             when (val t = touch(plan)) {
@@ -653,8 +657,8 @@ class ServiceHands(
         if (cont.isActive) cont.resume(ok)
     }
 
-    override suspend fun global(action: GlobalAction): Boolean = withContext(Dispatchers.Main) {
-        if (closed) return@withContext false
+    override suspend fun global(action: GlobalAction): Boolean = onHands {
+        if (closed) return@onHands false
         beginAct()
         try {
             service.performGlobalAction(
@@ -678,9 +682,9 @@ class ServiceHands(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             val legacy = legacyShots
                 ?: return ShotResult.None(NoShot.UNAVAILABLE, "Pictures of the screen need Android 11 or newer. I can still read the screen without.")
-            return withContext(Dispatchers.Main) { shielded { legacy.capture(maxEdge) } }
+            return onHands { shielded { legacy.capture(maxEdge) } }
         }
-        return withContext(Dispatchers.Main) { shielded { takeR(maxEdge) } }
+        return onHands { shielded { takeR(maxEdge) } }
     }
 
     /** The head and its words hidden while `body` runs, for one frame before it. */
@@ -765,7 +769,7 @@ class ServiceHands(
 
     private fun endAct() = guess.actEnded(SystemClock.uptimeMillis())
 
-    override suspend fun settle(pkg: String?, timeoutMs: Long, quietMs: Long): Settled = withContext(Dispatchers.Main) {
+    override suspend fun settle(pkg: String?, timeoutMs: Long, quietMs: Long): Settled = onHands {
         guess.actStarted()
         try {
             val start = SystemClock.uptimeMillis()

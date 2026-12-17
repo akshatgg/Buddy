@@ -184,9 +184,9 @@ class ServiceHands(
 
     // ----- acting on an element -----
 
-    override suspend fun act(gen: Int, id: String, op: ElementOp, value: String?): ActResult = withContext(Dispatchers.Main) {
+    override suspend fun act(gen: Int, id: String, op: ElementOp, value: String?): ScreenActResult = withContext(Dispatchers.Main) {
         val node = when (val r = resolve(gen, id)) {
-            is Resolved.Stale -> return@withContext ActResult.stale(r.reason)
+            is Resolved.Stale -> return@withContext ScreenActResult.stale(r.reason)
             is Resolved.Node -> r.node
         }
         beginAct()
@@ -221,7 +221,7 @@ class ServiceHands(
         return if (reason == null) Resolved.Node(node) else Resolved.Stale(reason)
     }
 
-    private suspend fun press(node: AccessibilityNodeInfo, long: Boolean): ActResult {
+    private suspend fun press(node: AccessibilityNodeInfo, long: Boolean): ScreenActResult {
         val chain = ArrayList<AccessibilityNodeInfo>()
         chain += node
         var up: AccessibilityNodeInfo? = node
@@ -234,30 +234,30 @@ class ServiceHands(
         var done = false
         if (at != null) done = chain[at].performAction(if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK)
         chain.drop(1).forEach(::release)
-        if (done) return ActResult.done("click")
+        if (done) return ScreenActResult.done("click")
         val bounds = Rect().also(node::getBoundsInScreen)
-        if (bounds.isEmpty) return ActResult.failed("press_failed")
+        if (bounds.isEmpty) return ScreenActResult.failed("press_failed")
         val kind = if (long) GestureKind.LONG_PRESS else GestureKind.TAP
         val ok = tap(kind, ScreenPoint(bounds.exactCenterX(), bounds.exactCenterY()))
-        return if (ok) ActResult.done("tap") else ActResult.failed("press_failed")
+        return if (ok) ScreenActResult.done("tap") else ScreenActResult.failed("press_failed")
     }
 
-    private suspend fun setValue(node: AccessibilityNodeInfo, text: String?): ActResult {
-        if (text == null) return ActResult.failed("bad_request")
-        if (node.isPassword) return ActResult.failed("secure_field")
-        if (!isBox(node)) return ActResult.failed("not_set")
+    private suspend fun setValue(node: AccessibilityNodeInfo, text: String?): ScreenActResult {
+        if (text == null) return ScreenActResult.failed("bad_request")
+        if (node.isPassword) return ScreenActResult.failed("secure_field")
+        if (!isBox(node)) return ScreenActResult.failed("not_set")
         val was = textOf(node)
         val words = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
-        if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, words)) return ActResult.failed("not_set")
+        if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, words)) return ScreenActResult.failed("not_set")
         return when (readBackFor(node, was, text)) {
-            ReadBack.VERIFIED -> ActResult.done("set_text", true)
-            ReadBack.CHANGED -> ActResult.done("set_text", false)
-            ReadBack.UNCHANGED -> ActResult.failed("not_set")
-            ReadBack.UNREADABLE -> ActResult.done("set_text", null)
+            ReadBack.VERIFIED -> ScreenActResult.done("set_text", true)
+            ReadBack.CHANGED -> ScreenActResult.done("set_text", false)
+            ReadBack.UNCHANGED -> ScreenActResult.failed("not_set")
+            ReadBack.UNREADABLE -> ScreenActResult.done("set_text", null)
         }
     }
 
-    private suspend fun focus(node: AccessibilityNodeInfo): ActResult {
+    private suspend fun focus(node: AccessibilityNodeInfo): ScreenActResult {
         val focused = node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         var clicked = false
         if (isBox(node)) {
@@ -267,34 +267,34 @@ class ServiceHands(
                 if (!b.isEmpty) clicked = tap(GestureKind.TAP, ScreenPoint(b.exactCenterX(), b.exactCenterY()))
             }
         }
-        return if (focused || clicked) ActResult.done("focus") else ActResult.failed("focus_failed")
+        return if (focused || clicked) ScreenActResult.done("focus") else ScreenActResult.failed("focus_failed")
     }
 
     @Suppress("DEPRECATION") // isChecked: the newer checkedState is API 36 only
-    private suspend fun toggle(node: AccessibilityNodeInfo, value: String?): ActResult {
+    private suspend fun toggle(node: AccessibilityNodeInfo, value: String?): ScreenActResult {
         val want = AgentNodes.wantedState(value)
         // Not a switch, or no state asked: one click, which cannot be checked.
         if (want == null || !node.isCheckable) return press(node, long = false)
-        if (node.isChecked == want) return ActResult.done("already")
+        if (node.isChecked == want) return ScreenActResult.done("already")
         repeat(2) {
             val r = press(node, long = false)
             if (!r.ok) return r
             if (waitFor(TOGGLE_WAIT_MS) { node.refresh() && node.isChecked == want }) return r
         }
-        return ActResult.failed("press_failed")
+        return ScreenActResult.failed("press_failed")
     }
 
-    private suspend fun pick(node: AccessibilityNodeInfo, value: String?): ActResult {
-        if (value.isNullOrBlank()) return ActResult.failed("bad_request")
+    private suspend fun pick(node: AccessibilityNodeInfo, value: String?): ScreenActResult {
+        if (value.isNullOrBlank()) return ScreenActResult.failed("bad_request")
         return when (AgentNodes.roleOf(factsOf(node))) {
             "popup" -> pickFromPopup(node, value)
             "tabs", "list", "tab", "row", "group" -> pressOption(listOf(node), value, ownsRoots = false)
-            else -> ActResult.failed("no_option")
+            else -> ScreenActResult.failed("no_option")
         }
     }
 
     /** A Spinner: clicked, then the window that opens is waited for (1 s), then the choice named is clicked in it. */
-    private suspend fun pickFromPopup(node: AccessibilityNodeInfo, value: String): ActResult {
+    private suspend fun pickFromPopup(node: AccessibilityNodeInfo, value: String): ScreenActResult {
         val known = windowIds()
         val opened = press(node, long = false)
         if (!opened.ok) return opened
@@ -311,7 +311,7 @@ class ServiceHands(
      * Looks through the nodes under `roots` (not the roots themselves) for the one named `value`, and presses it. With
      * `ownsRoots` the roots are given back after (they came from the windows, not from a look).
      */
-    private suspend fun pressOption(roots: List<AccessibilityNodeInfo>, value: String, ownsRoots: Boolean): ActResult {
+    private suspend fun pressOption(roots: List<AccessibilityNodeInfo>, value: String, ownsRoots: Boolean): ScreenActResult {
         val found = ArrayList<AccessibilityNodeInfo>()
         val names = ArrayList<String>()
         var budget = OPTION_NODES
@@ -334,7 +334,7 @@ class ServiceHands(
         }
         roots.forEach(::collect)
         val at = AgentNodes.matchOption(names, value)
-        val result = if (at == null) ActResult.failed("no_option") else press(found[at], long = false)
+        val result = if (at == null) ScreenActResult.failed("no_option") else press(found[at], long = false)
         found.forEach(::release)
         if (ownsRoots) roots.forEach(::release)
         return result
@@ -342,41 +342,41 @@ class ServiceHands(
 
     // ----- text -----
 
-    override suspend fun insertText(gen: Int?, id: String?, text: String): Inserted = withContext(Dispatchers.Main) {
+    override suspend fun insertText(gen: Int?, id: String?, text: String): ScreenInserted = withContext(Dispatchers.Main) {
         var temp: AccessibilityNodeInfo? = null
         val box: AccessibilityNodeInfo = if (gen != null && id != null) {
             when (val r = resolve(gen, id)) {
-                is Resolved.Stale -> return@withContext ActResult.stale(r.reason)
+                is Resolved.Stale -> return@withContext ScreenActResult.stale(r.reason)
                 is Resolved.Node -> r.node
             }
         } else {
             val focused = try { service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (e: RuntimeException) { null }
             if (focused == null || focused.packageName?.toString() == buddyPkg) {
                 focused?.let(::release)
-                return@withContext ActResult.failed("no_focus")
+                return@withContext ScreenActResult.failed("no_focus")
             }
             temp = focused
             focused
         }
         beginAct()
         try {
-            if (box.isPassword) return@withContext ActResult.failed("secure_field")
-            if (!isBox(box)) return@withContext ActResult.failed("not_inserted")
+            if (box.isPassword) return@withContext ScreenActResult.failed("secure_field")
+            if (!isBox(box)) return@withContext ScreenActResult.failed("not_inserted")
             val old = textOf(box)
             val edit = TextEdit.put(BoxText(old, box.textSelectionStart, box.textSelectionEnd), PutMode.INSERT, text)
             val words = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, edit.text) }
             // Never retried: a second try could type the words twice.
-            if (!box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, words)) return@withContext ActResult.failed("not_inserted")
+            if (!box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, words)) return@withContext ScreenActResult.failed("not_inserted")
             val at = Bundle().apply {
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, edit.cursor)
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, edit.cursor)
             }
             box.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, at) // nice, not needed
             when (readBackFor(box, old, edit.text)) {
-                ReadBack.VERIFIED -> ActResult.done("set_text", true)
-                ReadBack.CHANGED -> ActResult.done("set_text", false)
-                ReadBack.UNCHANGED -> ActResult.failed("not_inserted")
-                ReadBack.UNREADABLE -> ActResult.done("set_text", null)
+                ReadBack.VERIFIED -> ScreenActResult.done("set_text", true)
+                ReadBack.CHANGED -> ScreenActResult.done("set_text", false)
+                ReadBack.UNCHANGED -> ScreenActResult.failed("not_inserted")
+                ReadBack.UNREADABLE -> ScreenActResult.done("set_text", null)
             }
         } finally {
             temp?.let(::release)
@@ -401,11 +401,11 @@ class ServiceHands(
 
     // ----- scrolling -----
 
-    override suspend fun scroll(dir: String, gen: Int?, id: String?): ActResult = withContext(Dispatchers.Main) {
+    override suspend fun scroll(dir: String, gen: Int?, id: String?): ScreenActResult = withContext(Dispatchers.Main) {
         var node: AccessibilityNodeInfo? = null
         if (gen != null && id != null) {
             node = when (val r = resolve(gen, id)) {
-                is Resolved.Stale -> return@withContext ActResult.stale(r.reason)
+                is Resolved.Stale -> return@withContext ScreenActResult.stale(r.reason)
                 is Resolved.Node -> r.node
             }
         }
@@ -417,7 +417,7 @@ class ServiceHands(
         }
     }
 
-    private suspend fun scrollOn(node: AccessibilityNodeInfo?, dir: String): ActResult {
+    private suspend fun scrollOn(node: AccessibilityNodeInfo?, dir: String): ScreenActResult {
         var own: AccessibilityNodeInfo? = null
         var target = node?.takeIf { scrolls(it) }
         if (target == null) {
@@ -429,12 +429,12 @@ class ServiceHands(
                 val kind = AgentNodes.scrollPlan(dir) { k -> target.actionList.any { it.id == actionId(k) } }
                 if (kind != null) {
                     // The list takes the action; at its end it says no, which is not a failure.
-                    return if (target.performAction(actionId(kind))) ActResult.done("scroll") else ActResult.done("end")
+                    return if (target.performAction(actionId(kind))) ScreenActResult.done("scroll") else ScreenActResult.done("end")
                 }
             }
             val frame = (target ?: node)?.let { n -> Rect().also(n::getBoundsInScreen) }?.let(::rectOf) ?: frontFrame()
-            val (from, to) = GesturePaths.scrollSwipe(dir, frame) ?: return ActResult.failed("bad_request")
-            return if (swipe(from, to)) ActResult.done("swipe") else ActResult.failed("gesture_failed")
+            val (from, to) = GesturePaths.scrollSwipe(dir, frame) ?: return ScreenActResult.failed("bad_request")
+            return if (swipe(from, to)) ScreenActResult.done("swipe") else ScreenActResult.failed("gesture_failed")
         } finally {
             own?.let(::release)
         }
@@ -493,12 +493,12 @@ class ServiceHands(
 
     // ----- gestures and global actions -----
 
-    override suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint?): ActResult = withContext(Dispatchers.Main) {
+    override suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint?): ScreenActResult = withContext(Dispatchers.Main) {
         val (w, h) = screenSize()
-        val plan = GesturePaths.plan(kind, from, to, w, h) ?: return@withContext ActResult.failed("bad_request")
+        val plan = GesturePaths.plan(kind, from, to, w, h) ?: return@withContext ScreenActResult.failed("bad_request")
         beginAct()
         try {
-            if (dispatch(plan)) ActResult.done("gesture") else ActResult.failed("gesture_failed")
+            if (dispatch(plan)) ScreenActResult.done("gesture") else ScreenActResult.failed("gesture_failed")
         } finally {
             endAct()
         }
@@ -807,15 +807,15 @@ class ServiceHands(
 
 /** The hands when Buddy is not on in Accessibility: nothing works, and the reason is the one the panel already shows. */
 internal object OffHands : ScreenHands {
-    private fun off() = BuddyError("no_accessibility", ActResult.NOTES.getValue("no_accessibility"))
+    private fun off() = BuddyError("no_accessibility", ScreenActResult.NOTES.getValue("no_accessibility"))
 
     override suspend fun tree(maxNodes: Int): AgentTree = throw off()
-    override suspend fun act(gen: Int, id: String, op: ElementOp, value: String?) = ActResult.failed("no_accessibility")
-    override suspend fun insertText(gen: Int?, id: String?, text: String): Inserted = ActResult.failed("no_accessibility")
-    override suspend fun scroll(dir: String, gen: Int?, id: String?) = ActResult.failed("no_accessibility")
-    override suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint?) = ActResult.failed("no_accessibility")
+    override suspend fun act(gen: Int, id: String, op: ElementOp, value: String?) = ScreenActResult.failed("no_accessibility")
+    override suspend fun insertText(gen: Int?, id: String?, text: String): ScreenInserted = ScreenActResult.failed("no_accessibility")
+    override suspend fun scroll(dir: String, gen: Int?, id: String?) = ScreenActResult.failed("no_accessibility")
+    override suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint?) = ScreenActResult.failed("no_accessibility")
     override suspend fun global(action: GlobalAction) = false
-    override suspend fun screenshot(maxEdge: Int): ShotResult = ShotResult.None(NoShot.UNAVAILABLE, ActResult.NOTES.getValue("no_accessibility"))
+    override suspend fun screenshot(maxEdge: Int): ShotResult = ShotResult.None(NoShot.UNAVAILABLE, ScreenActResult.NOTES.getValue("no_accessibility"))
     override suspend fun settle(pkg: String?, timeoutMs: Long, quietMs: Long) = Settled(false, 0)
     override val tookOver: Flow<TookOver> = emptyFlow()
 }

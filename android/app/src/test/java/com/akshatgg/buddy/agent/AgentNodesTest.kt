@@ -348,7 +348,7 @@ class AgentNodesStaleTest {
 
     @Test fun theMessageIsTheMacsAndTheCodeIsStaleId() {
         assertEquals("That is not on the screen any more (gone). Look again.", AgentNodes.staleMessage("gone"))
-        val r = ActResult.stale("it moved")
+        val r = ScreenActResult.stale("it moved")
         assertFalse(r.ok)
         assertEquals("stale_id", r.code)
         assertEquals("That is not on the screen any more (it moved). Look again.", r.message)

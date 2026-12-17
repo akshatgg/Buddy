@@ -15,7 +15,7 @@ enum class ElementOp { PRESS, LONG_PRESS, SET_VALUE, FOCUS, TOGGLE, PICK, SCROLL
  * box changed but does not hold the words, null when it cannot be read. `via` says how it was done ("click", "tap",
  * "set_text", …), for the person's log, never the text.
  */
-data class ActResult(
+data class ScreenActResult(
     val ok: Boolean,
     val code: String? = null,
     val message: String? = null,
@@ -23,11 +23,11 @@ data class ActResult(
     val verified: Boolean? = null,
 ) {
     companion object {
-        fun done(via: String? = null, verified: Boolean? = null) = ActResult(true, via = via, verified = verified)
+        fun done(via: String? = null, verified: Boolean? = null) = ScreenActResult(true, via = via, verified = verified)
 
-        fun failed(code: String, message: String = NOTES[code] ?: "I couldn't do that.") = ActResult(false, code, message)
+        fun failed(code: String, message: String = NOTES[code] ?: "I couldn't do that.") = ScreenActResult(false, code, message)
 
-        fun stale(reason: String) = ActResult(false, "stale_id", AgentNodes.staleMessage(reason))
+        fun stale(reason: String) = ScreenActResult(false, "stale_id", AgentNodes.staleMessage(reason))
 
         /** The Mac's notes for its codes (mac-hands.js STEP_NOTES). */
         val NOTES = mapOf(
@@ -47,7 +47,7 @@ data class ActResult(
 }
 
 /** What `insertText` came to: the same as an act (`verified` is the read-back). */
-typealias Inserted = ActResult
+typealias ScreenInserted = ScreenActResult
 
 /** A touch Buddy makes at a point (or from one to another). */
 enum class GestureKind { TAP, DOUBLE_TAP, LONG_PRESS, SWIPE }
@@ -137,23 +137,23 @@ interface ScreenHands {
      * thing), and never repeated, so that text is never typed twice. `value` is the text for SET_VALUE, "on"/"off" for
      * TOGGLE (none: click once), the choice for PICK, the direction (up, down, left, right) for SCROLL.
      */
-    suspend fun act(gen: Int, id: String, op: ElementOp, value: String? = null): ActResult
+    suspend fun act(gen: Int, id: String, op: ElementOp, value: String? = null): ScreenActResult
 
     /**
      * Puts `text` in the box `id` of look `gen`, or, with no id, in the box that has the keyboard. At the cursor or over
      * the selection, as a paste does. A password box is `secure_field`. Never retried; the result says whether the box
      * was read back holding the words.
      */
-    suspend fun insertText(gen: Int?, id: String?, text: String): Inserted
+    suspend fun insertText(gen: Int?, id: String?, text: String): ScreenInserted
 
     /** Scrolls: the element `id` of look `gen`, else the biggest scrollable thing on the screen, else a swipe. */
-    suspend fun scroll(dir: String, gen: Int? = null, id: String? = null): ActResult
+    suspend fun scroll(dir: String, gen: Int? = null, id: String? = null): ScreenActResult
 
     /**
      * A touch at a point: a tap (50 ms), a double tap, a long press (600 ms) or a swipe `from` to `to` (300 ms). Waits
      * for the phone to finish it; `gesture_failed` when it is cancelled.
      */
-    suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint? = null): ActResult
+    suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint? = null): ScreenActResult
 
     /** Back, Home, Recents, the notification shade or Quick Settings. False when the phone did not do it. */
     suspend fun global(action: GlobalAction): Boolean

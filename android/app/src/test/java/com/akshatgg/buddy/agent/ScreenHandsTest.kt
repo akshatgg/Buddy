@@ -36,22 +36,22 @@ class GlobalActionTest {
     }
 }
 
-class ActResultTest {
+class ScreenActResultTest {
     @Test fun aFailureHasTheMacsWordsForItsCode() {
-        val r = ActResult.failed("secure_field")
+        val r = ScreenActResult.failed("secure_field")
         assertFalse(r.ok)
         assertEquals("I don't type into password fields.", r.message)
-        assertEquals("I couldn't use that control.", ActResult.failed("press_failed").message)
-        assertEquals("I couldn't replace that text.", ActResult.failed("not_set").message)
-        assertEquals("The text didn't go in.", ActResult.failed("not_inserted").message)
+        assertEquals("I couldn't use that control.", ScreenActResult.failed("press_failed").message)
+        assertEquals("I couldn't replace that text.", ScreenActResult.failed("not_set").message)
+        assertEquals("The text didn't go in.", ScreenActResult.failed("not_inserted").message)
     }
 
     @Test fun anUnknownCodeStillHasAMessage() {
-        assertTrue(ActResult.failed("weird").message!!.isNotEmpty())
+        assertTrue(ScreenActResult.failed("weird").message!!.isNotEmpty())
     }
 
     @Test fun aDoneActCarriesHowAndWhetherItWasReadBack() {
-        val r = ActResult.done("set_text", true)
+        val r = ScreenActResult.done("set_text", true)
         assertTrue(r.ok)
         assertNull(r.code)
         assertEquals(true, r.verified)
@@ -65,13 +65,13 @@ class FakeHands : ScreenHands {
         calls += "tree"
         return AgentTree(1, "app", "App", "", listOf(AgentNode("e1", "button", "OK")), null, false, false, false)
     }
-    override suspend fun act(gen: Int, id: String, op: ElementOp, value: String?): ActResult {
+    override suspend fun act(gen: Int, id: String, op: ElementOp, value: String?): ScreenActResult {
         calls += "act $gen $id $op $value"
-        return ActResult.done("click")
+        return ScreenActResult.done("click")
     }
-    override suspend fun insertText(gen: Int?, id: String?, text: String): Inserted = ActResult.done("set_text", true)
-    override suspend fun scroll(dir: String, gen: Int?, id: String?) = ActResult.done("scroll")
-    override suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint?) = ActResult.done("gesture")
+    override suspend fun insertText(gen: Int?, id: String?, text: String): ScreenInserted = ScreenActResult.done("set_text", true)
+    override suspend fun scroll(dir: String, gen: Int?, id: String?) = ScreenActResult.done("scroll")
+    override suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint?) = ScreenActResult.done("gesture")
     override suspend fun global(action: GlobalAction) = true
     override suspend fun screenshot(maxEdge: Int): ShotResult = ShotResult.None(NoShot.SECURE, "no")
     override suspend fun settle(pkg: String?, timeoutMs: Long, quietMs: Long) = Settled(true, 120, listOf("events"))

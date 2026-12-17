@@ -7,8 +7,11 @@
 //            {"id": 1, "ok": false, "error": {"code": "...", "message": "..."}}
 //   event    {"event": "frontApp", "pid": 123, "bundleId": "chrome.exe", "name": "Google Chrome"}
 //            {"event": "tag", "pid": 123}   (while watchTyping is on: the person paused after "@buddy fix", TypeWatch.cs)
+//            {"event": "esc"} and {"event": "took_over"}   (while watchStop is on: the person stops the agent, InputWatch.cs)
+//            {"event": "keys", "kind": "flags" | "other", ...}   (while watchKeys is on: a modifier key, InputWatch.cs)
 //
-// Commands run one at a time on a worker thread, and lines go out through a writer thread. The main thread only
+// Commands run one at a time on a worker thread (settle, which waits for an app to go quiet, has threads of its own),
+// and lines go out through a writer thread. The main thread only
 // runs the message loop: it receives the events that say which app is in front, and it owns the window that
 // Buddy's clipboard writes belong to, so both are answered at once even while a command waits or a large reply
 // (a screenshot) is being written. When stdin closes (Buddy quit) the helper exits.
@@ -106,7 +109,18 @@ namespace BuddyHelper
                 {
                     // A line that is not JSON is skipped, as on the Mac.
                 }
-                if (request != null) Work.Add(request);
+                if (request == null) continue;
+                // settle waits for an app to go quiet (up to seconds), so it has a thread of its own: a command sent
+                // meanwhile is not held up.
+                if ("settle".Equals(Get(request, "cmd")))
+                {
+                    Dictionary<string, object> waiting = request;
+                    ThreadPool.QueueUserWorkItem(delegate { Handle(waiting); });
+                }
+                else
+                {
+                    Work.Add(request);
+                }
             }
             Environment.Exit(0);
         }
@@ -144,9 +158,10 @@ namespace BuddyHelper
                     case "frontmost":
                         result = Front.Frontmost();
                         break;
-                    // Windows asks for neither: any program may send keys and draw another's window.
+                    // Windows asks for neither: any program may send keys and draw another's window. What can be told is
+                    // whether it can be done now (Launch.Permissions).
                     case "permissions":
-                        result = Obj("accessibility", true, "screenRecording", true);
+                        result = Launch.Permissions();
                         break;
                     case "requestAccessibility":
                     case "requestScreenRecording":
@@ -176,6 +191,66 @@ namespace BuddyHelper
                     case "watchTyping":
                         result = TypeWatch.Watch(args);
                         break;
+                    // The computer agent's hands and eyes (docs/superpowers/specs/2026-10-18-computer-agent-design.md): the
+                    // same commands, requests and replies as the Mac helper's.
+                    case "axTree":
+                        result = AxTree.Run(args);
+                        break;
+                    case "axAct":
+                        result = AxAct.Run(args);
+                        break;
+                    case "menu":
+                        result = AxAct.Menu(args);
+                        break;
+                    case "hitTest":
+                        result = Pointer.HitTest(args);
+                        break;
+                    case "click":
+                        result = Pointer.Click(args);
+                        break;
+                    case "drag":
+                        result = Pointer.Drag(args);
+                        break;
+                    case "scroll":
+                        result = Pointer.Scroll(args);
+                        break;
+                    case "keys":
+                        result = Typing.Keys(args);
+                        break;
+                    case "typeText":
+                        result = Typing.TypeText(args);
+                        break;
+                    case "insertText":
+                        result = Typing.InsertText(args);
+                        break;
+                    case "screenshotScreen":
+                        result = Shots.Screen(args);
+                        break;
+                    case "screenshotRegion":
+                        result = Shots.Region(args);
+                        break;
+                    case "settle":
+                        result = Settle.Run(args);
+                        break;
+                    case "watchStop":
+                        result = InputWatch.WatchStop(args);
+                        break;
+                    case "watchKeys":
+                        result = InputWatch.WatchKeys(args);
+                        break;
+                    // What the Mac does from JavaScript (osascript, the app folders): here the helper's.
+                    case "apps":
+                        result = Launch.Apps(args);
+                        break;
+                    case "openApp":
+                        result = Launch.OpenApp(args);
+                        break;
+                    case "volume":
+                        result = Launch.Volume(args);
+                        break;
+                    case "media":
+                        result = Launch.Media(args);
+                        break;
                     default:
                         throw new HelperError("bad_request", "unknown command");
                 }
@@ -184,6 +259,11 @@ namespace BuddyHelper
             catch (HelperError e)
             {
                 Send(Obj("id", id, "ok", false, "error", Obj("code", e.Code, "message", e.Message)));
+            }
+            catch (System.Windows.Automation.ElementNotAvailableException)
+            {
+                // The control an agent command was acting on closed or went away meanwhile.
+                Send(Obj("id", id, "ok", false, "error", Obj("code", "stale_id", "message", "That is not on the screen any more (gone). Look again.")));
             }
             catch (Exception e)
             {

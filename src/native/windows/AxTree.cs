@@ -28,6 +28,7 @@ namespace BuddyHelper
         public bool Truncated;
         public volatile bool Cancel;
         public int MaxNodes;
+        public int Cap; // the nodes allowed so far: the popups are read first and get a part of it, the window the rest
         public int MaxDepth;
         public DateTime Deadline;
         public System.Windows.Rect Screen;
@@ -46,11 +47,13 @@ namespace BuddyHelper
             int maxNodes = Args.Clamp(Args.Int(args, "maxNodes", 600), 1, 2000);
             int maxDepth = Args.Clamp(Args.Int(args, "maxDepth", 25), 1, 40);
             if (Front.SurelyRunsAboveUs(pid)) throw new HelperError("elevated", "That app runs as administrator, so I can't look at it.");
+            if (Screens.IsPasswordApp(pid, null)) throw new HelperError("password_app", "I don't look at password apps.");
 
             var run = new TreeRun();
             run.Look.Gen = Uia.NextGen();
             run.Look.Pid = pid;
             run.MaxNodes = maxNodes;
+            run.Cap = maxNodes;
             run.MaxDepth = maxDepth;
             run.Deadline = DateTime.UtcNow.AddSeconds(5);
             System.Drawing.Rectangle screen = Screens.Virtual();
@@ -121,14 +124,13 @@ namespace BuddyHelper
                 // A window without a title.
             }
             lock (run.Gate) run.Title = title.Length > 200 ? title.Substring(0, 200) : title;
-            Walk(run, cache, root, 0);
 
-            // The menus and popups that hang off the window are windows of their own to Windows.
+            // The menus and popups that hang off the window are windows of their own to Windows. They are read first, with a
+            // third of the nodes at most, so that a window of 600 controls cannot push an open menu out of the list.
+            run.Cap = Math.Max(1, run.MaxNodes / 3);
             foreach (IntPtr popup in Uia.PopupWindows(pid, window, 3))
             {
-                if (run.Cancel || run.Nodes.Count >= run.MaxNodes) break;
-                int handle = (int)(popup.ToInt64() & 0x7FFFFFFF);
-                if (run.Windows.Contains(handle)) continue;
+                if (run.Cancel || run.Nodes.Count >= run.Cap) break;
                 AutomationElement element;
                 using (cache.Activate())
                 {
@@ -136,12 +138,17 @@ namespace BuddyHelper
                 }
                 if (element != null) Walk(run, cache, element, 0);
             }
+            run.Cap = run.MaxNodes;
+            // What the popups hold is skipped when the window has it as well.
+            Walk(run, cache, root, 0);
 
             // The element with the focus, for a password field that the walk did not reach.
             try
             {
                 AutomationElement focus = AutomationElement.FocusedElement;
-                if (focus != null && focus.Current.ProcessId == pid && Uia.IsPassword(focus))
+                // Its process is the app's, or the app is in front (a Store app's frame belongs to another process).
+                if (focus != null && Uia.IsPassword(focus)
+                    && (focus.Current.ProcessId == pid || Front.AppPidOf(Native.GetForegroundWindow()) == pid))
                 {
                     lock (run.Gate) run.SecureFocused = true;
                 }
@@ -155,9 +162,12 @@ namespace BuddyHelper
         static void Walk(TreeRun run, CacheRequest cache, AutomationElement e, int depth)
         {
             if (run.Cancel || depth > run.MaxDepth) return;
-            if (run.Nodes.Count >= run.MaxNodes)
+            if (run.Nodes.Count >= run.Cap)
             {
-                lock (run.Gate) run.Truncated = true;
+                if (run.Cap == run.MaxNodes)
+                {
+                    lock (run.Gate) run.Truncated = true;
+                }
                 return;
             }
             if (DateTime.UtcNow > run.Deadline)
@@ -175,8 +185,13 @@ namespace BuddyHelper
                 bool hasFrame = !frame.IsEmpty && !double.IsInfinity(frame.Width) && !double.IsInfinity(frame.Height);
                 if (hasFrame && (frame.Width <= 0 || frame.Height <= 0 || !frame.IntersectsWith(run.Screen))) return;
 
+                // A window that was read already (a popup that is also a child of the window in the tree) is not read twice.
                 int handle = e.Cached.NativeWindowHandle;
-                if (handle != 0) run.Windows.Add(handle);
+                if (handle != 0)
+                {
+                    if (depth > 0 && run.Windows.Contains(handle)) return;
+                    run.Windows.Add(handle);
+                }
 
                 string role = Uia.RoleOf(type);
                 string name = (e.Cached.Name ?? "").Trim();

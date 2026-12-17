@@ -92,7 +92,7 @@ class AgentNodesRolesTest {
         assertEquals("button", role("android.view.View") { it.copy(clickable = true) })
         assertEquals("group", role("android.view.View"))
         assertEquals("group", role("android.widget.FrameLayout"))
-        assertEquals("group", role("android.widget.FrameLayout") { it.copy(clickable = true) })
+        assertEquals("button", role("android.widget.FrameLayout") { it.copy(clickable = true) }) // a pressable container is a button
         assertEquals("group", role(null))
     }
 }
@@ -204,7 +204,7 @@ class AgentNodesWalkTest {
             node("android.widget.LinearLayout", node("android.widget.TextView") { it.copy(text = "c") }) { it.copy(clickable = true) },
         )
         val w = walk(two)
-        assertEquals(listOf("group", "text", "text", "group", "text"), w.nodes.map { it.role })
+        assertEquals(listOf("group", "text", "text", "button", "text"), w.nodes.map { it.role })
         assertEquals(listOf(0, 1, 1, 0, 1), w.nodes.map { it.depth })
     }
 
@@ -308,8 +308,92 @@ class AgentNodesWalkTest {
         val w = walk(node("android.widget.FrameLayout", bar))
         // the bar, its strip (two tabs), each tab with its label
         assertEquals(listOf("tabs", "group", "tab", "text", "tab", "text"), w.nodes.map { it.role })
-        assertEquals(listOf("", "", "", "Chats", "", "Calls"), w.nodes.map { it.name })
+        assertEquals(listOf("", "", "Chats", "Chats", "Calls", "Calls"), w.nodes.map { it.name }) // a tab is named by its label, as TalkBack does
         assertTrue(w.nodes[2].selected)
+    }
+}
+
+class AgentNodesClickableTest {
+    private fun walk(vararg main: FakeNode, source: FakeSource = FakeSource()) =
+        AgentNodes.walk(source, main.map { WindowRoot(it, WindowKind.MAIN) })
+
+    private val click = { f: NodeFacts -> f.copy(clickable = true) }
+
+    @Test fun aPressableContainerWithNoNameIsAButtonNamedByItsChildrensText() {
+        val card = node("android.widget.LinearLayout", node("android.widget.TextView") { it.copy(text = "Pay") }, node("android.widget.TextView") { it.copy(text = "₹450") }, f = click)
+        val w = walk(node("android.widget.FrameLayout", card))
+        val c = w.nodes.first()
+        assertEquals("button", c.role)
+        assertEquals("Pay ₹450", c.name)
+        assertTrue(c.clickable)
+    }
+
+    @Test fun aContainersOwnNameIsKept() {
+        val card = node("android.widget.LinearLayout", node("android.widget.TextView") { it.copy(text = "Other") }, node("android.widget.TextView") { it.copy(text = "words") }) { it.copy(clickable = true, description = "Order card") }
+        assertEquals("Order card", walk(node("android.widget.FrameLayout", card)).nodes.first().name)
+    }
+
+    @Test fun theNameLooksSeveralLevelsDownButNotIntoAnotherControlOrAPasswordOrAHiddenThing() {
+        val inner = node("android.widget.LinearLayout", node("android.widget.TextView") { it.copy(text = "Place order") })
+        val card = node(
+            "android.widget.LinearLayout", inner,
+            node("android.widget.Button") { it.copy(text = "Cancel", clickable = true) },
+            node("android.widget.EditText") { it.copy(editable = true, password = true, text = "hunter2") },
+            node("android.widget.TextView") { it.copy(text = "hidden", visible = false) },
+            node("android.widget.TextView") { it.copy(text = "Total") },
+            f = click,
+        )
+        assertEquals("Place order Total", walk(node("android.widget.FrameLayout", card)).nodes.first().name)
+    }
+
+    @Test fun theNamesGivenToChildrenAreGivenBack() {
+        val source = FakeSource()
+        val deep = node("android.widget.TextView") { it.copy(text = "deep") }
+        val mid = node("android.widget.LinearLayout", deep, node("android.widget.TextView") { it.copy(text = "side") })
+        val card = node("android.widget.LinearLayout", mid, f = click)
+        walk(node("android.widget.FrameLayout", card), source = source)
+        assertTrue(deep.dropped || source.droppedNodes.contains(deep)) // read for the name only: not kept
+    }
+
+    @Test fun aTextInsideAPressableContainerSaysWhichElementAPressReaches() {
+        val card = node("android.widget.LinearLayout", node("android.widget.TextView") { it.copy(text = "Pay") }, node("android.widget.TextView") { it.copy(text = "₹450") }, f = click)
+        val w = walk(node("android.widget.FrameLayout", card))
+        assertEquals(listOf("e1", "e2", "e3"), w.nodes.map { it.id })
+        assertEquals("e1", w.nodes[0].via) // pressable itself
+        assertEquals("e1", w.nodes[1].via)
+        assertEquals("e1", w.nodes[2].via)
+        assertFalse(w.nodes[1].clickable)
+    }
+
+    private fun wrapped(levels: Int, top: (NodeFacts) -> NodeFacts): FakeNode {
+        var n = node("android.widget.TextView") { it.copy(text = "deep") }
+        repeat(levels) { i -> n = node("android.widget.LinearLayout", n, node("android.widget.TextView") { it.copy(text = "x$i") }) }
+        return FakeNode(top(n.facts), *n.kids.toTypedArray())
+    }
+
+    @Test fun aPressStopsLookingUpAfterFourParentsAsTheHandsDo() {
+        // deep text, then 4 layouts above it: the 4th is the pressable one (in reach)
+        val near = wrapped(4, click)
+        assertEquals("e1", walk(node("android.widget.FrameLayout", near)).nodes.first { it.role == "text" && it.name == "deep" }.via)
+        // the 5th parent is the pressable one: out of reach, the hands tap the middle instead
+        val far = wrapped(5, click)
+        assertNull(walk(node("android.widget.FrameLayout", far)).nodes.first { it.role == "text" && it.name == "deep" }.via)
+    }
+
+    @Test fun parentsThatAreLeftOutStillCountAsParents() {
+        // pressable > 3 plain one-child layouts (left out) > text: the text is 4 parents down
+        val text = node("android.widget.TextView") { it.copy(text = "deep") }
+        val chain = node("android.widget.LinearLayout", node("android.widget.LinearLayout", node("android.widget.LinearLayout", text)))
+        val w = walk(node("android.widget.FrameLayout", node("android.widget.FrameLayout", chain, f = click)))
+        assertEquals(listOf("e1"), w.nodes.filter { it.role == "text" }.map { it.via })
+        val chain5 = node("android.widget.LinearLayout", node("android.widget.LinearLayout", node("android.widget.LinearLayout", node("android.widget.LinearLayout", text))))
+        val w5 = walk(node("android.widget.FrameLayout", node("android.widget.FrameLayout", chain5, f = click)))
+        assertNull(w5.nodes.first { it.role == "text" }.via)
+    }
+
+    @Test fun aNodeWithNothingToPressHasNoVia() {
+        val w = walk(node("android.widget.FrameLayout", node("android.widget.TextView") { it.copy(text = "a") }, node("android.widget.TextView") { it.copy(text = "b") }))
+        assertTrue(w.nodes.all { it.via == null })
     }
 }
 

@@ -106,6 +106,12 @@ data class Element(
     val at: Pair<Double, Double>? = null,
     /** "dialog", "open menu" or "popover" when the hands know the element is inside one. */
     val layer: String? = null,
+    /** The element can be pressed itself (the phone's hands know; the Mac's do not say). */
+    val clickable: Boolean = false,
+    /** The id of the element a press on this one reaches: itself, or the clickable parent the hands climb to; null when none. */
+    val via: String? = null,
+    /** The app the element belongs to ("" when the hands do not say). Under the notification shade it is System UI. */
+    val pkg: String = "",
 )
 
 /** The picture of the screen that came with an observation: its size, where its top-left is on the screen, and screen pixels per picture pixel. */

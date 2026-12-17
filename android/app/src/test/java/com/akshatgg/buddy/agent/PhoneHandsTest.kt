@@ -420,4 +420,67 @@ class PhoneHandsTest {
         val r = hands.act(Action("click", id = "e1"), o, ActOptions(risky = true))
         assertEquals("needs_approval", r.code)
     }
+
+    // ---- risk is judged on what the tap really lands on (a clickable parent, the smallest clickable under a point) ----
+
+    private fun orderScreen(name: String = "Place order") {
+        screen.tree = screen.tree.copy(
+            pkg = "com.flipkart.android", label = "Flipkart", title = "Cart",
+            nodes = listOf(
+                AgentNode("e1", "button", name, frame = PxRect(0, 1800, 1080, 2000), clickable = true, via = "e1"),
+                AgentNode("e2", "text", "Total", frame = PxRect(40, 1820, 400, 1900), depth = 1, via = "e1"),
+                AgentNode("e3", "text", "₹1,299", frame = PxRect(600, 1820, 900, 1900), depth = 1, via = "e1"),
+                AgentNode("e4", "button", "Help", frame = PxRect(0, 100, 200, 200), clickable = true, via = "e4"),
+            ),
+            focused = null,
+        )
+    }
+
+    @Test fun elementsKnowIfTheyCanBePressedAndWhichElementAPressReaches() = runTest {
+        orderScreen()
+        val byId = hands.observe(false).elements.associateBy { it.id }
+        assertTrue(byId.getValue("e1").clickable)
+        assertFalse(byId.getValue("e2").clickable)
+        assertEquals("e1", byId.getValue("e2").via)
+    }
+
+    @Test fun aClickOnATextInsideAPressableContainerIsJudgedOnTheContainer() = runTest {
+        orderScreen("Place order")
+        val o = hands.observe(false)
+        val c = hands.riskContext(Action("click", id = "e2"), o, false)
+        assertEquals(RiskTarget("button", "Place order"), c.target)
+        val r = hands.act(Action("click", id = "e2"), o, ActOptions())
+        assertEquals("needs_approval", r.code)
+        assertTrue(screen.calls.none { it.startsWith("act") })
+    }
+
+    @Test fun anUnnamedPressedTextIsJudgedOnTheContainersNameAndTheContainerOnItsOwnWhenTheTextHasNone() = runTest {
+        orderScreen("Pay now")
+        screen.tree = screen.tree.copy(nodes = screen.tree.nodes.map { if (it.id == "e2") it.copy(name = "") else it })
+        assertEquals("Pay now", hands.riskContext(Action("click", id = "e2"), hands.observe(false), false).target!!.name)
+        // the container has no name of its own and the text does: the text's is used
+        screen.tree = screen.tree.copy(nodes = screen.tree.nodes.map { if (it.id == "e1") it.copy(name = "") else if (it.id == "e2") it.copy(name = "Pay now") else it })
+        assertEquals("Pay now", hands.riskContext(Action("click", id = "e2"), hands.observe(false), false).target!!.name)
+    }
+
+    @Test fun aClickAtAPointOffTheTextButOnTheContainerIsJudgedOnTheContainer() = runTest {
+        orderScreen("Place order")
+        val o = hands.observe(true) // pictures are half size: picture (250, 980) is screen (500, 1960): in the card, off both texts
+        val c = hands.riskContext(Action("click_at", x = 250, y = 980), o, false)
+        assertEquals(RiskTarget("button", "Place order"), c.target)
+        assertEquals("needs_approval", hands.act(Action("click_at", x = 250, y = 980), o, ActOptions()).code)
+        assertTrue(screen.calls.none { it.startsWith("gesture") })
+    }
+
+    @Test fun aClickAtOnATextTakesTheSmallestPressableThingNotTheSmallestThing() = runTest {
+        orderScreen("Place order")
+        val o = hands.observe(true) // picture (350, 930) is screen (700, 1860): on the price text
+        assertEquals(RiskTarget("button", "Place order"), hands.riskContext(Action("click_at", x = 350, y = 930), o, false).target)
+    }
+
+    @Test fun aPointWithNoPressableThingUnderItFallsBackToTheSmallestThing() = runTest {
+        screen.tree = screen.tree.copy(nodes = listOf(AgentNode("e1", "text", "Hello", frame = PxRect(0, 0, 400, 400))))
+        val o = hands.observe(true)
+        assertEquals("Hello", hands.riskContext(Action("click_at", x = 10, y = 10), o, false).target!!.name)
+    }
 }

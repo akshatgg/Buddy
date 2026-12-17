@@ -129,6 +129,7 @@ class PhoneHands(
             value = if (n.secure || n.role == "password-field") null else n.value,
             state = state,
             frame = Frame(f.left.toDouble(), f.top.toDouble(), f.width.toDouble(), f.height.toDouble()),
+            clickable = n.clickable, via = n.via, pkg = n.pkg,
         )
     }
 
@@ -137,31 +138,50 @@ class PhoneHands(
     /** The action as `act` will judge it: nothing on the phone changes it (no paths), so it is the action itself. */
     override suspend fun canonical(action: Action): Action = action
 
-    /** Where the action lands, for [Safety.riskOf]: the app, the window title, the target element, a dialog's text. */
+    /**
+     * Where the action lands, for [Safety.riskOf]: the app, the window title, the target element, a dialog's text. The target is the
+     * element that really gets the tap: for a press, the clickable parent the hands climb to (a text inside a pressable card is
+     * the card); for a point, the smallest pressable element under it. The app is the target's own when it is another one's
+     * (the notification shade is System UI, a permission box is the permission controller's), so its rules are the ones used.
+     */
     override suspend fun riskContext(action: Action, observation: Observation, risky: Boolean): RiskContext {
         // Typing with no id acts on the focused element, so that is the target the risk is judged on.
         val focusedId = if ((action.type == "type" || action.type == "set_value") && action.id == null) observation.focused else null
-        val el = when {
+        val named = when {
             action.id != null -> observation.elements.firstOrNull { it.id == action.id }
             action.type == "click_at" -> elementAt(action.x, action.y, observation)
             focusedId != null -> observation.elements.firstOrNull { it.id == focusedId }
             else -> null
         }
+        val el = named?.let { if (action.type in PRESSES) receiver(it, observation) else it }
         return RiskContext(
-            platform = "android", app = observation.app, title = observation.windowTitle,
+            platform = "android", app = appOf(el, observation), title = observation.windowTitle,
             target = el?.let { RiskTarget(it.role, it.name) }, dialog = observation.dialog,
             exists = false, secure = observation.secureFocused, risky = risky,
         )
     }
 
-    /** The smallest element under a point of the last picture, or null. */
+    /** The element a press on `el` lands on: the one `via` names, with the name of `el` when it has none of its own. */
+    private fun receiver(el: Element, o: Observation): Element {
+        val hit = el.via?.takeIf { it != el.id }?.let { via -> o.elements.firstOrNull { it.id == via } } ?: return el
+        return if (hit.name.isEmpty()) hit.copy(name = el.name) else hit
+    }
+
+    /** The app an element belongs to: the front app's, unless the element says it is another one's. */
+    private fun appOf(el: Element?, o: Observation): AppRef? {
+        val pkg = el?.pkg?.takeIf { it.isNotEmpty() } ?: return o.app
+        if (pkg == o.app?.id) return o.app
+        return AppRef(if (pkg == AgentNodes.SYSTEM_UI) "System UI" else pkg, pkg)
+    }
+
+    /** The smallest pressable element under a point of the last picture, else the smallest element there, or null. */
     private fun elementAt(x: Int?, y: Int?, o: Observation): Element? {
         val shot = last ?: return null
         if (x == null || y == null) return null
         val p = shot.toScreen(x.toDouble(), y.toDouble())
-        return o.elements
-            .filter { e -> e.frame?.let { f -> p.x >= f.x && p.x < f.x + f.width && p.y >= f.y && p.y < f.y + f.height } == true }
-            .minByOrNull { it.frame!!.width * it.frame!!.height }
+        val under = o.elements.filter { e -> e.frame?.let { f -> p.x >= f.x && p.x < f.x + f.width && p.y >= f.y && p.y < f.y + f.height } == true }
+        fun area(e: Element) = e.frame!!.width * e.frame!!.height
+        return under.filter { it.clickable }.minByOrNull(::area) ?: under.minByOrNull(::area)
     }
 
     // ---- acting ----
@@ -261,6 +281,7 @@ class PhoneHands(
 
     private companion object {
         val OPENS = setOf("open_app", "open_url", "open_settings")
+        val PRESSES = setOf("click", "long_press", "toggle", "pick", "click_at")
         const val SECURE_BOX = "A password box is in use, so I did not take a picture. I can still read the rest of the screen."
     }
 }

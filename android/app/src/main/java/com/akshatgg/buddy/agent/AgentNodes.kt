@@ -34,6 +34,15 @@ data class AgentNode(
     val depth: Int = 0,
     val scrollable: Boolean = false,
     val editable: Boolean = false,
+    /** The node can be pressed itself (the app says so). */
+    val clickable: Boolean = false,
+    /**
+     * The id of the element a press on this one reaches: itself when it is clickable, else the nearest clickable parent within
+     * the hands' reach (CLICKABLE_PARENTS up), else null (the hands then tap its middle, and whatever is there gets the tap).
+     */
+    val via: String? = null,
+    /** The app this node belongs to: its own package, or System UI for anything under the notification shade. */
+    val pkg: String = "",
 )
 
 /**
@@ -229,8 +238,9 @@ object AgentNodes {
         if (f.collection) return "list"
         if (underTabs && (f.clickable || f.selected)) return "tab"
         if (f.collectionItem) return "row"
-        // android.view.View (and Compose's nodes, which say they are one) and anything else not named above.
-        return if (f.clickable && simple == "View") "button" else "group"
+        // android.view.View (Compose's nodes say they are one), a layout and anything else not named above: a pressable one is a button
+        // (a card, a row of a custom list), so that the AI sees it and it is judged as one.
+        return if (f.clickable) "button" else "group"
     }
 
     /** The node's name: its description, else its text (not for a text box, whose text is its value), else its hint. */
@@ -291,10 +301,41 @@ object AgentNodes {
         return f.childCount <= 1
     }
 
+    /** The package under the notification shade and Quick Settings, whatever the root of that window says. */
+    const val SYSTEM_UI = "com.android.systemui"
+
+    private const val LABEL_DEPTH = 3
+    private const val LABEL_NODES = 24
+
+    /**
+     * What a pressable container with no name of its own is called, as TalkBack does: the names of what is inside it, in order,
+     * leaving out other controls (they are named on their own), boxes and passwords, and what is hidden. `kids` are its children
+     * (read for the walk after it too: not given back here); deeper ones are given back at once.
+     */
+    private fun <N> labelFromKids(source: NodeSource<N>, kids: List<N>): String {
+        val parts = ArrayList<String>()
+        var budget = LABEL_NODES
+        fun read(node: N, level: Int) {
+            if (budget-- <= 0) return
+            val f = source.facts(node)
+            if (!f.visible || f.bounds.isEmpty || f.password || f.editable) return
+            if (f.clickable || f.longClickable) return // a control of its own
+            val n = nameOf(f)
+            if (n.isNotEmpty()) parts += n
+            if (level >= LABEL_DEPTH || f.childCount == 0) return
+            for (kid in source.children(node)) {
+                try { read(kid, level + 1) } finally { source.drop(kid) }
+            }
+        }
+        for (kid in kids) read(kid, 1)
+        return parts.joinToString(" ").take(NAME_MAX)
+    }
+
     /**
      * The nodes under `windows`, in order, with the ids "e1", "e2", … Invisible and zero-size nodes are skipped with
      * everything under them. At most `maxNodes` (and depth `MAX_DEPTH`) are taken and the walk stops at `budgetMs`:
-     * then `truncated` is true. `clock` is milliseconds, any origin.
+     * then `truncated` is true. `clock` is milliseconds, any origin. A pressable container with no name takes the text
+     * inside it as its name; each node says which element a press on it reaches (`via`) and which app it belongs to.
      */
     fun <N> walk(
         source: NodeSource<N>,
@@ -312,22 +353,27 @@ object AgentNodes {
         var secureFocused = false
         var truncated = false
 
-        fun emit(node: N, f: NodeFacts, role: String, name: String, depth: Int): String {
+        /** A real parent of a node: whether it can be pressed, and its id when it was kept (a parent left out is never pressable). */
+        class Up(val clickable: Boolean, val id: String?)
+
+        fun emit(node: N, f: NodeFacts, role: String, name: String, depth: Int, up: List<Up>, pkg: String): String {
             val id = "e${nodes.size + 1}"
             refs[id] = node
             snaps[id] = snapOf(f)
             val secure = f.password
+            val via = if (f.clickable) id else up.take(CLICKABLE_PARENTS).firstOrNull { it.clickable }?.id
             nodes += AgentNode(
                 id = id, role = role, name = name, value = valueOf(f), secure = secure,
                 disabled = !f.enabled, selected = f.selected, checked = if (f.checkable) f.checked else null,
                 frame = f.bounds, depth = depth, scrollable = f.scrollable, editable = f.editable || f.password,
+                clickable = f.clickable, via = via, pkg = pkg,
             )
             if (f.focused && f.editable) focused = id
             if (f.focused && f.password) secureFocused = true
             return id
         }
 
-        fun visit(node: N, depth: Int, underTabs: Boolean) {
+        fun visit(node: N, depth: Int, underTabs: Boolean, up: List<Up>, winPkg: String, shade: Boolean) {
             var kept = false
             try {
                 if (truncated) return
@@ -336,16 +382,22 @@ object AgentNodes {
                 val f = source.facts(node)
                 if (!f.visible || f.bounds.isEmpty) return
                 val role = roleOf(f, underTabs)
-                val name = nameOf(f)
+                var name = nameOf(f)
+                val kids = if (f.password) emptyList() else source.children(node) // nothing under a password box is read
+                if (name.isEmpty() && kids.isNotEmpty() && (f.clickable || f.longClickable || role == "row")) name = labelFromKids(source, kids)
                 var childDepth = depth
                 val childTabs = underTabs || role == "tabs"
+                val pkg = if (shade) SYSTEM_UI else f.pkg?.takeIf { it.isNotEmpty() } ?: winPkg
+                var next = up
                 if (!leftOut(f, role, name)) {
-                    emit(node, f, role, name, depth)
+                    val id = emit(node, f, role, name, depth, up, pkg)
                     kept = true
                     childDepth = depth + 1
+                    next = listOf(Up(f.clickable, id)) + up.take(CLICKABLE_PARENTS - 1)
+                } else {
+                    next = listOf(Up(false, null)) + up.take(CLICKABLE_PARENTS - 1)
                 }
-                if (f.password) return // nothing under a password box is read
-                for (kid in source.children(node)) visit(kid, childDepth, childTabs)
+                for (kid in kids) visit(kid, childDepth, childTabs, next, winPkg, shade)
             } finally {
                 if (!kept) source.drop(node)
             }
@@ -355,18 +407,21 @@ object AgentNodes {
             if (truncated) break
             var depth = 0
             val shown = w.kind != WindowKind.MAIN
+            val shade = w.kind == WindowKind.SHADE
+            val rootFacts = source.facts(w.root)
+            val winPkg = if (shade) SYSTEM_UI else rootFacts.pkg.orEmpty()
             if (shown) {
-                val f = source.facts(w.root)
+                val f = rootFacts
                 val id = "e${nodes.size + 1}"
                 refs[id] = w.root
                 snaps[id] = snapOf(f)
                 nodes += AgentNode(
                     id = id, role = if (w.kind == WindowKind.DIALOG) "dialog" else "window", name = w.title.take(NAME_MAX),
-                    frame = f.bounds, depth = 0,
+                    frame = f.bounds, depth = 0, pkg = winPkg,
                 )
                 depth = 1
             }
-            for (kid in source.children(w.root)) visit(kid, depth, false)
+            for (kid in source.children(w.root)) visit(kid, depth, false, emptyList(), winPkg, shade)
             if (!shown) source.drop(w.root)
         }
         return Walked(nodes, refs, snaps, focused, secureFocused, truncated)

@@ -1,6 +1,7 @@
 package com.akshatgg.buddy.core
 
 import android.content.Context
+import com.akshatgg.buddy.agent.AgentData
 import com.akshatgg.buddy.ai.providers.ProviderFacts
 import com.akshatgg.buddy.voice.ModelSpec
 import com.akshatgg.buddy.voice.SpeakerModelSpec
@@ -96,6 +97,9 @@ class Shared(json: String) {
             bytes = v.getValue("bytes").jsonPrimitive.long, dim = v.getValue("dim").jsonPrimitive.int,
         )
     }
+
+    /** The phone's agent (shared/agent/): its prompts whole, its limits, lists and words, read by agent/. */
+    val agent: AgentData = AgentData(root.getValue("agent").jsonObject)
 
     val providers: List<ProviderFacts> = root.getValue("providers").jsonArray.map { element ->
         val p = element.jsonObject

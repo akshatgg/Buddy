@@ -106,7 +106,7 @@ private fun parse(text: String): JsonElement? = try {
 }
 
 /** The JSON in a model's answer, or null: fences stripped, else the part from the first { to the last }, mended. */
-private fun readJson(raw: String): JsonElement? {
+internal fun readJson(raw: String): JsonElement? {
     val cleaned = raw.replaceFirst(FENCE_START, "").replaceFirst(FENCE_END, "")
     parse(cleaned)?.let { return it }
     val start = cleaned.indexOf('{')

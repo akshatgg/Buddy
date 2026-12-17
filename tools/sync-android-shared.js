@@ -4,7 +4,7 @@
  * The Android app (android/) cannot run shared/'s JavaScript, so it reads what shared/ decides from one JSON file:
  * every system prompt as the app would build it, the limits, the refusals' words, each AI's label, key starts and
  * fallback models, what Buddy may remember (memoryRules: cleanFact's limits and patterns) and how its memory is kept
- * with the person's account (memorySync: shared/memory-sync.js's limits). This writes that file. `npm test` fails while it is out of date (test/android-shared.test.js).
+ * with the person's account (memorySync: shared/memory-sync.js's limits). This writes that file, and the test cases the Kotlin ports are checked against (including quick-cases.json: the instant-command parser's). `npm test` fails while it is out of date (test/android-shared.test.js).
  *
  *   npm run sync:android
  */
@@ -26,6 +26,9 @@ const PICK_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'p
 const LINES_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'line-cases.json');
 const VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'voice-cases.json');
 const MY_VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'my-voice-cases.json');
+const QUICK_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'quick-cases.json');
+const quickParse = require('../shared/quick-parse');
+const { CASES: QUICK_CASES } = require('../shared/quick-cases');
 const myVoice = require('../shared/my-voice');
 const voice = require('../shared/voice-words');
 const HEARD = [['yes', 'send'], ['Haan.', 'call'], ['ok send it', 'send'], ['send', 'call'], ['call', 'call'], ['no, send it', 'send'],
@@ -337,12 +340,29 @@ function buildMyVoiceCases() {
   };
 }
 
+/**
+ * What the Kotlin port of the instant-command parser (shared/quick-parse.js) is checked against: every case (what the
+ * words are, the buddy's names, and what the parser makes of them: null when it must not match), and the data the
+ * parser reads (the sites, the key names, how a chain of asks is split), so the port can start from the same lists.
+ */
+function buildQuickCases() {
+  return {
+    note: 'Made by tools/sync-android-shared.js from shared/quick-cases.js and shared/quick-parse.js. Do not edit: run npm run sync:android.',
+    cases: QUICK_CASES.map(({ family, text, names, expected }) => ({ family, text, names, expected })),
+    sites: quickParse.SITES,
+    keys: { names: [...quickParse.KEY_NAMES], modifiers: quickParse.KEY_MODIFIERS },
+    // JavaScript pattern, as with memoryRules.patterns.
+    multiSplit: { source: quickParse.MULTI_SPLIT_RE.source, flags: quickParse.MULTI_SPLIT_RE.flags },
+    notInAChain: [...quickParse.NOT_IN_A_CHAIN],
+  };
+}
+
 if (require.main === module) {
-  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()]]) {
+  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()]]) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, `${JSON.stringify(made, null, 2)}\n`);
     console.log(`wrote ${path.relative(ROOT, to)}`);
   }
 }
 
-module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases };
+module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases };

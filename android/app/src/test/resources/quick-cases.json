@@ -1,0 +1,5007 @@
+{
+  "note": "Made by tools/sync-android-shared.js from shared/quick-cases.js and shared/quick-parse.js. Do not edit: run npm run sync:android.",
+  "cases": [
+    {
+      "family": "open app",
+      "text": "open safari",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "Open Notes.",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "notes"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "launch calendar",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "calendar"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "please open system settings",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "system settings"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "safari kholo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "notes khol do",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "notes"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "chrome open karo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "chrome"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "open the calculator app",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "calculator"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "open chrome browser",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "chrome"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "open google chrome browser",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "google chrome"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "chrome browser kholo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "chrome"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "open whatsapp application",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "whatsapp"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "open the safari web browser",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "open app",
+      "text": "open",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open app",
+      "text": "open this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open app",
+      "text": "open it",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open app",
+      "text": "open everything",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open app",
+      "text": "open notes and write a shopping list",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open app",
+      "text": "is safari open",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open app",
+      "text": "open the file I downloaded yesterday from the email and rename it",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open site",
+      "text": "open youtube",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "go to github.com",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "github.com"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "open irctc dot co dot in",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "irctc dot co dot in"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "instagram kholo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "take me to gmail",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "gmail"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "open insta",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "insta"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "open youtube, then email Sam",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open site",
+      "text": "show me the weather and the news",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open site",
+      "text": "go to the shop and buy milk",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open site",
+      "text": "open whatsapp and message Rahul",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "search",
+      "text": "google weather in delhi",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "search",
+      "text": "search for pizza near me",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "pizza near me"
+      }
+    },
+    {
+      "family": "search",
+      "text": "look up python tutorials",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "python tutorials"
+      }
+    },
+    {
+      "family": "search",
+      "text": "search how to tie a tie on google",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "how to tie a tie"
+      }
+    },
+    {
+      "family": "search",
+      "text": "weather dhundo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather"
+      }
+    },
+    {
+      "family": "search",
+      "text": "iphone price google karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "iphone price"
+      }
+    },
+    {
+      "family": "search",
+      "text": "google pe cricket score search karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "cricket score"
+      }
+    },
+    {
+      "family": "search",
+      "text": "search",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "search",
+      "text": "search karo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "search",
+      "text": "search my files for invoice",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "search",
+      "text": "whatsapp pe rahul ko search karo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "search",
+      "text": "notes me meeting dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "search",
+      "text": "google",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play lofi music on youtube",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "search youtube for lofi music",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": false
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "open youtube and play lofi music",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "youtube pe lofi music chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "youtube kholo aur lofi music chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "lofi music youtube pe lagao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play kesariya on spotify",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "open spotify and play kesariya",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "spotify pe kesariya lagao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "spotify pe kesariya sunao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "search kesariya on spotify",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": false
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play arijit singh album",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh album",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play kesariya",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play arijit singh songs",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh songs",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play the weeknd",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "the weeknd",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play arijit singh songs on youtube",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh songs",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "kesariya chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "kesariya",
+        "orPlay": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "arijit singh ke gaane chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "arijit singh ka album chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh album",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "arijit singh ka gaana bajao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "arijit singh ke songs sunao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh songs",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "arijit singh ki songs lagao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh songs",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "mujhe arijit singh ke gaane sunao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "arijit singh ke gaane play karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "youtube pe arijit singh ke gaane chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "spotify pe arijit singh ka album lagao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "arijit singh album",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play arijit singh album on spotify",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "arijit singh album",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play arijit singh songs spotify pe",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "arijit singh songs",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "arijit singh ke gaane spotify pe chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "arijit singh",
+        "play": true
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "open chrome and play arijit singh album",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh album",
+        "play": true,
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "Open Chrome and play Arijit Singh album.",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh album",
+        "play": true,
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "chrome kholo aur arijit singh ka album chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh album",
+        "play": true,
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "safari mein arijit singh ke gaane chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh",
+        "play": true,
+        "browser": "Safari"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "open safari and play lofi beats",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi beats",
+        "play": true,
+        "browser": "Safari"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "launch firefox then play lofi beats",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi beats",
+        "play": true,
+        "browser": "Firefox"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "open brave and play lofi beats",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi beats",
+        "play": true,
+        "browser": "Brave Browser"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "open edge and play lofi beats",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi beats",
+        "play": true,
+        "browser": "Microsoft Edge"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "open arc and play lofi beats on youtube",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi beats",
+        "play": true,
+        "browser": "Arc"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play lofi beats in chrome",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi beats",
+        "play": true,
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play lofi beats on youtube in safari",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi beats",
+        "play": true,
+        "browser": "Safari"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "lofi beats chrome me chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi beats",
+        "play": true,
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "chrome kholo aur youtube pe lofi beats chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi beats",
+        "play": true,
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play this on youtube",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play this song on spotify",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "open youtube and play this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "youtube kholo aur ye chalao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play a song",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play the video I sent",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play next episode on netflix",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play the next episode",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play kesariya on netflix",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play stranger things on netflix",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "kesariya netflix pe chalao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play arijit singh album and send it to mom",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play arijit singh songs then share it",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play arijit singh songs and then send it to Rahul on whatsapp",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "arijit singh ke gaane chalao aur mom ko bhej do",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "mom ko gaana bhejo aur arijit singh ke gaane chalao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "open chrome and play this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "open chrome and play the video I sent",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "open chrome and play kesariya on spotify",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play arijit singh album and open spotify",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play something",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play it",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "youtube and spotify play",
+      "text": "play it on youtube",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "play store kholo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "play store"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "play store",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "play store"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "play store chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "play store"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "spotify pe kesariya lagao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "kesariya chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "kesariya",
+        "orPlay": true
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "arijit singh ke gaane lagao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh",
+        "play": true
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "arijit singh ke gaane sunao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh",
+        "play": true
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "arijit singh ka album bajao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh album",
+        "play": true
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "gaadi chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "gaadi"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "fan chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "fan"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "light chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "light"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "tv chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "tv"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "wifi chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "wifi"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "bluetooth chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "bluetooth"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "hotspot chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "hotspot"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "kaam chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "kaam"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "dimag chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "dimag"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "tests chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "tests"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "npm test chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "npm test"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "build chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "build"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "server chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "server"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "meeting chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "meeting"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "presentation chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "presentation"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "timer chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "timer"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "alarm chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "alarm"
+      }
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "mummy ko phone lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "papa ko call lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "rahul ko video call lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "phone lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "video call lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "alarm lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "timer lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "5 minute ka timer lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "reminder lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "dnd lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "focus mode lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "screen lock lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "password lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "wallpaper lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "joke sunao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "ek joke sunao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "news sunao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "notifications sunao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "mausam sunao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "weather sunao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "calendar sunao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "kal ka plan sunao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "apna naam sunao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "pata lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "hisaab lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "andaza lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "dimaag lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "paise lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "kitna time lagao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "play pause",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "play again",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "play back",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "play chess",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "play with me",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "play cricket score",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "play news",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "AC kaise chalao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "not music (Hinglish verbs and \"play\" words that are something else)",
+      "text": "kya chalao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "volume up",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "turn the volume down",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "awaaz badhao",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "volume kam karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "mute",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "unmute",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "unmute"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "set volume to 40",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "set",
+        "level": 40
+      }
+    },
+    {
+      "family": "volume",
+      "text": "volume 30 percent",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "set",
+        "level": 30
+      }
+    },
+    {
+      "family": "volume",
+      "text": "volume",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "turn it up",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "set volume to loud",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "increase the brightness",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "volume up and play music",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "mute the call and tell Rahul",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "media keys",
+      "text": "pause",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "pause the music",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "gaana band karo",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "resume",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "play",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "play music",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "gaana lagao",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "music bajao",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "gaane chalao",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "gaana chalao",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "music chalao",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "next song",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "skip",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "agla gaana",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "previous song",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "previous"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "pichla gaana",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "previous"
+      }
+    },
+    {
+      "family": "media keys",
+      "text": "pause the download",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "media keys",
+      "text": "skip the intro and summarise",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "media keys",
+      "text": "next week meeting",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "media keys",
+      "text": "stop",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "media keys",
+      "text": "previous page",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "quit app",
+      "text": "quit safari",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "quit app",
+      "text": "close notes",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "notes"
+      }
+    },
+    {
+      "family": "quit app",
+      "text": "exit slack",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "slack"
+      }
+    },
+    {
+      "family": "quit app",
+      "text": "safari band karo",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "quit app",
+      "text": "notes close karo",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "notes"
+      }
+    },
+    {
+      "family": "quit app",
+      "text": "spotify quit karo",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "spotify"
+      }
+    },
+    {
+      "family": "quit app",
+      "text": "quit",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "quit app",
+      "text": "close this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "quit app",
+      "text": "close the window",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "quit app",
+      "text": "close this tab",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "quit app",
+      "text": "close everything",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "quit app",
+      "text": "close all tabs and windows",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "quit app",
+      "text": "exit the room and lock the door",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "scroll",
+      "text": "scroll down",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "scroll",
+        "dir": "down",
+        "amount": 2
+      }
+    },
+    {
+      "family": "scroll",
+      "text": "scroll up a bit",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "scroll",
+        "dir": "up",
+        "amount": 1
+      }
+    },
+    {
+      "family": "scroll",
+      "text": "neeche scroll karo",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "scroll",
+        "dir": "down",
+        "amount": 2
+      }
+    },
+    {
+      "family": "scroll",
+      "text": "thoda upar jao",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "scroll",
+        "dir": "up",
+        "amount": 1
+      }
+    },
+    {
+      "family": "scroll",
+      "text": "scroll down 3 times",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "scroll",
+        "dir": "down",
+        "amount": 3
+      }
+    },
+    {
+      "family": "scroll",
+      "text": "scroll down a lot",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "scroll",
+        "dir": "down",
+        "amount": 5
+      }
+    },
+    {
+      "family": "scroll",
+      "text": "scroll",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "scroll",
+      "text": "scroll to the bottom of the page",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "scroll",
+      "text": "scroll down and click the first link",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "scroll",
+      "text": "down",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "scroll",
+      "text": "go down the list and tell me the prices",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "tabs",
+      "text": "next tab",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "ctrl+tab"
+      }
+    },
+    {
+      "family": "tabs",
+      "text": "previous tab",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "ctrl+shift+tab"
+      }
+    },
+    {
+      "family": "tabs",
+      "text": "go to the next tab",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "ctrl+tab"
+      }
+    },
+    {
+      "family": "tabs",
+      "text": "agla tab",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "ctrl+tab"
+      }
+    },
+    {
+      "family": "tabs",
+      "text": "pichla tab",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "ctrl+shift+tab"
+      }
+    },
+    {
+      "family": "tabs",
+      "text": "new tab",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+t",
+        "browser": true
+      }
+    },
+    {
+      "family": "tabs",
+      "text": "naya tab kholo",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+t",
+        "browser": true
+      }
+    },
+    {
+      "family": "tabs",
+      "text": "tab",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "tabs",
+      "text": "next tab and reload",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "tabs",
+      "text": "switch to tab 3",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "tabs",
+      "text": "close tab",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "tabs",
+      "text": "new window",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "zoom",
+      "text": "zoom in",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+="
+      }
+    },
+    {
+      "family": "zoom",
+      "text": "zoom out",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+-"
+      }
+    },
+    {
+      "family": "zoom",
+      "text": "zoom in karo",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+="
+      }
+    },
+    {
+      "family": "zoom",
+      "text": "zoom badhao",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+="
+      }
+    },
+    {
+      "family": "zoom",
+      "text": "zoom out karo",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+-"
+      }
+    },
+    {
+      "family": "zoom",
+      "text": "zoom",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "zoom",
+      "text": "zoom call with mom",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "zoom",
+      "text": "zoom in on the photo and crop it",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "zoom",
+      "text": "zoom in on the map",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "back forward reload",
+      "text": "go back",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+[",
+        "browser": true
+      }
+    },
+    {
+      "family": "back forward reload",
+      "text": "go forward",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+]",
+        "browser": true
+      }
+    },
+    {
+      "family": "back forward reload",
+      "text": "reload",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+r",
+        "browser": true
+      }
+    },
+    {
+      "family": "back forward reload",
+      "text": "refresh the page",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+r",
+        "browser": true
+      }
+    },
+    {
+      "family": "back forward reload",
+      "text": "peeche jao",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+[",
+        "browser": true
+      }
+    },
+    {
+      "family": "back forward reload",
+      "text": "aage jao",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+]",
+        "browser": true
+      }
+    },
+    {
+      "family": "back forward reload",
+      "text": "go back to the office",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "back forward reload",
+      "text": "back up my files",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "back forward reload",
+      "text": "refresh my memory",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "back forward reload",
+      "text": "forward this to mom",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "back forward reload",
+      "text": "reload the gun",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "undo",
+      "text": "undo",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+z"
+      }
+    },
+    {
+      "family": "undo",
+      "text": "undo that",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+z"
+      }
+    },
+    {
+      "family": "undo",
+      "text": "undo it",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+z"
+      }
+    },
+    {
+      "family": "undo",
+      "text": "undo karo",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+z"
+      }
+    },
+    {
+      "family": "undo",
+      "text": "undo the last three commits",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "undo",
+      "text": "undone",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "undo",
+      "text": "undo and redo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "undo",
+      "text": "can you undo my changes in the doc and save it",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "press",
+      "text": "press cmd t",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+t",
+        "pressed": true
+      }
+    },
+    {
+      "family": "press",
+      "text": "press enter",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "enter",
+        "pressed": true
+      }
+    },
+    {
+      "family": "press",
+      "text": "hit escape",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "escape",
+        "pressed": true
+      }
+    },
+    {
+      "family": "press",
+      "text": "cmd t dabao",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+t",
+        "pressed": true
+      }
+    },
+    {
+      "family": "press",
+      "text": "press shift cmd 4",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "shift+cmd+4",
+        "pressed": true
+      }
+    },
+    {
+      "family": "press",
+      "text": "press command+shift+q",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "keys",
+        "combo": "cmd+shift+q",
+        "pressed": true,
+        "refused": true
+      }
+    },
+    {
+      "family": "press",
+      "text": "press the red button",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "press",
+      "text": "press play",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "press",
+      "text": "press and hold the power button",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "press",
+      "text": "press",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "press",
+      "text": "press cmd",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "type",
+      "text": "type hello world",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "type",
+        "text": "hello world"
+      }
+    },
+    {
+      "family": "type",
+      "text": "type \"see you at 5\"",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "type",
+        "text": "see you at 5"
+      }
+    },
+    {
+      "family": "type",
+      "text": "hello world type karo",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "type",
+        "text": "hello world"
+      }
+    },
+    {
+      "family": "type",
+      "text": "type Thanks!",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "type",
+        "text": "Thanks!"
+      }
+    },
+    {
+      "family": "type",
+      "text": "type a reply to Rahul",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "type",
+      "text": "type my email",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "type",
+      "text": "type something nice",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "type",
+      "text": "type out the meeting notes",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "type",
+      "text": "type",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "click",
+      "text": "click",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "click",
+        "button": "left",
+        "count": 1
+      }
+    },
+    {
+      "family": "click",
+      "text": "click here",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "click",
+        "button": "left",
+        "count": 1
+      }
+    },
+    {
+      "family": "click",
+      "text": "double click",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "click",
+        "button": "left",
+        "count": 2
+      }
+    },
+    {
+      "family": "click",
+      "text": "right click",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "click",
+        "button": "right",
+        "count": 1
+      }
+    },
+    {
+      "family": "click",
+      "text": "click karo",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "click",
+        "button": "left",
+        "count": 1
+      }
+    },
+    {
+      "family": "click",
+      "text": "click the blue button",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "click",
+      "text": "click on login",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "click",
+      "text": "click and drag it to the trash",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "click",
+      "text": "double right click",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "click",
+      "text": "click send and then close",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "again",
+      "text": "again",
+      "names": [],
+      "expected": {
+        "kind": "again",
+        "half": false
+      }
+    },
+    {
+      "family": "again",
+      "text": "do it again",
+      "names": [],
+      "expected": {
+        "kind": "again",
+        "half": false
+      }
+    },
+    {
+      "family": "again",
+      "text": "once more",
+      "names": [],
+      "expected": {
+        "kind": "again",
+        "half": false
+      }
+    },
+    {
+      "family": "again",
+      "text": "phir se",
+      "names": [],
+      "expected": {
+        "kind": "again",
+        "half": false
+      }
+    },
+    {
+      "family": "again",
+      "text": "dobara",
+      "names": [],
+      "expected": {
+        "kind": "again",
+        "half": false
+      }
+    },
+    {
+      "family": "again",
+      "text": "thoda aur",
+      "names": [],
+      "expected": {
+        "kind": "again",
+        "half": true
+      }
+    },
+    {
+      "family": "again",
+      "text": "a little more",
+      "names": [],
+      "expected": {
+        "kind": "again",
+        "half": true
+      }
+    },
+    {
+      "family": "again",
+      "text": "again and again",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "again",
+      "text": "one more thing",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "again",
+      "text": "again please explain",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "again",
+      "text": "repeat after me",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "again",
+      "text": "a little more cheese",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "find",
+      "text": "find invoice on this page",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "find",
+        "query": "invoice",
+        "browser": true
+      }
+    },
+    {
+      "family": "find",
+      "text": "search for pricing on the page",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "find",
+        "query": "pricing",
+        "browser": true
+      }
+    },
+    {
+      "family": "find",
+      "text": "page par pricing dhundo",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "find",
+        "query": "pricing",
+        "browser": true
+      }
+    },
+    {
+      "family": "find",
+      "text": "find \"refund policy\"",
+      "names": [],
+      "expected": {
+        "kind": "ui",
+        "act": "find",
+        "query": "refund policy",
+        "browser": true
+      }
+    },
+    {
+      "family": "find",
+      "text": "find",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "find",
+      "text": "find invoice",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "find",
+      "text": "find me a flight",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "find",
+      "text": "find my keys on this page",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "find",
+      "text": "find the file on the page and open it",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "open instagram",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "launch instagram",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "start instagram",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "go to instagram",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "open up instagram",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "take me to instagram",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "show me instagram",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "open the instagram app",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "open the instagram website",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "open instagram site",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram kholo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram khol do",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram kholdo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram khol",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram open karo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram open kar do",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram open kardo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram open kro",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram open kr do",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram chalu karo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram start karo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "instagram chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "open instagram karo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "google maps kholo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "google maps"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "google drive open karo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "google drive"
+      }
+    },
+    {
+      "family": "basics: English and Hinglish open forms",
+      "text": "google docs kholo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "google docs"
+      }
+    },
+    {
+      "family": "basics: normalization, buddy names, politeness and fillers",
+      "text": "  Hey Max,  can you please just open   ínsta for me now?! ",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "insta"
+      }
+    },
+    {
+      "family": "basics: normalization, buddy names, politeness and fillers",
+      "text": "ok buddy, plz open spotify yaar.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "spotify"
+      }
+    },
+    {
+      "family": "basics: normalization, buddy names, politeness and fillers",
+      "text": "Max, could you open gmail jaldi",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "gmail"
+      }
+    },
+    {
+      "family": "basics: normalization, buddy names, politeness and fillers",
+      "text": "Max open gmail abhi",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "gmail"
+      }
+    },
+    {
+      "family": "basics: normalization, buddy names, politeness and fillers",
+      "text": "will you please open github na",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "github"
+      }
+    },
+    {
+      "family": "basics: normalization, buddy names, politeness and fillers",
+      "text": "pls open canva plz",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "canva"
+      }
+    },
+    {
+      "family": "basics: normalization, buddy names, politeness and fillers",
+      "text": "Max, could you open gmail jaldi",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "play lofi music on youtube",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "search lofi music in youtube",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "search for lofi music on youtube",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "search youtube for lofi music",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "YouTube pe lofi music search karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube par lofi music chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube me lofi music lagao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube mein lofi music play karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube pe lofi music bajao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube pe lofi music dhundo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube pe lofi music dikhao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "open youtube and play lofi music",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "launch the youtube then play lofi music",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "start youtube aur chalao lofi music",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "open youtube and search lofi music",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "open youtube then search for lofi music",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube kholo aur lofi music chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube khol do and lofi music lagao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube open karo phir lofi music bajao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube kholo aur lofi music play karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube kholo aur lofi music search karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "play lofi music song on youtube",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "play lofi music video from youtube",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "play lofi music gaana in youtube",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "play lofi music gana on youtube",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "lofi music youtube pe chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "lofi music youtube par lagao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "lofi music youtube me bajao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "lofi music youtube mein play karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi music",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: YouTube search forms",
+      "text": "youtube pe lofi chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "play kesariya on spotify",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "play kesariya in spotify",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "spotify pe kesariya chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "spotify par kesariya lagao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "spotify me kesariya bajao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "spotify mein kesariya play karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "open spotify and play kesariya",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "open spotify aur play kesariya",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "open spotify and search kesariya",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "open spotify aur search kesariya",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "search kesariya on spotify",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: Spotify search forms",
+      "text": "search spotify for kesariya",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "spotify",
+        "query": "kesariya",
+        "play": false
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "pause",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "pause it",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "pause the music",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "pause the song",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "stop the music",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "stop the song",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "music band karo",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "gaana band karo",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "gana band karo",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "music roko",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "gaana rok do",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "roko",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "pause"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "resume",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "play",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "resume the music",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "play music",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "gaana chalao",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "music chalao",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "music chalu karo",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "play"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "next",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "next song",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "next track",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "skip",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "skip this",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "skip song",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "agla gaana",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "agla gana",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "next karo",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "next"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "previous",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "previous"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "previous song",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "previous"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "previous track",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "previous"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "last song",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "previous"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "pichla gaana",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "previous"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "pichla gana",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "previous"
+      }
+    },
+    {
+      "family": "basics: media forms (English and Hinglish)",
+      "text": "go back a song",
+      "names": [],
+      "expected": {
+        "kind": "media",
+        "change": "previous"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "google weather in delhi",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "google search weather in delhi",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "look up weather in delhi",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "search for weather in delhi",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "search weather in delhi",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "search weather in delhi on google",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "weather in delhi google karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "weather in delhi search karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "weather in delhi dhundo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "google pe weather in delhi search karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "google par weather in delhi dhundo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather in delhi"
+      }
+    },
+    {
+      "family": "basics: Google search forms",
+      "text": "google pe pizza near me search karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "pizza near me"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "volume up",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "turn up the volume",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "turn the volume up",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "increase the volume",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "raise the volume",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "volume badhao",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "volume badha do",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "awaaz tez karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "aawaz zyada karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "awaz up",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "sound increase",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "volume down",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "turn down the volume",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "turn the volume down",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "decrease the volume",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "lower the volume",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "awaaz kam karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "aawaz ghatao",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "awaz dheere karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "sound decrease",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "volume lower",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "mute",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "mute karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "chup",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "silent",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "unmute",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "unmute"
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "set volume to 40",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "set",
+        "level": 40
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "volume 40",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "set",
+        "level": 40
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "volume 40 percent",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "set",
+        "level": 40
+      }
+    },
+    {
+      "family": "basics: volume forms",
+      "text": "set volume to 150",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "set",
+        "level": 100
+      }
+    },
+    {
+      "family": "basics: quit forms",
+      "text": "quit safari",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "basics: quit forms",
+      "text": "close the safari app",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "basics: quit forms",
+      "text": "exit safari",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "basics: quit forms",
+      "text": "safari band karo",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "basics: quit forms",
+      "text": "safari band kar do",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "basics: quit forms",
+      "text": "safari bandh karo",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "basics: quit forms",
+      "text": "safari close karo",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "basics: quit forms",
+      "text": "safari quit karo",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "safari"
+      }
+    },
+    {
+      "family": "basics: quit forms",
+      "text": "google chrome band karo",
+      "names": [],
+      "expected": {
+        "kind": "quit",
+        "target": "google chrome"
+      }
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "google my pdf",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "my pdf"
+      }
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "open the phone app and call Prince",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "open Notes and write a shopping list",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "what is open source",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "search my files for the PDF from yesterday",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "close this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "message Priya on WhatsApp I'm late",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "fix my English",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "write a mail to my boss",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "open WhatsApp and message Rahul",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "dark mode on karo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "kya haal hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "open",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "open one two three four five",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "open notes, mail",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "open notes & mail",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "close window",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "close the window",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "close it",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "close that",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "close tab",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "close everything",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "search word word word word word word word word word word word word word",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "look up my email",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "mere photos dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "open the app",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "search karo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "search on google",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "search kar do",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "search kardo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "search do",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "search please on google",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "google karo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "search google",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "whatsapp pe rahul ko search karo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "notes me meeting dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "drive par resume search karo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "mail mein invoice dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play this on youtube",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play that on youtube",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play it on youtube",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play this song on youtube",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play that song on youtube",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play the song on youtube",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play this video on youtube",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "open youtube and play this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "open youtube and play this song",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "youtube kholo aur ye chalao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "youtube kholo aur yeh chalao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "youtube kholo aur ye gaana chalao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "is gaane ko youtube pe chalao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play this song on spotify",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "open spotify and play this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "spotify pe ye gaana chalao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play a song",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play something",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play the video I sent",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "basics: guarded sentences return null",
+      "text": "play next episode on netflix",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "names and song titles",
+      "text": "play stand by me",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "stand by me",
+        "play": true
+      }
+    },
+    {
+      "family": "names and song titles",
+      "text": "play call me maybe",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "call me maybe",
+        "play": true
+      }
+    },
+    {
+      "family": "names and song titles",
+      "text": "play tom and jerry theme",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "tom and jerry theme",
+        "play": true
+      }
+    },
+    {
+      "family": "names and song titles",
+      "text": "play arijit singh album karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh album",
+        "play": true
+      }
+    },
+    {
+      "family": "names and song titles",
+      "text": "hey buddy play kesariya",
+      "names": [
+        "Buddy"
+      ],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "names and song titles",
+      "text": "arijit singh ka naya gaana chalao",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh new",
+        "play": true
+      }
+    },
+    {
+      "family": "names and song titles",
+      "text": "instagram chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "instagram"
+      }
+    },
+    {
+      "family": "names and song titles",
+      "text": "spotify chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "spotify"
+      }
+    },
+    {
+      "family": "names and song titles",
+      "text": "chrome chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "chrome"
+      }
+    },
+    {
+      "family": "names and song titles",
+      "text": "google chrome chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "google chrome"
+      }
+    },
+    {
+      "family": "names and song titles",
+      "text": "notes chalao",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "notes",
+        "orPlay": true
+      }
+    },
+    {
+      "family": "names and song titles",
+      "text": "pehla gaana sunao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "names and song titles",
+      "text": "kesariya me chalao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "names and song titles",
+      "text": "play lofi and open spotify",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "names and song titles",
+      "text": "play hold on tight",
+      "names": [],
+      "expected": null
+    }
+  ],
+  "sites": {
+    "instagram": {
+      "name": "Instagram",
+      "url": "https://www.instagram.com"
+    },
+    "insta": {
+      "name": "Instagram",
+      "url": "https://www.instagram.com"
+    },
+    "ig": {
+      "name": "Instagram",
+      "url": "https://www.instagram.com"
+    },
+    "youtube": {
+      "name": "YouTube",
+      "url": "https://www.youtube.com"
+    },
+    "yt": {
+      "name": "YouTube",
+      "url": "https://www.youtube.com"
+    },
+    "youtube music": {
+      "name": "YouTube Music",
+      "url": "https://music.youtube.com"
+    },
+    "gmail": {
+      "name": "Gmail",
+      "url": "https://mail.google.com"
+    },
+    "google": {
+      "name": "Google",
+      "url": "https://www.google.com"
+    },
+    "google maps": {
+      "name": "Google Maps",
+      "url": "https://maps.google.com"
+    },
+    "google drive": {
+      "name": "Google Drive",
+      "url": "https://drive.google.com"
+    },
+    "drive": {
+      "name": "Google Drive",
+      "url": "https://drive.google.com"
+    },
+    "google docs": {
+      "name": "Google Docs",
+      "url": "https://docs.google.com"
+    },
+    "docs": {
+      "name": "Google Docs",
+      "url": "https://docs.google.com"
+    },
+    "google sheets": {
+      "name": "Google Sheets",
+      "url": "https://sheets.google.com"
+    },
+    "sheets": {
+      "name": "Google Sheets",
+      "url": "https://sheets.google.com"
+    },
+    "facebook": {
+      "name": "Facebook",
+      "url": "https://www.facebook.com"
+    },
+    "fb": {
+      "name": "Facebook",
+      "url": "https://www.facebook.com"
+    },
+    "twitter": {
+      "name": "X",
+      "url": "https://x.com"
+    },
+    "x": {
+      "name": "X",
+      "url": "https://x.com"
+    },
+    "linkedin": {
+      "name": "LinkedIn",
+      "url": "https://www.linkedin.com"
+    },
+    "netflix": {
+      "name": "Netflix",
+      "url": "https://www.netflix.com"
+    },
+    "amazon": {
+      "name": "Amazon",
+      "url": "https://www.amazon.in"
+    },
+    "flipkart": {
+      "name": "Flipkart",
+      "url": "https://www.flipkart.com"
+    },
+    "chatgpt": {
+      "name": "ChatGPT",
+      "url": "https://chatgpt.com",
+      "app": "ChatGPT"
+    },
+    "chat gpt": {
+      "name": "ChatGPT",
+      "url": "https://chatgpt.com",
+      "app": "ChatGPT"
+    },
+    "claude": {
+      "name": "Claude",
+      "url": "https://claude.ai",
+      "app": "Claude"
+    },
+    "gemini": {
+      "name": "Gemini",
+      "url": "https://gemini.google.com"
+    },
+    "github": {
+      "name": "GitHub",
+      "url": "https://github.com"
+    },
+    "reddit": {
+      "name": "Reddit",
+      "url": "https://www.reddit.com"
+    },
+    "wikipedia": {
+      "name": "Wikipedia",
+      "url": "https://www.wikipedia.org"
+    },
+    "pinterest": {
+      "name": "Pinterest",
+      "url": "https://www.pinterest.com"
+    },
+    "hotstar": {
+      "name": "Hotstar",
+      "url": "https://www.hotstar.com"
+    },
+    "jiohotstar": {
+      "name": "Hotstar",
+      "url": "https://www.hotstar.com"
+    },
+    "prime video": {
+      "name": "Prime Video",
+      "url": "https://www.primevideo.com"
+    },
+    "amazon prime": {
+      "name": "Prime Video",
+      "url": "https://www.primevideo.com"
+    },
+    "zomato": {
+      "name": "Zomato",
+      "url": "https://www.zomato.com"
+    },
+    "swiggy": {
+      "name": "Swiggy",
+      "url": "https://www.swiggy.com"
+    },
+    "irctc": {
+      "name": "IRCTC",
+      "url": "https://www.irctc.co.in"
+    },
+    "canva": {
+      "name": "Canva",
+      "url": "https://www.canva.com"
+    },
+    "whatsapp": {
+      "name": "WhatsApp",
+      "url": "https://web.whatsapp.com",
+      "app": "WhatsApp"
+    },
+    "spotify": {
+      "name": "Spotify",
+      "url": "https://open.spotify.com",
+      "app": "Spotify"
+    },
+    "telegram": {
+      "name": "Telegram",
+      "url": "https://web.telegram.org",
+      "app": "Telegram"
+    },
+    "discord": {
+      "name": "Discord",
+      "url": "https://discord.com/app",
+      "app": "Discord"
+    },
+    "slack": {
+      "name": "Slack",
+      "url": "https://app.slack.com",
+      "app": "Slack"
+    },
+    "notion": {
+      "name": "Notion",
+      "url": "https://www.notion.so",
+      "app": "Notion"
+    },
+    "figma": {
+      "name": "Figma",
+      "url": "https://www.figma.com",
+      "app": "Figma"
+    },
+    "outlook": {
+      "name": "Outlook",
+      "url": "https://outlook.live.com",
+      "app": "Microsoft Outlook"
+    }
+  },
+  "keys": {
+    "names": [
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+      "f",
+      "g",
+      "h",
+      "i",
+      "j",
+      "k",
+      "l",
+      "m",
+      "n",
+      "o",
+      "p",
+      "q",
+      "r",
+      "s",
+      "t",
+      "u",
+      "v",
+      "w",
+      "x",
+      "y",
+      "z",
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "f1",
+      "f2",
+      "f3",
+      "f4",
+      "f5",
+      "f6",
+      "f7",
+      "f8",
+      "f9",
+      "f10",
+      "f11",
+      "f12",
+      "f13",
+      "f14",
+      "f15",
+      "f16",
+      "f17",
+      "f18",
+      "f19",
+      "f20",
+      "enter",
+      "return",
+      "kp_enter",
+      "tab",
+      "space",
+      "escape",
+      "esc",
+      "backspace",
+      "delete",
+      "up",
+      "down",
+      "left",
+      "right",
+      "home",
+      "end",
+      "pageup",
+      "pagedown",
+      "page up",
+      "page down",
+      "-",
+      "=",
+      "[",
+      "]",
+      "\\",
+      ";",
+      "'",
+      ",",
+      ".",
+      "/",
+      "`"
+    ],
+    "modifiers": [
+      "cmd",
+      "command",
+      "ctrl",
+      "control",
+      "alt",
+      "option",
+      "opt",
+      "shift",
+      "fn"
+    ]
+  },
+  "multiSplit": {
+    "source": "(?:\\s*,\\s*(?:and then|then|and|aur|phir|fir)\\s+|\\s+(?:and then|then|and|aur|phir|fir)\\s+|,\\s+)",
+    "flags": ""
+  },
+  "notInAChain": [
+    "ui",
+    "again"
+  ]
+}

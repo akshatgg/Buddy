@@ -9,6 +9,7 @@ const { SIZES } = require('../geometry');
 const { guarded } = require('./result');
 const { aiSection } = require('../free-state');
 const { isTap, tapKeys } = require('../../renderer/common/shortcut-keys');
+const { HOLD_KEYS } = require('../modifier-tap');
 const { cleanFact } = require('../../../shared/memory-rules');
 const { WAKE_LINES } = require('../../../shared/voice-words');
 const { MY_VOICE_LINES, setupPhrase } = require('../../../shared/my-voice');
@@ -16,7 +17,9 @@ const { shownName, SPELLING_HINT } = require('../wake');
 const { rankVoices, bestVoice, voiceLabel, shortName } = require('../voices');
 const { PROVIDER_ID: CLAUDE_ID, MODELS: CLAUDE_MODELS, MODEL_LABELS, GET_URL } = require('../claude/find');
 
-const SETTABLE = ['buddyId', 'buddyName', 'size', 'shortcut', 'provider', 'models', 'listenOnOpen', 'tagOn', 'agentOn', 'wakeOn', 'home', 'notchLook', 'voiceName'];
+const SETTABLE = ['buddyId', 'buddyName', 'size', 'shortcut', 'provider', 'models', 'listenOnOpen', 'tagOn', 'agentOn', 'wakeOn', 'home', 'notchLook', 'voiceName', 'holdToTalkOn', 'holdKey'];
+// How the keys hold to talk can use are named to the person (the Mac's key caps).
+const HOLD_KEY_NAMES = { RightOption: 'Right ⌥', RightCommand: 'Right ⌘', RightControl: 'Right ⌃', Fn: 'fn' };
 const HOMES = ['notch', 'floating']; // where Buddy lives (src/main/home.js)
 const { LOOKS } = require('../notch-window'); // how Buddy shows in the notch
 const NAME_MAX = 24;
@@ -66,6 +69,8 @@ function checkPermission(which) {
 
 function registerSettingsIpc({
   ipcMain, windows, store, secrets, ai, characters, helper, buddy, power, shortcut, keyWatch, onFinishOnboarding, shell,
+  // Hold to talk (hold-to-talk.js): told when its switch or key changes; null where there is none (Windows).
+  holdToTalk = null,
   account, cloud, canSignIn, version,
   // What Buddy knows about the person (memory.js), for Settings → Memory, and its sync with the account (memory-sync.js).
   memory, memorySync = null,
@@ -237,6 +242,27 @@ function registerSettingsIpc({
     if (Object.hasOwn(changes, 'wakeOn') && typeof changes.wakeOn !== 'boolean') {
       throw new BuddyError('bad_request', 'Listen for the name must be on or off.');
     }
+    if (Object.hasOwn(changes, 'holdToTalkOn') && typeof changes.holdToTalkOn !== 'boolean') {
+      throw new BuddyError('bad_request', 'Hold to talk must be on or off.');
+    }
+    if (Object.hasOwn(changes, 'holdKey') && !HOLD_KEYS.includes(changes.holdKey)) {
+      throw new BuddyError('bad_request', 'That key cannot be held to talk.');
+    }
+    if (changes.holdToTalkOn === true && platform === 'win32') {
+      throw new BuddyError('bad_request', 'Hold to talk is on the Mac only.');
+    }
+    // One key is never both: the key held to talk is not the key tapped to open the panel.
+    {
+      const holdOn = Object.hasOwn(changes, 'holdToTalkOn') ? changes.holdToTalkOn : store.get('holdToTalkOn') === true;
+      const holdKey = Object.hasOwn(changes, 'holdKey') ? changes.holdKey : store.get('holdKey');
+      const tapped = Object.hasOwn(changes, 'shortcut') ? String(changes.shortcut).trim() : store.get('shortcut');
+      if (holdOn && isTap(tapped) && (tapKeys(tapped) || []).includes(holdKey)) {
+        const name = HOLD_KEY_NAMES[holdKey] || holdKey;
+        throw new BuddyError('shortcut_taken', Object.hasOwn(changes, 'shortcut')
+          ? `${name} is the key you hold to talk. Try another shortcut, or pick another key for hold to talk.`
+          : `${name} is your tap shortcut. Pick another key for hold to talk, or change the shortcut first.`);
+      }
+    }
     if (changes.wakeOn === true) {
       // The microphone is asked for first (macOS asks once); refused, or signed out, it stays off and says so.
       if (await microphone.ask() !== 'granted') {
@@ -262,6 +288,7 @@ function registerSettingsIpc({
     }
     const before = store.all();
     store.set(changes);
+    if (Object.hasOwn(changes, 'holdToTalkOn') || Object.hasOwn(changes, 'holdKey')) holdToTalk?.refresh(); // the key watch listens for the new key, or none
     if (changes.wakeOn === false || Object.hasOwn(changes, 'buddyName')) myVoice?.cancel(); // a setup waits on the loop
     if (Object.hasOwn(changes, 'wakeOn') || Object.hasOwn(changes, 'buddyName')) wake?.refresh(); // the ear listens, or not, for the new name
     tagWatch?.refresh(); // "Fix where I type" turned on or off, or the buddy renamed: the tag's names follow

@@ -373,6 +373,7 @@ function render({ fields = true } = {}) {
   $('agent-on').checked = snap.settings.agentOn !== false;
   $('agent-row').hidden = onWindows(); // Windows gets it in its own plan
   $('tag-on').checked = snap.settings.tagOn !== false;
+  renderHold();
   renderWake();
   renderMyVoice();
   // The tag also answers to the buddy's own name, when it is one word.
@@ -392,6 +393,22 @@ function render({ fields = true } = {}) {
 }
 
 /** Save a change and say next to its field how it went. Then show what is saved, so a refused change puts the field back. */
+// "Hold to talk": the Mac only. The keys it can use, as their key caps show them (the same as the tap shortcut's), the first
+// being the default. Saved with its switch; a key that is also the tap shortcut is refused by main, with the line it shows.
+const HOLD_KEYS = [['RightOption', 'Right ⌥'], ['RightCommand', 'Right ⌘'], ['RightControl', 'Right ⌃'], ['Fn', 'fn']];
+function renderHold() {
+  $('hold-row').hidden = onWindows();
+  if ($('hold-row').hidden) return;
+  if (!$('hold-key').options.length) {
+    for (const [value, cap] of HOLD_KEYS) $('hold-key').append(new Option(cap, value));
+  }
+  const key = HOLD_KEYS.some(([value]) => value === snap.settings.holdKey) ? snap.settings.holdKey : HOLD_KEYS[0][0];
+  const cap = HOLD_KEYS.find(([value]) => value === key)[1];
+  $('hold-on').checked = snap.settings.holdToTalkOn === true;
+  $('hold-key').value = key;
+  $('hold-line').textContent = `Hold ${cap} and talk; let go and Buddy sends it at once. It opens the panel and listens while the key is down.`;
+}
+
 // "Listen for Hey <name>": the Mac only. The lines come worded in the snapshot (the name is the buddy's).
 let wakeReason = ''; // the line under the row that render put there (so that a saved or error line is not wiped by a render)
 let wakeHeardCount = 0;
@@ -812,6 +829,8 @@ $('voice-play').addEventListener('click', async () => {
   $('voice-play').disabled = false;
   if (!r.ok) showStatus('voice-status', r.error.message, 'error');
 });
+$('hold-on').addEventListener('change', () => save({ holdToTalkOn: $('hold-on').checked }, 'hold-status'));
+$('hold-key').addEventListener('change', () => save({ holdKey: $('hold-key').value }, 'hold-status'));
 $('wake-on').addEventListener('change', () => save({ wakeOn: $('wake-on').checked }, 'wake-status'));
 $('wake-test').addEventListener('click', async () => {
   const wake = snap.wake;

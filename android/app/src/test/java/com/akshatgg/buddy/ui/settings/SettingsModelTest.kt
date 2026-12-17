@@ -75,6 +75,20 @@ class SettingsModelTest {
         assertFalse(settings.buddyOn)
     }
 
+    @Test fun usingMyPhoneCannotBeTurnedOnUntilAccessibilityIs() = runTest {
+        var accessibility = false
+        val m = SettingsModel(account, cloud, settings, memory, this, lookEnabled = { accessibility })
+        assertFalse(m.state.value.agentOn)
+        m.setAgentOn(true)
+        assertFalse(settings.agentOn)
+        accessibility = true
+        m.setAgentOn(true)
+        assertTrue(settings.agentOn)
+        assertTrue(m.state.value.agentOn)
+        m.setAgentOn(false)
+        assertFalse(settings.agentOn)
+    }
+
     @Test fun comingBackShowsBuddyTurnedOffElsewhereAndKeepsTheNameBeingTyped() = runTest {
         settings.buddyOn = true
         val m = model()

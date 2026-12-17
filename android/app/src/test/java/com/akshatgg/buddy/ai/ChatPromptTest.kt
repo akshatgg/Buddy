@@ -222,6 +222,12 @@ class ChatPromptTest {
         assertTrue(user.contains("Buddy can make calls from here.\n\nBuddy can open apps from here.\n\nBuddy can see their calls from here.\n\nBuddy can read their notifications from here."))
     }
 
+    @Test fun canDoSaysTheAppCanUseTheDeviceForThem() {
+        assertTrue(chat(AskInput(message = "hi", canDo = true)).user.contains("Buddy can use this computer for them."))
+        assertFalse(chat(AskInput(message = "hi")).user.contains("Buddy can use this computer for them."))
+        assertFalse(chat(AskInput(message = "hi", canDo = false)).user.contains("Buddy can use this computer for them."))
+    }
+
     // ---- test/prompts.test.js, parseChat ----
 
     @Test fun parseChatReadsEachKind() {

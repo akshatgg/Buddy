@@ -7,7 +7,7 @@ const prompts = require('../shared/prompts');
 const { PROVIDER_IDS } = require('../shared/providers');
 const memoryRules = require('../shared/memory-rules');
 const memorySync = require('../shared/memory-sync');
-const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO } = require('../tools/sync-android-shared');
+const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildEarlyCases, EARLY_TO } = require('../tools/sync-android-shared');
 const { pickChat, pickLine } = require('../shared/message-pick');
 const { contactLine, appLine } = require('../shared/pick-lines');
 
@@ -101,4 +101,13 @@ test('my-voice-cases.json is up to date, and covers every setup step', () => {
   const steps = new Set(cases.setups.flatMap((s) => s.steps.map((x) => x.step)));
   for (const step of ['more', 'again', 'odd', 'done', 'failed']) assert.ok(steps.has(step), step);
   assert.ok(cases.isMe.length >= 4 && cases.spans.length >= 5 && cases.profiles.length >= 4);
+});
+
+test('voice-early-cases.json is up to date, and covers a start, a drop, a click and every way a listening ends', () => {
+  assert.equal(fs.readFileSync(EARLY_TO, 'utf8'), `${JSON.stringify(buildEarlyCases(), null, 2)}\n`);
+  const cases = JSON.parse(fs.readFileSync(EARLY_TO, 'utf8'));
+  const events = cases.runs.flatMap((r) => r.feeds.map((f) => f.event));
+  assert.ok(events.includes('start') && events.includes('again'));
+  assert.ok(cases.runs.some((r) => r.feeds.every((f) => f.event === null)));
+  assert.ok(cases.ends.some((c) => c.end.send) && cases.ends.some((c) => c.end.say === 'nothing') && cases.ends.some((c) => c.end.say === 'mic'));
 });

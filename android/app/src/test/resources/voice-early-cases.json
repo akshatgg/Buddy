@@ -1,0 +1,3330 @@
+{
+  "note": "Made by tools/sync-android-shared.js from src/renderer/panel/voice-early.js. Do not edit: run npm run sync:android.",
+  "numbers": {
+    "pauseMs": 400,
+    "minSpeechMs": 300,
+    "maxRuns": 1,
+    "waitMs": 4000
+  },
+  "runs": [
+    {
+      "name": "one voice, then quiet",
+      "feeds": [
+        {
+          "level": 0.002,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1900,
+          "event": "start",
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2000,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2100,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2200,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2300,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2400,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2500,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2600,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2700,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2800,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2900,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 3000,
+          "event": null,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "never a voice",
+      "feeds": [
+        {
+          "level": 0.002,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4000,
+          "event": null,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "a click is not a request",
+      "feeds": [
+        {
+          "level": 0.002,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4000,
+          "event": null,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "talking again drops the run",
+      "feeds": [
+        {
+          "level": 0.002,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1900,
+          "event": "start",
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2000,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.2,
+          "ms": 2100,
+          "event": "again",
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2200,
+          "event": null,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "a soft last word drops the run too",
+      "feeds": [
+        {
+          "level": 0.002,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1900,
+          "event": "start",
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2000,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.009,
+          "ms": 2100,
+          "event": "again",
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2200,
+          "event": null,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "soft sound all along: no quiet to start on",
+      "feeds": [
+        {
+          "level": 0.002,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.009,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.009,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.009,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.009,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.009,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "one run per listening",
+      "feeds": [
+        {
+          "level": 0.002,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1900,
+          "event": "start",
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2000,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2100,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2200,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2300,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2400,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2500,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2600,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.2,
+          "ms": 2700,
+          "event": "again",
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 2800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 2900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 3000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 3100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 3200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 3300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 3400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 3500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 3600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 4900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 5000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 5100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 5200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 5300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 5400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 5500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 5600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 5700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 5800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 5900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 6000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 6100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 6200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 6300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 6400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 6500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 6600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 6700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 6800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 6900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 7000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 7100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 7200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 7300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 7400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 7500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 7600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 7700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 7800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 7900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 8000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 8100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 8200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 8300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 8400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 8500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 8600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 8700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 8800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 8900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 9000,
+          "event": null,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "a hum that was there before the voice is the room",
+      "feeds": [
+        {
+          "level": 0.004,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.004,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.004,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.004,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.004,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.004,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.004,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.004,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.004,
+          "ms": 1700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.004,
+          "ms": 1800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.004,
+          "ms": 1900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.004,
+          "ms": 2000,
+          "event": "start",
+          "valid": true
+        },
+        {
+          "level": 0.004,
+          "ms": 2100,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.004,
+          "ms": 2200,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.004,
+          "ms": 2300,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.004,
+          "ms": 2400,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.004,
+          "ms": 2500,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.004,
+          "ms": 2600,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.004,
+          "ms": 2700,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.004,
+          "ms": 2800,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.004,
+          "ms": 2900,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.004,
+          "ms": 3000,
+          "event": null,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "a level that is not a number is ignored",
+      "feeds": [
+        {
+          "level": 0.002,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": null,
+          "ms": 1700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1900,
+          "event": "start",
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2000,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2100,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2200,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2300,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2400,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2500,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2600,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2700,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2800,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2900,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 3000,
+          "event": null,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "a voice that is only just long enough",
+      "feeds": [
+        {
+          "level": 0.002,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1200,
+          "event": "start",
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 1300,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 1400,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 1500,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 1600,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 1700,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 1800,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 1900,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2000,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2100,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2200,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2300,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2400,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2500,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2600,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2700,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2800,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 2900,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.002,
+          "ms": 3000,
+          "event": null,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "a voice just short of long enough",
+      "feeds": [
+        {
+          "level": 0.002,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 1900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 2900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.002,
+          "ms": 3000,
+          "event": null,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "name": "a noisy start",
+      "feeds": [
+        {
+          "level": 0.02,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 2000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 2100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 2200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 2300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 2400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 2500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 2600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 2700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 2800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.02,
+          "ms": 2900,
+          "event": "start",
+          "valid": true
+        },
+        {
+          "level": 0.02,
+          "ms": 3000,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.02,
+          "ms": 3100,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.02,
+          "ms": 3200,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.02,
+          "ms": 3300,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.02,
+          "ms": 3400,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.02,
+          "ms": 3500,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.02,
+          "ms": 3600,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.02,
+          "ms": 3700,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.02,
+          "ms": 3800,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.02,
+          "ms": 3900,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.02,
+          "ms": 4000,
+          "event": null,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "the room rises slowly under a voice",
+      "feeds": [
+        {
+          "level": 0.005,
+          "ms": 100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.005,
+          "ms": 200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.005,
+          "ms": 300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.005,
+          "ms": 400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.005,
+          "ms": 500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.005,
+          "ms": 600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.005,
+          "ms": 700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.005,
+          "ms": 800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.005,
+          "ms": 900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.005,
+          "ms": 1000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 1900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.2,
+          "ms": 2000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.012,
+          "ms": 2100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.012,
+          "ms": 2200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.012,
+          "ms": 2300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.012,
+          "ms": 2400,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.012,
+          "ms": 2500,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.012,
+          "ms": 2600,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.012,
+          "ms": 2700,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.012,
+          "ms": 2800,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.012,
+          "ms": 2900,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.012,
+          "ms": 3000,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.003,
+          "ms": 3100,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.003,
+          "ms": 3200,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.003,
+          "ms": 3300,
+          "event": null,
+          "valid": false
+        },
+        {
+          "level": 0.003,
+          "ms": 3400,
+          "event": "start",
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 3500,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 3600,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 3700,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 3800,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 3900,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 4000,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 4100,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 4200,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 4300,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 4400,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 4500,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 4600,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 4700,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 4800,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 4900,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 5000,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 5100,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 5200,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 5300,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 5400,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 5500,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 5600,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 5700,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 5800,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 5900,
+          "event": null,
+          "valid": true
+        },
+        {
+          "level": 0.003,
+          "ms": 6000,
+          "event": null,
+          "valid": true
+        }
+      ]
+    }
+  ],
+  "ends": [
+    {
+      "why": "done",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "done",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": true,
+        "say": null
+      }
+    },
+    {
+      "why": "done",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "too-long",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "too-long",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": true,
+        "say": null
+      }
+    },
+    {
+      "why": "too-long",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "nothing",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "nothing",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": true,
+        "say": null
+      }
+    },
+    {
+      "why": "nothing",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "tap",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": "nothing"
+      }
+    },
+    {
+      "why": "tap",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": true,
+        "say": null
+      }
+    },
+    {
+      "why": "tap",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": true,
+        "say": null
+      }
+    },
+    {
+      "why": "release",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": "nothing"
+      }
+    },
+    {
+      "why": "release",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": true,
+        "say": null
+      }
+    },
+    {
+      "why": "release",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": true,
+        "say": null
+      }
+    },
+    {
+      "why": "mic-lost",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": "mic"
+      }
+    },
+    {
+      "why": "mic-lost",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": true,
+        "say": null
+      }
+    },
+    {
+      "why": "mic-lost",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": "mic"
+      }
+    },
+    {
+      "why": "hidden",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "hidden",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": true,
+        "say": null
+      }
+    },
+    {
+      "why": "hidden",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "cancel",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "cancel",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "cancel",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "typing",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "typing",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "typing",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "close",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "close",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "close",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "settings",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "settings",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "settings",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "reopened",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "reopened",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "reopened",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "claude",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "claude",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "claude",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "who-knows",
+      "heardVoice": false,
+      "heardAny": false,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    },
+    {
+      "why": "who-knows",
+      "heardVoice": true,
+      "heardAny": true,
+      "end": {
+        "send": true,
+        "say": null
+      }
+    },
+    {
+      "why": "who-knows",
+      "heardVoice": false,
+      "heardAny": true,
+      "end": {
+        "send": false,
+        "say": null
+      }
+    }
+  ]
+}

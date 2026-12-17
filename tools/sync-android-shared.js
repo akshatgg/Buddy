@@ -26,6 +26,8 @@ const PICK_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'p
 const LINES_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'line-cases.json');
 const VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'voice-cases.json');
 const MY_VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'my-voice-cases.json');
+const EARLY_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'voice-early-cases.json');
+const earlyJs = require('../src/renderer/panel/voice-early');
 const myVoice = require('../shared/my-voice');
 const voice = require('../shared/voice-words');
 const HEARD = [['yes', 'send'], ['Haan.', 'call'], ['ok send it', 'send'], ['send', 'call'], ['call', 'call'], ['no, send it', 'send'],
@@ -337,12 +339,54 @@ function buildMyVoiceCases() {
   };
 }
 
+// The early writing down's gate (src/renderer/panel/voice-early.js), as the Kotlin port (voice/VoiceEarly.kt) must answer it: each case is a
+// run of levels fed every 100 ms (from, to, level) with what the gate said at each feed, so the two are checked on the same sounds.
+const LOUD = 0.2;
+const SOFT = 0.009;
+const ROOM = 0.002;
+const EARLY_RUNS = [
+  ['one voice, then quiet', 100, 3000, (ms) => (ms > 500 && ms <= 1500 ? LOUD : ROOM)],
+  ['never a voice', 100, 4000, () => ROOM],
+  ['a click is not a request', 100, 4000, (ms) => (ms === 500 ? LOUD : ROOM)],
+  ['talking again drops the run', 100, 2200, (ms) => (ms > 500 && ms <= 1500 ? LOUD : ms === 2100 ? LOUD : ROOM)],
+  ['a soft last word drops the run too', 100, 2200, (ms) => (ms > 500 && ms <= 1500 ? LOUD : ms === 2100 ? SOFT : ROOM)],
+  ['soft sound all along: no quiet to start on', 100, 1500, (ms) => (ms > 500 && ms <= 1000 ? LOUD : ms > 1000 ? SOFT : ROOM)],
+  ['one run per listening', 100, 9000, (ms) => ((ms > 500 && ms <= 1500) || (ms > 2600 && ms <= 3600) ? LOUD : ROOM)],
+  ['a hum that was there before the voice is the room', 100, 3000, (ms) => (ms > 800 && ms <= 1600 ? LOUD : 0.004)],
+  ['a level that is not a number is ignored', 100, 3000, (ms) => (ms > 500 && ms <= 1500 ? LOUD : ms === 1700 ? NaN : ROOM)],
+  ['a voice that is only just long enough', 100, 3000, (ms) => (ms > 500 && ms <= 800 ? LOUD : ROOM)],
+  ['a voice just short of long enough', 100, 3000, (ms) => (ms > 500 && ms <= 700 ? LOUD : ROOM)],
+  ['a noisy start', 100, 4000, (ms) => (ms > 1500 && ms <= 2500 ? LOUD : 0.02)],
+  ['the room rises slowly under a voice', 100, 6000, (ms) => (ms <= 1000 ? 0.005 : ms <= 2000 ? LOUD : ms <= 3000 ? 0.012 : 0.003)],
+];
+const END_WHYS = ['done', 'too-long', 'nothing', 'tap', 'release', 'mic-lost', 'hidden', 'cancel', 'typing', 'close', 'settings', 'reopened', 'claude', 'who-knows'];
+
+function buildEarlyCases() {
+  return {
+    note: 'Made by tools/sync-android-shared.js from src/renderer/panel/voice-early.js. Do not edit: run npm run sync:android.',
+    numbers: { pauseMs: earlyJs.PAUSE_MS, minSpeechMs: earlyJs.MIN_SPEECH_MS, maxRuns: earlyJs.MAX_RUNS, waitMs: earlyJs.WAIT_MS },
+    // JSON has no NaN: a level that is not a number is written null, and the Kotlin test reads it as NaN.
+    runs: EARLY_RUNS.map(([name, from, to, level]) => {
+      const gate = earlyJs.createEarlyGate();
+      const feeds = [];
+      for (let ms = from; ms <= to; ms += 100) {
+        const l = level(ms);
+        feeds.push({ level: Number.isFinite(l) ? l : null, ms, event: gate.feed(l, ms), valid: gate.valid() });
+      }
+      return { name, feeds };
+    }),
+    ends: END_WHYS.flatMap((why) => [[false, false], [true, true], [false, true]].map(([heardVoice, heardAny]) => ({
+      why, heardVoice, heardAny, end: earlyJs.endOf(why, { heardVoice, heardAny }),
+    }))),
+  };
+}
+
 if (require.main === module) {
-  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()]]) {
+  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [EARLY_TO, buildEarlyCases()]]) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, `${JSON.stringify(made, null, 2)}\n`);
     console.log(`wrote ${path.relative(ROOT, to)}`);
   }
 }
 
-module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases };
+module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, EARLY_TO, buildEarlyCases };

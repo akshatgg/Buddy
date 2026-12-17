@@ -55,7 +55,7 @@ function createWindowsSystem({ helper, execFile, spawn, ownPid = process.pid }) 
      */
     async openUrlIn(browser, url) {
       const exe = Object.hasOwn(BROWSER_EXES, browser) ? BROWSER_EXES[browser] : null;
-      let scheme = '';
+      let scheme;
       try { scheme = new URL(url).protocol; } catch { return { ok: false }; }
       if (!exe || (scheme !== 'https:' && scheme !== 'http:')) return { ok: false };
       const file = await browserPath(exe);
@@ -78,9 +78,9 @@ function createWindowsSystem({ helper, execFile, spawn, ownPid = process.pid }) 
       const wanted = names.map(norm).filter(Boolean);
       if (!wanted.length) return { closed: 0 };
       const { stdout } = await execFile('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', WINDOW_LIST], { timeout: 8000, windowsHide: true });
-      let list = [];
-      try { list = JSON.parse(String(stdout).trim() || '[]'); } catch { return { closed: 0 }; }
-      if (!Array.isArray(list)) list = [list];
+      let parsed;
+      try { parsed = JSON.parse(String(stdout).trim() || '[]'); } catch { return { closed: 0 }; }
+      const list = Array.isArray(parsed) ? parsed : [parsed];
       const says = (p, w) => [p.name, p.product, p.desc].some((x) => norm(x) === w) || (w.length >= 4 && norm(p.name).startsWith(w));
       const hits = list.filter((p) => p && Number.isInteger(p.id) && wanted.some((w) => says(p, w)));
       const blocked = (p) => p.id === ownPid || PROTECTED_PROCESSES.has(norm(p.name));

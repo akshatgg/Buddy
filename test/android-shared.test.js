@@ -7,7 +7,8 @@ const prompts = require('../shared/prompts');
 const { PROVIDER_IDS } = require('../shared/providers');
 const memoryRules = require('../shared/memory-rules');
 const memorySync = require('../shared/memory-sync');
-const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildEarlyCases, EARLY_TO } = require('../tools/sync-android-shared');
+const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildEarlyCases, EARLY_TO, buildQuickCases, QUICK_TO } = require('../tools/sync-android-shared');
+const { parseQuick } = require('../shared/quick-parse');
 const { pickChat, pickLine } = require('../shared/message-pick');
 const { contactLine, appLine } = require('../shared/pick-lines');
 
@@ -93,6 +94,17 @@ test('voice-cases.json is up to date, and covers yes, no, nothing, questions and
   const cases = JSON.parse(fs.readFileSync(VOICE_TO, 'utf8'));
   for (const answer of ['yes', 'no', null]) assert.ok(cases.heard.some((c) => c.words === answer), String(answer));
   assert.ok(cases.questions.length >= 4 && cases.lines.length >= 1 && cases.asksBack.length >= 3 && cases.grammar.length >= 2);
+});
+
+test('quick-cases.json is up to date, and holds every case the parser must answer, and what the Kotlin port needs to answer them', () => {
+  assert.equal(fs.readFileSync(QUICK_TO, 'utf8'), `${JSON.stringify(buildQuickCases(), null, 2)}\n`);
+  const cases = JSON.parse(fs.readFileSync(QUICK_TO, 'utf8'));
+  assert.equal(cases.cases.length, require('../shared/quick-cases').CASES.length);
+  for (const { text, names, expected } of cases.cases) assert.deepEqual(parseQuick(text, names), expected, text); // what was written down is what the parser says
+  assert.ok(cases.cases.some((c) => c.expected === null) && cases.cases.some((c) => c.names.length) && cases.cases.some((c) => c.expected?.kind === 'ui'));
+  assert.deepEqual(Object.keys(cases).sort(), ['cases', 'keys', 'multiSplit', 'notInAChain', 'note', 'sites']);
+  assert.equal(cases.sites.instagram.url, 'https://www.instagram.com');
+  assert.ok(cases.keys.names.includes('enter') && cases.keys.modifiers.includes('cmd'));
 });
 
 test('my-voice-cases.json is up to date, and covers every setup step', () => {

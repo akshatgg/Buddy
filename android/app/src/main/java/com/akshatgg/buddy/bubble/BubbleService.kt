@@ -107,7 +107,7 @@ class BubbleService : LifecycleService() {
     private var listening = false // this service is a microphone one now
     private val wakeControl by lazy {
         WakeControl(this, AppGraph.instance, lifecycleScope, chatBusy = { AppGraph.instance.handsFree.busy },
-            canAsk = { AppGraph.instance.handsFree.canAsk() }, ask = { AppGraph.instance.handsFree.askYes() }) { wav -> AppGraph.instance.handsFree.request(wav) }
+            canAsk = { AppGraph.instance.handsFree.canAsk() }, ask = { AppGraph.instance.handsFree.askYes() }) { wav, words -> AppGraph.instance.handsFree.request(wav, words) }
     }
 
     // The person can take "Display over other apps" away in the phone's settings while Buddy runs. Android then hides

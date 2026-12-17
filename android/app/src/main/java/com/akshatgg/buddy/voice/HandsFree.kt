@@ -40,11 +40,16 @@ class HandsFree(
     /** "Yes?" out loud, so the person knows Buddy heard the wake phrase. */
     suspend fun askYes() = tell(VoiceWords.WakeLines.YES)
 
-    suspend fun request(wav: ByteArray?) {
+    /**
+     * `words`: the request already written down early while the person paused (voice/VoiceEarly.kt), when only quiet came
+     * after them: they are used as they are and nothing is sent to be written down a second time. Else `wav`.
+     */
+    suspend fun request(wav: ByteArray?, early: String? = null) {
         if (chat.busy) return tell(VoiceWords.WakeLines.STILL_BUSY) // not written down: the chat would drop it
-        if (wav == null || wav.isEmpty()) return // nothing heard: stay quiet, the person just says the wake words again
-        val words = try {
-            transcribe(wav, "audio/wav").trim()
+        val ready = early?.trim().orEmpty()
+        if (ready.isEmpty() && (wav == null || wav.isEmpty())) return // nothing heard: stay quiet, the person just says the wake words again
+        val words = if (ready.isNotEmpty()) ready else try {
+            transcribe(wav!!, "audio/wav").trim()
         } catch (e: CancellationException) {
             throw e
         } catch (e: BuddyError) {

@@ -35,6 +35,24 @@ class HandsFreeTest {
         assertEquals(emptyList<String>(), log)
     }
 
+    @Test fun wordsWrittenDownEarlyAreUsedAsTheyAreAndNothingIsSentAgain() = runTest {
+        var calls = 0
+        transcribed = { _, _ -> calls++; "something else" }
+        handsFree().request(null, "open Chrome")
+        assertEquals(listOf("send open Chrome"), log.takeLast(1))
+        assertEquals(0, calls)
+        log.clear()
+        handsFree().request(ByteArray(10), "  ") // blank early words: the recording is written down
+        assertEquals(1, calls)
+    }
+
+    @Test fun earlyWordsWhileTheChatIsBusyGetTheBusyLine() = runTest {
+        chat.busy = true
+        handsFree().request(null, "open Chrome")
+        assertEquals(listOf(VoiceWords.WakeLines.STILL_BUSY), said)
+        assertEquals(emptyList<String>(), log)
+    }
+
     @Test fun nothingWrittenDownIsShownNotSaid() = runTest {
         transcribed = { _, _ -> "  " }
         handsFree().request(ByteArray(10))

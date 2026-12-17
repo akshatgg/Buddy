@@ -91,10 +91,12 @@ class PhoneTalkBack(
     }
 
     override suspend fun listen(): String? = stoppable<String?>(null) {
-        val wav = MicBus.holding {
+        val said = MicBus.holding {
             delay(300)
             ears.request()
         } ?: return@stoppable null
+        said.words?.trim()?.ifEmpty { null }?.let { return@stoppable it } // written down early, while the person paused
+        val wav = said.wav ?: return@stoppable null
         try {
             transcribe(wav, "audio/wav").trim().ifEmpty { null }
         } catch (e: CancellationException) {

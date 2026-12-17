@@ -42,7 +42,7 @@ class WakeControl(
     private val chatBusy: () -> Boolean = { false }, // the hands-free chat is still answering
     private val canAsk: () -> Boolean = { false }, // a wake with nothing after it may be answered with "Yes?"
     private val ask: suspend () -> Unit = {},
-    private val onRequest: suspend (ByteArray?) -> Unit,
+    private val onRequest: suspend (ByteArray?, String?) -> Unit, // the recording, or the words written down early
 ) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private var job: Job? = null
@@ -125,6 +125,9 @@ class WakeControl(
             check = check,
             canAsk = canAsk,
             ask = ask,
+            // Early writing down: only after the wake (the listener's own rule), and only while Buddy is on and the chat is free.
+            early = { wav -> graph.cloud.transcribe(wav, "audio/wav") },
+            mayEarly = { graph.settings.buddyOn && !chatBusy() && !silenced },
         )
         var woken = false // woke, no request handed over yet: stopped now, the listening face must not stay
         try {
@@ -138,7 +141,7 @@ class WakeControl(
                             turnRunning = true
                             BubbleBus.mood(Mood.THINKING) // written down, then answered
                             try {
-                                onRequest(event.wav)
+                                onRequest(event.wav, event.words)
                                 // the chat answers (and speaks) after the request is handed over: the microphone stays
                                 // let go of until it is quiet again
                                 WakeRules.untilQuiet { chatBusy() || MicBus.busy.value > 0 }

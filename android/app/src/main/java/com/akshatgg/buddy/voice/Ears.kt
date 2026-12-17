@@ -2,6 +2,7 @@ package com.akshatgg.buddy.voice
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -36,12 +37,18 @@ class AnswerTurn(private val verb: String, private val needsServer: Boolean) {
         result(finalText) ?: if (needsServer && voice) Decision.Recording else Decision.Words("")
 }
 
+/** What a request that was listened to came to: its words written down early (no recording then), or the recording. */
+class Spoken(val wav: ByteArray?, val words: String?)
+
 /** Buddy's ears: a short answer (yes or no) and a longer request, from the microphone, time counted in samples. */
 class Ears(
     private val mic: () -> PcmSource,
     private val spotters: () -> Spotters?, // null until the model is ready
     private val missing: () -> Set<String>, // words the model does not know (shared voiceModel.missing): left out of the grammar
     private val transcribe: suspend (ByteArray, String) -> String,
+    // Whether a request may be written down early (VoiceEarly): Buddy is on. An early run never sends to chat by itself:
+    // its words come back to the caller only when the listening ends with quiet after them.
+    private val mayEarly: () -> Boolean = { false },
 ) {
     private companion object { const val CHUNK = 1_600 /* 100 ms */ }
 
@@ -93,24 +100,38 @@ class Ears(
         }
     }
 
-    /** Record until quiet after speech; a WAV of it, or null when nothing was said. */
-    suspend fun request(quietMs: Long = 1_500, nothingMs: Long = 8_000, maxMs: Long = 20_000): ByteArray? =
+    /**
+     * Record until quiet after speech; the words when they were written down early while the person paused and only quiet
+     * followed (no recording is then kept to send), else a WAV of it. Null when nothing was said.
+     */
+    suspend fun request(quietMs: Long = 1_500, nothingMs: Long = 8_000, maxMs: Long = 20_000): Spoken? =
         withContext(Dispatchers.IO) {
             val source = mic()
             if (!source.start()) return@withContext null
-            val chunk = ShortArray(CHUNK)
-            val kept = PcmKeeper((maxMs * 16).toInt())
-            val end = SpeechEnd(quietMs, nothingMs, maxMs)
-            var samples = 0L
             try {
-                while (isActive) {
-                    val n = source.read(chunk)
-                    if (n <= 0) break
-                    samples += n
-                    kept.add(chunk, n)
-                    if (end.feed(levelOf(chunk, n), samples / 16) != End.LISTEN) break
+                coroutineScope {
+                    val chunk = ShortArray(CHUNK)
+                    val kept = PcmKeeper((maxMs * 16).toInt())
+                    val end = SpeechEnd(quietMs, nothingMs, maxMs)
+                    val writer = Early(this, snapshot = { if (mayEarly()) Wav.of(kept.all()) else null }, transcribe = { transcribe(it, "audio/wav") })
+                    try {
+                        var samples = 0L
+                        while (isActive) {
+                            val n = source.read(chunk)
+                            if (n <= 0) break
+                            samples += n
+                            kept.add(chunk, n)
+                            val level = levelOf(chunk, n)
+                            writer.feed(level.toDouble(), samples / 16)
+                            if (end.feed(level, samples / 16) != End.LISTEN) break
+                        }
+                        if (!end.heardVoice) return@coroutineScope null
+                        val words = writer.take()
+                        Spoken(if (words == null) Wav.of(kept.all()) else null, words)
+                    } finally {
+                        writer.cancel()
+                    }
                 }
-                if (end.heardVoice) Wav.of(kept.all()) else null
             } finally {
                 source.stop()
             }

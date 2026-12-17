@@ -121,5 +121,6 @@ test('voice-early-cases.json is up to date, and covers a start, a drop, a click 
   const events = cases.runs.flatMap((r) => r.feeds.map((f) => f.event));
   assert.ok(events.includes('start') && events.includes('again'));
   assert.ok(cases.runs.some((r) => r.feeds.every((f) => f.event === null)));
+  assert.ok(cases.timing.length >= 15 && cases.timing.some((r) => r.feeds.some((f) => f.end === 'done')) && cases.timing.some((r) => r.feeds.some((f) => f.end === 'too-long')));
   assert.ok(cases.ends.some((c) => c.end.send) && cases.ends.some((c) => c.end.say === 'nothing') && cases.ends.some((c) => c.end.say === 'mic'));
 });

@@ -28,6 +28,7 @@ const VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', '
 const MY_VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'my-voice-cases.json');
 const EARLY_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'voice-early-cases.json');
 const earlyJs = require('../src/renderer/panel/voice-early');
+const timingJs = require('../src/renderer/panel/voice-timing');
 const QUICK_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'quick-cases.json');
 const quickParse = require('../shared/quick-parse');
 const { CASES: QUICK_CASES } = require('../shared/quick-cases');
@@ -364,6 +365,28 @@ const EARLY_RUNS = [
 ];
 const END_WHYS = ['done', 'too-long', 'nothing', 'tap', 'release', 'mic-lost', 'hidden', 'cancel', 'typing', 'close', 'settings', 'reopened', 'claude', 'who-knows'];
 
+// When a listening ends (src/renderer/panel/voice-timing.js, with its adaptive room floor), as the Kotlin port (voice/SpeechEnd.kt) must answer
+// it: [name, options, from, to, step, level(ms), every?] and what the timing said at each feed.
+const TIMING_RUNS = [
+  ['a voice, then 1.5 s of quiet', {}, 100, 5000, 100, (ms) => (ms > 500 && ms <= 1500 ? 0.2 : 0.002)],
+  ['a soft voice in a quiet room counts', {}, 100, 6000, 100, (ms) => (ms > 500 && ms <= 1500 ? 0.03 : 0.002)],
+  ['a soft voice in a very quiet room counts', {}, 100, 6000, 100, (ms) => (ms > 500 && ms <= 1500 ? 0.016 : 0.001)],
+  ['a sound under the bar is no voice', {}, 100, 9000, 100, (ms) => (ms > 500 && ms <= 1500 ? 0.012 : 0.002)],
+  ['a sound over the bar from the very start stays a voice (the room is learned from quiet only)', {}, 100, 12000, 100, () => 0.04],
+  ['a fan just under the bar becomes the room, and the voice over it counts', {}, 100, 12000, 100, (ms) => (ms > 6000 && ms <= 7000 ? 0.2 : 0.025)],
+  ['a noisy room, then a voice over it, then the noise', {}, 100, 16000, 100, (ms) => (ms > 6000 && ms <= 7000 ? 0.2 : 0.035)],
+  ['a loud room never ends on quiet and never hears a voice', {}, 100, 9000, 100, () => 0.03],
+  ['a click is not a voice', {}, 100, 9000, 100, (ms) => (ms === 1000 ? 0.2 : 0.002)],
+  ['short sounds add up to a voice', {}, 100, 4000, 100, (ms) => (ms === 1000 || ms === 1200 || ms === 1400 ? 0.2 : 0.002)],
+  ['nothing said ends at 8 s', {}, 100, 9000, 100, () => 0.002],
+  ['a word begun just before 8 s is heard out', {}, 100, 12000, 100, (ms) => (ms >= 7900 && ms <= 8300 ? 0.2 : 0.002)],
+  ['60 s of talking is too long', {}, 100, 61000, 100, () => 0.2],
+  ['the quiet and the longest are options', { quietMs: 1200, nothingMs: 8000, maxMs: 20000 }, 100, 5000, 100, (ms) => (ms <= 1000 ? 0.2 : 0.002)],
+  ['a level that is not a number is quiet', {}, 100, 2000, 100, () => NaN],
+  ['a long gap with no levels is not that much speech', {}, 3000, 3200, 100, () => 0.2],
+  ['the room is learned from quiet only: a hum that rises slowly', {}, 100, 8000, 100, (ms) => 0.002 + ms * 0.000004],
+];
+
 function buildEarlyCases() {
   return {
     note: 'Made by tools/sync-android-shared.js from src/renderer/panel/voice-early.js. Do not edit: run npm run sync:android.',
@@ -378,6 +401,20 @@ function buildEarlyCases() {
       }
       return { name, feeds };
     }),
+    timing: TIMING_RUNS.map(([name, options, from, to, step, level]) => {
+      const t = timingJs.createVoiceTiming(options);
+      const feeds = [];
+      for (let ms = from; ms <= to; ms += step) {
+        const l = level(ms);
+        feeds.push({ level: Number.isFinite(l) ? l : null, ms, end: t.feed(l, ms), heardVoice: t.heardVoice(), heardAny: t.heardAny(), bar: t.level() });
+      }
+      return { name, options, feeds };
+    }),
+    timingNumbers: {
+      speechLevel: timingJs.SPEECH_LEVEL, minLevel: timingJs.MIN_LEVEL, floorStart: timingJs.FLOOR_START, floorTimes: timingJs.FLOOR_TIMES,
+      floorRiseMs: timingJs.FLOOR_RISE_MS, quietMs: timingJs.QUIET_MS, minSpeechMs: timingJs.MIN_SPEECH_MS, someSpeechMs: timingJs.SOME_SPEECH_MS,
+      nothingMs: timingJs.NOTHING_MS, maxMs: timingJs.MAX_MS,
+    },
     ends: END_WHYS.flatMap((why) => [[false, false], [true, true], [false, true]].map(([heardVoice, heardAny]) => ({
       why, heardVoice, heardAny, end: earlyJs.endOf(why, { heardVoice, heardAny }),
     }))),

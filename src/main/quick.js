@@ -9,7 +9,9 @@ const { riskOf, isPasswordApp } = require('../../shared/agent/safety');
 const {
   parseQuick, parseCommands, siteFor, searchUrl, clampVolume, SITES, AGAIN_MS,
 } = require('../../shared/quick-parse');
+const { windowsKeyRule } = require('../../shared/agent/platform-rules');
 const { ROLE_NAMES } = require('./agent/mac-hands');
+const { winCombo } = require('./agent/windows-hands');
 
 // What the words mean is shared/quick-parse.js (the iPhone and Android apps use it too); this runs the commands on the Mac and Windows.
 const YT_VIDEO_RE = /"videoRenderer":\{"videoId":"([\w-]{11})"/;
@@ -21,6 +23,8 @@ const MEDIA_SPEC = {
 };
 
 const PROTECTED_QUIT = new Set(['Buddy', 'Finder']);
+const PROTECTED_QUIT_WINDOWS = new Set(['Buddy', 'File Explorer', 'Windows Explorer']);
+const PROTECTED_WORDS = { darwin: ['buddy', 'finder'], win32: ['buddy', 'explorer', 'file explorer', 'windows explorer', 'finder'] };
 const BROWSER_NAME = /^(safari|google chrome|chrome|arc|firefox|microsoft edge|brave browser|opera|vivaldi|chromium|orion|zen|dia|comet|duckduckgo)\b/i;
 
 function volumeScript(cmd) {
@@ -29,7 +33,7 @@ function volumeScript(cmd) {
   if (cmd.change === 'mute') return { script: 'set volume with output muted', event: '✅ Muted' };
   if (cmd.change === 'unmute') return { script: 'set volume without output muted', event: '✅ Unmuted' };
   const level = clampVolume(cmd.level);
-  return { script: `set volume output volume ${level}`, event: `✅ Volume set to ${level}` };
+  return { script: `set volume output volume ${level}`, event: `✅ Volume set to ${level}`, level };
 }
 
 function mediaArgs(change) {
@@ -45,7 +49,7 @@ function mediaArgs(change) {
 
 // What a click at the pointer must not land on: a container only tells that the pointer is in the page or window, not
 // what is under it, so the AI looks. (The AX tree is often partial, as in Chrome.)
-const BIG_CONTAINERS = new Set(['AXWindow', 'AXWebArea', 'AXGroup', 'AXScrollArea', 'AXList', 'AXOutline', 'AXTable', 'AXSheet', 'AXSplitGroup', 'AXBrowser', 'AXApplication', '']);
+const BIG_CONTAINERS = new Set(['AXUnknown', 'AXWindow', 'AXWebArea', 'AXGroup', 'AXScrollArea', 'AXList', 'AXOutline', 'AXTable', 'AXSheet', 'AXSplitGroup', 'AXBrowser', 'AXApplication', '']);
 const BIG_SUBROLES = new Set(['AXDialog', 'AXSystemDialog']);
 const TEXT_ROLES = new Set(['textfield', 'textarea', 'searchfield', 'combobox']);
 const axRole = (role) => ROLE_NAMES[role] || String(role || '').replace(/^AX/, '').toLowerCase();
@@ -78,6 +82,7 @@ const repeatable = (cmd) => (cmd.kind === 'ui' && ['scroll', 'keys'].includes(cm
 function createQuick({
   apps = null, openUrl, osascript, execFile = null, fetchText = null, system = process.platform, buddyName = () => '',
   hands = null, click = null, hitTest = null, scroll = null, pointer = null, now = Date.now,
+  windows = null, // on a PC (system 'win32'): { volume, media, quit, openUrlIn } (src/main/windows-system.js); with `apps` (windows-apps.js) and the hands
 }) {
   let last = null; // the last instant act, in memory only: { cmd, at }
 
@@ -92,6 +97,14 @@ function createQuick({
 
   /** The url in a named browser (`open -a`, run directly with the path and the url as arguments); the default browser when it is not there or will not. */
   async function openInBrowser(url, browserName) {
+    if (system === 'win32' && browserName && windows) {
+      try {
+        if ((await windows.openUrlIn(browserName, url))?.ok) return { problem: '', browser: browserName };
+      } catch {
+        // Fall back to the default browser.
+      }
+      return { problem: await openSite({ url }), browser: null };
+    }
     const browser = browserName && execFile ? hasExactApp(browserName) : null;
     if (browser) {
       try {
@@ -105,7 +118,7 @@ function createQuick({
   }
 
   function hasExactApp(appName) {
-    if (system === 'win32' || !apps) return null;
+    if (!apps) return null;
     const found = apps.find(appName);
     return found.kind === 'one' && found.app.name === appName ? found.app : null;
   }
@@ -128,18 +141,30 @@ function createQuick({
       if (desktopApp) return runOpenApp(desktopApp);
       return async () => ((await openSite(entry)) ? { ok: false, line: `I couldn't open ${entry.name}.` } : { ok: true, event: `✅ Opened ${entry.name}` });
     }
-    if (system === 'win32' || !apps) return null;
+    if (!apps) return null;
     const found = apps.find(target);
     return found.kind === 'one' ? runOpenApp(found.app) : null;
   }
 
   function tryQuit(target) {
-    if (system === 'win32' || !apps) return null;
-    if (target === 'buddy' || target === 'finder') return async () => ({ ok: false, line: "I can't close that one." });
+    if (!apps || (system === 'win32' && !windows)) return null;
+    const cannot = async () => ({ ok: false, line: "I can't close that one." });
+    if ((PROTECTED_WORDS[system] || PROTECTED_WORDS.darwin).includes(target)) return cannot;
     const found = apps.find(target);
     if (found.kind !== 'one') return null;
     const appName = found.app.name;
-    if (PROTECTED_QUIT.has(appName)) return async () => ({ ok: false, line: "I can't close that one." });
+    if ((system === 'win32' ? PROTECTED_QUIT_WINDOWS : PROTECTED_QUIT).has(appName)) return cannot;
+    if (system === 'win32') {
+      return async () => {
+        try {
+          const r = await windows.quit([target, appName]);
+          if (r.protected) return { ok: false, line: "I can't close that one." };
+          return r.closed > 0 ? { ok: true, event: `✅ Closed ${appName}` } : { ok: false, line: `${appName} isn't open.` };
+        } catch {
+          return { ok: false, line: `I couldn't close ${appName}.` };
+        }
+      };
+    }
     return async () => {
       try {
         await osascript([
@@ -151,6 +176,18 @@ function createQuick({
         return { ok: true, event: `✅ Closed ${appName}` };
       } catch {
         return { ok: false, line: `I couldn't close ${appName}.` };
+      }
+    };
+  }
+
+  /** A helper command on a PC (volume, the music keys) as an instant act: `event` when it worked. */
+  function runWindows(work, event, line = "I couldn't do that.") {
+    return async () => {
+      try {
+        await work();
+        return { ok: true, event };
+      } catch {
+        return { ok: false, line };
       }
     };
   }
@@ -296,8 +333,10 @@ function createQuick({
   }
 
   function tryUi(cmd) {
-    if (!hands || system === 'win32') return null;
+    if (!hands) return null;
     if (cmd.refused) return async () => ({ ok: false, line: "I won't press that key." });
+    // On a PC Cmd is Ctrl (the hands map it); a key that closes a window, opens Task Manager or is Ctrl+Alt+Delete is never an instant command.
+    if (system === 'win32' && cmd.act === 'keys' && windowsKeyRule(winCombo(cmd.combo))) return async () => ({ ok: false, line: "I won't press that key." });
     return cmd.act === 'click' ? runClick(cmd) : runKeysAndText(cmd);
   }
 
@@ -332,16 +371,16 @@ function createQuick({
       const run = tryOpen(cmd.target);
       if (run || !cmd.orPlay) return run;
       // "kesariya chalao": no app of that name (a few to choose from might be one: the AI asks) means a song.
-      if (system !== 'win32' && apps && apps.find(cmd.target).kind !== 'none') return null;
+      if (apps && apps.find(cmd.target).kind !== 'none') return null;
       return trySearch({ where: 'youtube', query: cmd.target, play: true });
     }
     if (cmd.kind === 'volume') {
-      if (system === 'win32') return null;
-      const { script, event } = volumeScript(cmd);
+      const { script, event, level } = volumeScript(cmd);
+      if (system === 'win32') return windows ? runWindows(() => windows.volume(cmd.change, level), event) : null;
       return runOsascript(['-e', script], event);
     }
     if (cmd.kind === 'media') {
-      if (system === 'win32') return null;
+      if (system === 'win32') return windows ? runWindows(() => windows.media(cmd.change), MEDIA_SPEC[cmd.change].event) : null;
       return runOsascript(mediaArgs(cmd.change), MEDIA_SPEC[cmd.change].event);
     }
     if (cmd.kind === 'quit') return tryQuit(cmd.target);

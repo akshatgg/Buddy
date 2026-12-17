@@ -415,12 +415,12 @@ test('run: again does not repeat a click or typing, and anything else in between
   assert.strictEqual(c.quick.try('again'), null, 'a message that was not instant clears it');
 });
 
-test('run: a mixed request is the AI’s, and so is everything on Windows or without hands', async () => {
+test('run: a mixed request is the AI’s, and so is everything without hands', async () => {
   const { quick } = make();
   for (const say of ['scroll down and click send', 'new tab and open gmail', 'type hello and press enter', 'next tab, then close it']) {
     assert.strictEqual(quick.try(say), null, say);
   }
-  assert.strictEqual(make({ system: 'win32' }).quick.try('scroll down'), null);
+  assert.strictEqual(make({ system: 'win32', withHands: false }).quick.try('scroll down'), null);
   assert.strictEqual(make({ withHands: false }).quick.try('scroll down'), null);
   assert.strictEqual(make({ withHands: false }).quick.try('type hello'), null);
 });

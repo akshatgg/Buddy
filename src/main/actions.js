@@ -460,12 +460,19 @@ function createActions({
    * when it stopped short (the reason is in the chat) or the chat was closed meanwhile.
    */
   async function answer(c, you) {
+    if (quick && c.selection) quick.forget?.(); // not tried as an instant command: "again" must not repeat an older one
     if (quick && !c.selection) {
+      // "undo" right after Buddy put text in the app undoes that text, not whatever ⌘Z would reach.
+      if (c.lastPut?.buttons.includes('undo') && quick.isUndo?.(you.text)) {
+        await inApp(() => undo(c, c.lastPut));
+        return true;
+      }
       const go = quick.try(you.text);
       if (go) {
         const r = await go();
         if (c !== chat) return false;
         if (!r.fallthrough) { // fallthrough: the instant command did nothing (it needs a yes, or not a browser): the AI takes it
+          if (r.ok && r.ui && c.lastPut) dropUndo(c.lastPut); // it changed the app: Buddy's last text is no longer the last change
           if (r.ok) add(c, { type: 'event', text: r.event, buttons: [] });
           else add(c, { type: 'buddy', say: '', text: r.line, notes: [], buttons: [] });
           return r.ok;

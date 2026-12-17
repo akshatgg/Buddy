@@ -6,6 +6,8 @@
  * is written here, from the action and its target, never taken from the AI's words.
  */
 
+const { KEY_NAMES, KEY_MODIFIERS } = require('../keys');
+
 const RISK_WORDS = [
   'send', 'post', 'publish', 'tweet', 'share', 'invite', 'submit', 'pay', 'pay now', 'buy', 'buy now', 'purchase',
   'place order', 'order now', 'confirm order', 'checkout', 'check out', 'subscribe', 'donate', 'transfer', 'confirm',
@@ -44,13 +46,6 @@ const TERMINAL_APPS = [
 ];
 const TERMINAL_PREFIXES = ['com.jetbrains.'];
 const TERMINAL_NAMES = /^(terminal|iterm2?|warp|script editor|ghostty|kitty|visual studio code|code|cursor|alacritty|hyper|tabby|wezterm|automator|shortcuts|intellij idea.*|pycharm.*|webstorm|goland|clion|rider|phpstorm|rubymine|datagrip|android studio)$/i;
-// Every key name a step may press (the hands refuse any other); an unknown name asks.
-const KEY_NAMES = Object.freeze([
-  ...'abcdefghijklmnopqrstuvwxyz0123456789'.split(''), ...Array.from({ length: 20 }, (_, i) => `f${i + 1}`),
-  'enter', 'return', 'kp_enter', 'tab', 'space', 'escape', 'esc', 'backspace', 'delete', 'up', 'down', 'left', 'right', 'home', 'end',
-  'pageup', 'pagedown', 'page up', 'page down', '-', '=', '[', ']', '\\', ';', "'", ',', '.', '/', '`',
-]);
-const KEY_MODIFIERS = ['cmd', 'command', 'ctrl', 'control', 'alt', 'option', 'opt', 'shift', 'fn'];
 const TERMINAL_KEYS = ['up', 'down', 'left', 'right', 'escape', 'esc', 'pageup', 'pagedown', 'page up', 'page down'];
 const PASSWORD_PAGES = /bitwarden|1password|lastpass|dashlane|passwords\.google|google password manager|password manager/i;
 const SAFE_TYPES = ['open_app', 'open_settings', 'look', 'zoom', 'scroll', 'focus', 'wait', 'handover', 'ask_user', 'done', 'stuck'];

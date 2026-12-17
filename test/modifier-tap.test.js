@@ -291,16 +291,39 @@ test('another modifier already held when it goes down spoils it, the other side 
   assert.deepStrictEqual(both.log, []);
 });
 
-test('once it has started, other keys do not stop it: only the release does', () => {
-  const h = holder();
-  h.detector.feed(change(61, OPT | R_OPT, 1000));
-  h.fire();
-  h.detector.feed(OTHER);
-  h.detector.feed(change(55, OPT | R_OPT | CMD | L_CMD, 1500));
-  h.detector.feed(change(55, OPT | R_OPT, 1600));
-  assert.deepStrictEqual(h.log, ['start']);
-  h.detector.feed(change(61, 0, 2000));
-  assert.deepStrictEqual(h.log, ['start', 'end:release']);
+test('once it has started, other keys do not stop it, but each hold says once that something else was pressed', () => {
+  const log = [];
+  let timer = null;
+  const detector = createHoldDetector({
+    key: 'RightOption', onStart: () => log.push('start'), onEnd: (why) => log.push(`end:${why}`), onSpoil: () => log.push('spoil'),
+    later: (fn) => { timer = fn; return 1; }, cancelLater: () => { timer = null; },
+  });
+  detector.feed(change(61, OPT | R_OPT, 1000));
+  timer();
+  detector.feed(OTHER);
+  detector.feed(change(55, OPT | R_OPT | CMD | L_CMD, 1500));
+  detector.feed(change(55, OPT | R_OPT, 1600));
+  assert.deepStrictEqual(log, ['start', 'spoil'], 'told once, and the hold goes on');
+  detector.feed(change(61, 0, 2000));
+  assert.deepStrictEqual(log, ['start', 'spoil', 'end:release']);
+  // a new hold is told again
+  detector.feed(change(61, OPT | R_OPT, 3000));
+  timer();
+  detector.feed(OTHER);
+  assert.deepStrictEqual(log.slice(3), ['start', 'spoil']);
+});
+
+test('a spoil before the hold started tells nobody: it never started', () => {
+  const log = [];
+  let timer = null;
+  const detector = createHoldDetector({
+    key: 'RightOption', onStart: () => log.push('start'), onEnd: () => log.push('end'), onSpoil: () => log.push('spoil'),
+    later: (fn) => { timer = fn; return 1; }, cancelLater: () => { timer = null; },
+  });
+  detector.feed(change(61, OPT | R_OPT, 1000));
+  detector.feed(OTHER);
+  assert.strictEqual(timer, null);
+  assert.deepStrictEqual(log, []);
 });
 
 test('the other keys are not the hold key; and a different key chosen is the one that works', () => {

@@ -4,11 +4,13 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { createHoldToTalk } = require('../src/main/hold-to-talk');
 
-function setup({ on = true, buddyOn = true, key, visible = false, accepts = true } = {}) {
+function setup({ on = true, buddyOn = true, key, visible = false, accepts = true, canOpen = true } = {}) {
   const data = { holdToTalkOn: on, ...(key ? { holdKey: key } : {}) };
   const log = [];
   let hold = null;
   const keyWatch = {
+    resets: 0,
+    resetHold() { this.resets += 1; },
     setHold(value) {
       if (value !== null && !accepts) return false;
       hold = value;
@@ -18,11 +20,12 @@ function setup({ on = true, buddyOn = true, key, visible = false, accepts = true
   };
   const state = { visible, buddyOn };
   let openGate = Promise.resolve();
-  const actions = { open: async () => { log.push(['open:begin']); await openGate; state.visible = true; log.push(['open:end']); } };
+  const actions = { canOpen: () => canOpen, open: async () => { log.push(['open:begin']); await openGate; state.visible = true; log.push(['open:end']); } };
   const panel = { isVisible: () => state.visible, send: (channel, phase) => log.push([channel, phase]) };
-  const h = createHoldToTalk({ store: { get: (k) => data[k] }, keyWatch, power: { isOn: () => state.buddyOn }, actions, panel });
+  const monitor = new (require('node:events').EventEmitter)();
+  const h = createHoldToTalk({ store: { get: (k) => data[k] }, keyWatch, power: { isOn: () => state.buddyOn }, actions, panel, powerMonitor: monitor });
   const tick = () => new Promise((resolve) => setImmediate(resolve));
-  return { h, log, data, state, hold: () => hold, tick, gate: (p) => { openGate = p; } };
+  return { h, log, data, state, keyWatch, monitor, hold: () => hold, tick, gate: (p) => { openGate = p; } };
 }
 
 test('off by default: nothing is listened for', () => {
@@ -104,7 +107,7 @@ test('a panel that cannot be opened is logged, not thrown, and the next hold sti
     store: { get: (k) => ({ holdToTalkOn: true })[k] },
     keyWatch: { setHold: (v) => { hold = v; return true; } },
     power: { isOn: () => true },
-    actions: { open: async () => { calls += 1; if (calls === 1) throw Object.assign(new Error('x'), { code: 'no_panel' }); } },
+    actions: { canOpen: () => true, open: async () => { calls += 1; if (calls === 1) throw Object.assign(new Error('x'), { code: 'no_panel' }); } },
     panel: { isVisible: () => false, send: (c, p) => log.push([c, p]) },
   });
   h.refresh();
@@ -114,4 +117,46 @@ test('a panel that cannot be opened is logged, not thrown, and the next hold sti
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepStrictEqual(warnings, [['[buddy] hold to talk:', 'no_panel']]);
   assert.deepStrictEqual(log, [['panel:hold', 'end'], ['panel:hold', 'start']], 'the first start failed; its end and the next start still go');
+});
+
+test('a hold that is lost (sleep, a new helper) cancels: nothing is sent', async () => {
+  const s = setup({ visible: true });
+  s.h.refresh();
+  s.hold().onStart();
+  s.hold().onEnd('lost');
+  await s.tick();
+  assert.deepStrictEqual(s.log.filter(([k]) => k === 'panel:hold'), [['panel:hold', 'start'], ['panel:hold', 'cancel']]);
+});
+
+test('something else pressed during the hold is told to the page, once per call', async () => {
+  const s = setup({ visible: true });
+  s.h.refresh();
+  s.hold().onStart();
+  s.hold().onSpoil();
+  s.hold().onEnd('release');
+  await s.tick();
+  assert.deepStrictEqual(s.log.filter(([k]) => k === 'panel:hold').map(([, p]) => p), ['start', 'spoiled', 'end']);
+});
+
+test('Buddy stepping aside in the person\'s app, or a job running: a hold opens nothing and says nothing', async () => {
+  const s = setup({ canOpen: false });
+  s.h.refresh();
+  s.hold().onStart();
+  s.hold().onSpoil();
+  s.hold().onEnd('release');
+  await s.tick();
+  assert.deepStrictEqual(s.log.slice(1), [], 'no open, no message');
+  const again = setup();
+  again.h.refresh();
+  again.hold().onStart();
+  again.hold().onEnd('release');
+  await again.tick();
+  assert.ok(again.log.some(([k, p]) => k === 'panel:hold' && p === 'end'), 'the next hold is taken up as usual');
+});
+
+test('sleep and the screen locking reset the hold', () => {
+  const s = setup();
+  s.monitor.emit('suspend');
+  s.monitor.emit('lock-screen');
+  assert.strictEqual(s.keyWatch.resets, 2);
 });

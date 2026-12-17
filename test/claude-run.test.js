@@ -494,3 +494,137 @@ test('spare: stdout and stderr emitted while idle are drained so pipes never blo
   assert.strictEqual(calls.length, 2, 'idle spare was still usable');
   run.close();
 });
+
+// Streaming: `onText` gets the answer's text deltas from the stream_event lines (--include-partial-messages).
+const delta = (text, extra = {}) => `${JSON.stringify({
+  type: 'stream_event', session_id: 's1', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }, ...extra,
+})}\n`;
+const assistant = (text) => `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } })}\n`;
+const STREAMED = [
+  `${JSON.stringify({ type: 'system', subtype: 'init' })}\n`,
+  `${JSON.stringify({ type: 'stream_event', event: { type: 'message_start', message: {} } })}\n`,
+  `${JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'hmm' } } })}\n`,
+  delta('{"steps":'),
+  delta('ignored sub-agent text', { parent_tool_use_id: 'toolu_1' }),
+  delta('[]}'),
+  assistant('{"steps":[]}'),
+  `${reply('{"steps":[]}')}\n`,
+];
+
+test('runPrompt: with onText a text run adds --include-partial-messages, hands over each text delta in order, and answers once', async () => {
+  const { run, calls } = setup({ answer: { chunks: STREAMED } });
+  const got = [];
+  const out = await run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) });
+  assert.deepStrictEqual(got, ['{"steps":', '[]}']);
+  assert.deepStrictEqual(out, { text: '{"steps":[]}', model: 'sonnet', usage: { inputTokens: 500, outputTokens: 40 } });
+  assert.strictEqual(calls[0].args.at(-1), '--include-partial-messages');
+  assert.strictEqual(calls[0].killed, true, 'the child is stopped on the result, as before');
+  run.close();
+});
+
+test('runPrompt: without onText the flag is not used and stream_event lines are ignored', async () => {
+  const { run, calls } = setup({ answer: { chunks: STREAMED } });
+  const out = await run.runPrompt(PROMPT);
+  assert.strictEqual(out.text, '{"steps":[]}');
+  assert.ok(!calls[0].args.includes('--include-partial-messages'));
+  run.close();
+});
+
+test('runPrompt: a delta line split over chunks, or two lines in one chunk, still comes out whole and in order', async () => {
+  const joined = STREAMED.join('');
+  const pieces = [];
+  for (let i = 0; i < joined.length; i += 11) pieces.push(joined.slice(i, i + 11));
+  const { run } = setup({ answer: { chunks: pieces } });
+  const got = [];
+  const out = await run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) });
+  assert.deepStrictEqual(got, ['{"steps":', '[]}']);
+  assert.strictEqual(out.text, '{"steps":[]}');
+  run.close();
+  const together = setup({ answer: { chunks: [`${delta('a')}${delta('b')}`, `${delta('c')}${reply('abc')}\n`] } });
+  const got2 = [];
+  assert.strictEqual((await together.run.runPrompt({ ...PROMPT, onText: (t) => got2.push(t) })).text, 'abc');
+  assert.deepStrictEqual(got2, ['a', 'b', 'c']);
+  together.run.close();
+});
+
+test('runPrompt: a failing streamed run is the same error as before, with no text handed over', async () => {
+  const { run } = setup({ answer: { chunks: [`${reply('Usage limit reached', { is_error: true })}\n`] } });
+  const got = [];
+  await assert.rejects(run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) }), { code: 'claude_limit' });
+  assert.deepStrictEqual(got, []);
+  run.close();
+});
+
+test('runPrompt: a cancel mid-stream kills the run at once and no text comes after it', async () => {
+  const controller = new AbortController();
+  const got = [];
+  const s = setup({
+    answer: (call, child) => {
+      child.stdout.write(delta('first'));
+      child.stdout.write(delta('second'));
+      return 'hang';
+    },
+  });
+  const pending = s.run.runPrompt({ ...PROMPT, signal: controller.signal, onText: (t) => { got.push(t); controller.abort(); } });
+  await assert.rejects(pending, (err) => err.name === 'AbortError');
+  assert.deepStrictEqual(got, ['first'], 'the second delta, read in the same chunk, is not handed over');
+  assert.strictEqual(s.calls[0].killed, true);
+  assert.ok(!s.fs.files.has(SYSTEM_FILE));
+  s.run.close();
+});
+
+test('runPrompt: an onText that throws stops the run with that error', async () => {
+  const s = setup({ answer: { chunks: STREAMED } });
+  const boom = new Error('consumer broke');
+  await assert.rejects(s.run.runPrompt({ ...PROMPT, onText: () => { throw boom; } }), (err) => err === boom);
+  assert.strictEqual(s.calls[0].killed, true);
+  s.run.close();
+});
+
+test('warm: a spare started without the flag is not used by a streamed run, and the spare after a streamed run is one', async () => {
+  const s = setup({ answer: { chunks: STREAMED } });
+  s.run.warm({ system: PROMPT.system, model: PROMPT.model });
+  assert.strictEqual(s.calls.length, 1);
+  assert.ok(!s.calls[0].args.includes('--include-partial-messages'));
+  const got = [];
+  await s.run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) });
+  assert.deepStrictEqual(got, ['{"steps":', '[]}']);
+  assert.strictEqual(s.calls[0].killed, true, 'the spare without the flag was put away');
+  assert.ok(s.calls[1].args.includes('--include-partial-messages'), 'a run with the flag');
+  assert.ok(s.calls[2].args.includes('--include-partial-messages'), 'and the new spare has it too');
+  const again = [];
+  await s.run.runPrompt({ ...PROMPT, onText: (t) => again.push(t) });
+  assert.strictEqual(s.calls.length, 4, 'the second streamed run used the spare, and a new spare was started');
+  assert.deepStrictEqual(again, ['{"steps":', '[]}']);
+  s.run.close();
+});
+
+test('runPrompt: a streamed screenshot run reads stream-json from a one-shot process, hands over the deltas, and answers once', async () => {
+  const fs = fakeFs();
+  const { run, calls } = setup({ fs, answer: { chunks: STREAMED } });
+  const got = [];
+  const out = await run.runPrompt({ ...PROMPT, image: Buffer.from('jpeg bytes').toString('base64'), onText: (t) => got.push(t) });
+  assert.deepStrictEqual(got, ['{"steps":', '[]}']);
+  assert.strictEqual(out.text, '{"steps":[]}');
+  assert.deepStrictEqual(out.usage, { inputTokens: 500, outputTokens: 40 });
+  assert.strictEqual(calls.length, 1);
+  const { args } = calls[0];
+  assert.deepStrictEqual(args.slice(0, 4), ['-p', '--output-format', 'stream-json', '--verbose']);
+  assert.ok(!args.includes('--input-format'));
+  assert.deepStrictEqual(args.slice(args.indexOf('--tools'), args.indexOf('--tools') + 2), ['--tools', 'Read']);
+  assert.strictEqual(args.at(-1), '--include-partial-messages');
+  assert.strictEqual(fs.files.size, 0, 'the screenshot is deleted');
+  run.close();
+});
+
+test('runPrompt: a streamed screenshot run that fails, or is cancelled, is the same error as before', async () => {
+  const bad = setup({ answer: { out: `${reply('Not logged in', { is_error: true })}\n`, code: 1 } });
+  await assert.rejects(bad.run.runPrompt({ ...PROMPT, image: 'aGk=', onText: () => {} }), { code: 'claude_signed_out' });
+  const hang = setup({ answer: 'hang' });
+  const controller = new AbortController();
+  const pending = hang.run.runPrompt({ ...PROMPT, image: 'aGk=', signal: controller.signal, onText: () => {} });
+  setTimeout(() => controller.abort(), 5);
+  await assert.rejects(pending, (err) => err.name === 'AbortError');
+  assert.strictEqual(hang.calls[0].killed, true);
+  assert.strictEqual(hang.fs.files.size, 0);
+});

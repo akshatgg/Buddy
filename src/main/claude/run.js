@@ -8,6 +8,10 @@
  * npm claude.cmd on Windows can be started through cmd). Buddy's data folder is its working directory, every run is
  * started through find.js spawnClaude (marked BUDDY_CLAUDE_CODE=1, so the watch piece's hooks ignore it, and with no
  * window), and the process is killed when the request runs out of time or is abandoned.
+ *
+ * A request can ask for its answer as it is written (`onText`): Claude Code is then started with
+ * `--include-partial-messages`, which adds `stream_event` lines to the stream-json it prints, and the text deltas in
+ * them go to `onText` as they arrive. The answer itself still comes from the `result` line alone, so it is read once.
  */
 
 const path = require('node:path');
@@ -36,6 +40,17 @@ const WORDS = {
 // How a failing run says what went wrong, in its result or on stderr: the plan's usage limit, or not being signed in.
 const LIMIT_WORDS = /rate[ _-]?limit|usage limit|limit reached/i;
 const AUTH_WORDS = /not logged in|not signed in|not authenticated|authentication|unauthori[sz]ed|invalid api key|\/login/i;
+
+// The flag that makes stream-json lines carry the answer's text in pieces (`stream_event`); only for a streamed request.
+const PARTIAL_FLAG = '--include-partial-messages';
+
+/** The text a stream-json line adds to the answer, or '': a text delta of the answer itself (not of a thought or a sub-agent). */
+function textDelta(j) {
+  if (j?.type !== 'stream_event' || j.parent_tool_use_id) return '';
+  const e = j.event;
+  if (e?.type !== 'content_block_delta' || e.delta?.type !== 'text_delta') return '';
+  return typeof e.delta.text === 'string' ? e.delta.text : '';
+}
 
 const claudeError = (code) => new BuddyError(code, WORDS[code]);
 
@@ -66,7 +81,7 @@ function createRun({
     // It cannot be removed right now: the next files are written beside what is there, and the next launch tries again.
   }
 
-  let spare = null; // { system, model, child, systemFile, timer, detach }
+  let spare = null; // { system, model, partial, child, systemFile, timer, detach }
   let closed = false;
 
   /** A file only this user and Claude Code can see: 0600, in a folder of Buddy's own (0700). Its path is given. */
@@ -85,14 +100,18 @@ function createRun({
     }
   }
 
-  const streamArgs = (model, systemFile) => [
+  const streamArgs = (model, systemFile, partial = false) => [
     '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
     '--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence',
     '--permission-prompts', 'none', '--model', model, '--system-prompt-file', systemFile,
+    ...(partial ? [PARTIAL_FLAG] : []),
   ];
 
-  /** Start claude with `user` on its stdin and wait for it: { code, stdout, stderr }, or why it was stopped. */
-  function start(file, args, user, signal) {
+  /**
+   * Start claude with `user` on its stdin and wait for it: { code, stdout, stderr }, or why it was stopped. With `onLine`,
+   * each whole line of stdout is also handed over as it arrives.
+   */
+  function start(file, args, user, signal, onLine = null) {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) {
         reject(stopReason(signal));
@@ -105,8 +124,10 @@ function createRun({
         reject(claudeError('claude_failed'));
         return;
       }
+      const decoder = new StringDecoder('utf8');
       let stdout = '';
       let stderr = '';
+      let pending = ''; // the line being read, for `onLine`
       let done = false;
       const finish = (settle, value) => {
         if (done) return;
@@ -115,6 +136,21 @@ function createRun({
         signal?.removeEventListener('abort', onAbort);
         settle(value);
       };
+      const lines = (text) => {
+        if (!onLine) return;
+        pending += text;
+        let nl;
+        while (!done && (nl = pending.indexOf('\n')) !== -1) {
+          const l = pending.slice(0, nl).trim();
+          pending = pending.slice(nl + 1);
+          if (!l) continue;
+          try {
+            onLine(l);
+          } catch (err) {
+            stop(err); // whoever takes the text failed: the run is not worth finishing
+          }
+        }
+      };
       const stop = (err) => {
         child.kill();
         finish(reject, err);
@@ -122,10 +158,22 @@ function createRun({
       const timer = setTimeout(() => stop(claudeError('timeout')), timeoutMs);
       const onAbort = () => stop(stopReason(signal));
       signal?.addEventListener('abort', onAbort, { once: true });
-      child.stdout.on('data', (chunk) => { stdout += chunk; });
+      child.stdout.on('data', (chunk) => {
+        if (done) return;
+        const text = typeof chunk === 'string' ? chunk : decoder.write(chunk);
+        stdout += text;
+        lines(text);
+      });
       child.stderr.on('data', (chunk) => { stderr += chunk; });
       child.on('error', () => finish(reject, claudeError('claude_failed')));
-      child.on('close', (code) => finish(resolve, { code, stdout, stderr }));
+      child.on('close', (code) => {
+        if (!done) {
+          const rest = decoder.end();
+          stdout += rest;
+          lines(`${rest}\n`);
+        }
+        finish(resolve, { code, stdout, stderr });
+      });
       child.stdin.on('error', () => {}); // it exited before reading its input: the exit says what happened
       child.stdin.end(user);
     });
@@ -157,8 +205,22 @@ function createRun({
     return readResult(j, model, code, stderr);
   }
 
+  /** The answer in a stream-json run's output (`--output-format stream-json`): the `result` line, the last one printed. */
+  function readStreamed({ code, stdout, stderr }, model) {
+    let j = null;
+    for (const l of stdout.split('\n')) {
+      try {
+        const parsed = JSON.parse(l);
+        if (parsed?.type === 'result') j = parsed;
+      } catch {
+        // Not JSON, not a result.
+      }
+    }
+    return readResult(j, model, code, stderr);
+  }
+
   /** Write one stream-json user message line and settle as soon as the `result` line arrives, then kill the child. */
-  function runStreamChild(child, user, model, signal, isSpare) {
+  function runStreamChild(child, user, model, signal, isSpare, onText = null) {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) {
         try {
@@ -205,6 +267,17 @@ function createRun({
           j = JSON.parse(rawLine);
         } catch {
           return;
+        }
+        if (onText) {
+          const piece = textDelta(j);
+          if (piece) {
+            try {
+              onText(piece);
+            } catch (err) {
+              stop(err); // whoever takes the text failed: the run is not worth finishing
+              return;
+            }
+          }
         }
         if (!j || j.type !== 'result') return;
         try {
@@ -294,9 +367,9 @@ function createRun({
     entry.timer.unref?.();
   }
 
-  function startSpare({ system, model }) {
+  function startSpare({ system, model, partial = false }) {
     if (closed || typeof system !== 'string' || typeof model !== 'string') return;
-    if (spare && spare.system === system && spare.model === model) {
+    if (spare && spare.system === system && spare.model === model && spare.partial === partial) {
       resetSpareTimer(spare);
       return;
     }
@@ -316,12 +389,12 @@ function createRun({
     }
     let child;
     try {
-      child = spawnClaude(spawnImpl, file, streamArgs(model, systemFile), { cwd: dataDir, env, stdio: ['pipe', 'pipe', 'pipe'] });
+      child = spawnClaude(spawnImpl, file, streamArgs(model, systemFile, partial), { cwd: dataDir, env, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch {
       removeFile(systemFile);
       return;
     }
-    const entry = { system, model, child, systemFile, timer: null, detach: null };
+    const entry = { system, model, partial, child, systemFile, timer: null, detach: null };
     const drain = () => {};
     const onErr = () => cleanupSpare(entry, { kill: true });
     const onClose = () => cleanupSpare(entry, { kill: false });
@@ -341,9 +414,9 @@ function createRun({
     resetSpareTimer(entry);
   }
 
-  function takeSpare(system, model) {
+  function takeSpare(system, model, partial) {
     if (!spare) return null;
-    if (spare.system !== system || spare.model !== model) {
+    if (spare.system !== system || spare.model !== model || spare.partial !== partial) {
       cleanupSpare(spare, { kill: true });
       return null;
     }
@@ -361,7 +434,7 @@ function createRun({
     return entry;
   }
 
-  async function runImage({ file, system, user, image, model, signal }) {
+  async function runImage({ file, system, user, image, model, signal, onText }) {
     const temp = [];
     try {
       const name = newName();
@@ -376,23 +449,36 @@ function createRun({
       } catch {
         throw claudeError('claude_failed'); // the data folder cannot be written to: no run can start
       }
+      const streaming = typeof onText === 'function';
       const args = [
-        '-p', '--output-format', 'json', '--safe-mode', '--tools', 'Read', '--strict-mcp-config',
+        '-p', '--output-format', ...(streaming ? ['stream-json', '--verbose'] : ['json']), '--safe-mode', '--tools', 'Read', '--strict-mcp-config',
         '--no-session-persistence', '--permission-prompts', 'none', '--model', model, '--system-prompt-file', systemFile,
         '--add-dir', tmpDir,
+        ...(streaming ? [PARTIAL_FLAG] : []),
       ];
-      return read(await start(file, args, text, signal), model);
+      if (!streaming) return read(await start(file, args, text, signal), model);
+      const out = await start(file, args, text, signal, (l) => {
+        let piece = '';
+        try {
+          piece = textDelta(JSON.parse(l));
+        } catch {
+          // Not JSON: not text of the answer.
+        }
+        if (piece) onText(piece);
+      });
+      return readStreamed(out, model);
     } finally {
       for (const p of temp) removeFile(p);
     }
   }
 
-  async function runText({ file, system, user, model, signal }) {
-    const usedSpare = takeSpare(system, model);
+  async function runText({ file, system, user, model, signal, onText }) {
+    const partial = typeof onText === 'function';
+    const usedSpare = takeSpare(system, model, partial);
     try {
       if (usedSpare) {
         try {
-          return await runStreamChild(usedSpare.child, user, model, signal, true);
+          return await runStreamChild(usedSpare.child, user, model, signal, true, partial ? onText : null);
         } catch (err) {
           if (err !== RETRY_COLD) throw err;
           if (signal?.aborted) throw stopReason(signal);
@@ -409,29 +495,31 @@ function createRun({
       try {
         let child;
         try {
-          child = spawnClaude(spawnImpl, file, streamArgs(model, systemFile), { cwd: dataDir, env, stdio: ['pipe', 'pipe', 'pipe'] });
+          child = spawnClaude(spawnImpl, file, streamArgs(model, systemFile, partial), { cwd: dataDir, env, stdio: ['pipe', 'pipe', 'pipe'] });
         } catch {
           throw claudeError('claude_failed');
         }
-        return await runStreamChild(child, user, model, signal, false);
+        return await runStreamChild(child, user, model, signal, false, partial ? onText : null);
       } finally {
         removeFile(systemFile);
       }
     } finally {
-      startSpare({ system, model });
+      startSpare({ system, model, partial });
     }
   }
 
   /**
    * One answer: { text, model, usage } as a provider's complete() gives it. The system prompt goes along as a file, and
    * `image` (base64 JPEG) as another that the user text points at; both are deleted when the run ends, however it ends.
+   * With `onText`, each piece of the answer's text is handed to it as it is written (in order, never after the run
+   * ends or is abandoned); the answer is the same, with the whole text once.
    */
-  async function runPrompt({ system, user, image = null, model, signal }) {
+  async function runPrompt({ system, user, image = null, model, signal, onText }) {
     const file = find.find();
     if (!file) throw claudeError('no_claude');
     if (signal?.aborted) throw stopReason(signal); // abandoned already: nothing is written or started
-    if (image) return runImage({ file, system, user, image, model, signal });
-    return runText({ file, system, user, model, signal });
+    if (image) return runImage({ file, system, user, image, model, signal, onText });
+    return runText({ file, system, user, model, signal, onText });
   }
 
   /** Pre-warm one spare Claude Code process for `system` + `model`; best-effort and never throws. */

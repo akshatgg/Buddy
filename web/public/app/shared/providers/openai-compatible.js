@@ -7,7 +7,7 @@ const require = (name) => ({ '../errors': dep0, './http': dep1 })[name];
 'use strict';
 
 const { BuddyError } = require('../errors');
-const { requestJson } = require('./http');
+const { requestJson, requestStream, errorFromEvent, parseJsonOrNull } = require('./http');
 
 /**
  * OpenAI's Chat Completions shape, which Groq speaks too. One factory, two
@@ -18,7 +18,7 @@ const { requestJson } = require('./http');
 function createOpenAICompatible({
   id, label, baseUrl, keyUrl, keyPrefixes, fallbackModels, isVisionModel, isChatModel, reasoningEffort,
 }) {
-  async function complete({ apiKey, model, system, user, image, maxTokens, fetchImpl, signal }) {
+  function chatBody({ model, system, user, image, maxTokens }) {
     const content = image
       ? [{ type: 'text', text: user }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } }]
       : user;
@@ -29,6 +29,13 @@ function createOpenAICompatible({
     };
     const effort = reasoningEffort(model);
     if (effort) body.reasoning_effort = effort;
+    return body;
+  }
+
+  const emptyError = () => new BuddyError('empty', `${label} returned no text. If this is a "thinking" model, pick a simpler one in Settings.`);
+
+  async function complete({ apiKey, model, system, user, image, maxTokens, fetchImpl, signal }) {
+    const body = chatBody({ model, system, user, image, maxTokens });
     const j = await requestJson({
       fetchImpl,
       signal,
@@ -39,13 +46,47 @@ function createOpenAICompatible({
       body,
     });
     const text = String(j.choices?.[0]?.message?.content || '').trim();
-    if (!text) {
-      throw new BuddyError('empty', `${label} returned no text. If this is a "thinking" model, pick a simpler one in Settings.`);
-    }
+    if (!text) throw emptyError();
     return {
       text,
       model: j.model || model,
       usage: { inputTokens: j.usage?.prompt_tokens ?? 0, outputTokens: j.usage?.completion_tokens ?? 0 },
+    };
+  }
+
+  /** complete(), but read as it is written: `onText(chunk)` gets each piece in order; the answer is the same at the end. */
+  async function stream({ apiKey, model, system, user, image, maxTokens, fetchImpl, signal, onText }) {
+    let text = '';
+    let usedModel = model;
+    let usage = {};
+    await requestStream({
+      fetchImpl,
+      signal,
+      label,
+      url: `${baseUrl}/chat/completions`,
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: { ...chatBody({ model, system, user, image, maxTokens }), stream: true, stream_options: { include_usage: true } },
+      onEvent({ data }) {
+        if (data.trim() === '[DONE]') return true;
+        const ev = parseJsonOrNull(data);
+        if (!ev || typeof ev !== 'object') return false;
+        if (ev.error) throw errorFromEvent(ev.error, label);
+        usedModel = ev.model || usedModel;
+        usage = ev.usage || ev.x_groq?.usage || usage; // Groq may report its usage under x_groq
+        const piece = ev.choices?.[0]?.delta?.content;
+        if (typeof piece === 'string' && piece) {
+          text += piece;
+          onText?.(piece);
+        }
+        return false;
+      },
+    });
+    const answer = text.trim();
+    if (!answer) throw emptyError();
+    return {
+      text: answer,
+      model: usedModel,
+      usage: { inputTokens: usage.prompt_tokens ?? 0, outputTokens: usage.completion_tokens ?? 0 },
     };
   }
 
@@ -63,7 +104,7 @@ function createOpenAICompatible({
       .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
   }
 
-  return { id, label, keyUrl, keyPrefixes, fallbackModels, isVisionModel, complete, listModels };
+  return { id, label, keyUrl, keyPrefixes, fallbackModels, isVisionModel, complete, stream, listModels };
 }
 
 const openai = createOpenAICompatible({

@@ -16,6 +16,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** The real PhoneDevice: ACTION_VIEW for a link, the Settings page the AI named, and a part of a picture cut out. */
+private const val MAX_UPSCALE = 4.0
+
 class AndroidPhoneDevice(private val context: Context) : PhoneDevice {
     override fun openUrl(url: String): Boolean = start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
 
@@ -49,8 +51,9 @@ class AndroidPhoneDevice(private val context: Context) : PhoneDevice {
             val height = min(h, whole.height - top)
             if (width < 1 || height < 1) return null
             val part = Bitmap.createBitmap(whole, left, top, width, height)
-            val k = min(1.0, maxEdge.toDouble() / max(width, height))
-            val sent = if (k < 1.0) part.scale(max(1, (width * k).roundToInt()), max(1, (height * k).roundToInt())) else part
+            // Made to `maxEdge` on its long edge: smaller parts are made bigger (at most 4 times) so that small print can be read.
+            val k = min(MAX_UPSCALE, maxEdge.toDouble() / max(width, height))
+            val sent = if (k != 1.0) part.scale(max(1, (width * k).roundToInt()), max(1, (height * k).roundToInt())) else part
             val jpeg = ByteArrayOutputStream().use { out ->
                 sent.compress(Bitmap.CompressFormat.JPEG, ShotEncode.JPEG_QUALITY, out)
                 Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)

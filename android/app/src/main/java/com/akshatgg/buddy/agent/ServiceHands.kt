@@ -125,12 +125,13 @@ class ServiceHands(
             gen = gen, pkg = pkg, label = if (pkg.isEmpty()) "" else labelOf(pkg), title = title,
             nodes = walked.nodes, focused = walked.focused, secureFocused = walked.secureFocused,
             truncated = walked.truncated, keyboardUp = plan.plan.keyboardUp,
+            screenW = plan.screen.first, screenH = plan.screen.second,
         )
     }
 
     private class Root(val node: AccessibilityNodeInfo, val kind: WindowKind, val title: String)
 
-    private class Prepared(val plan: WindowPlan, val roots: List<Root>)
+    private class Prepared(val plan: WindowPlan, val roots: List<Root>, val screen: Pair<Int, Int>)
 
     /**
      * Every window the phone lists (the interactive ones), as the planner and the cover check need them. With `rootOf` the roots of
@@ -184,7 +185,7 @@ class ServiceHands(
         val picked = plan.picks.map { it.win.index }.toSet()
         rootOf.forEach { (i, node) -> if (i !in picked) release(node) }
         val roots = plan.picks.mapNotNull { p -> rootOf[p.win.index]?.let { Root(it, p.kind, p.win.title) } }
-        return Prepared(plan, roots)
+        return Prepared(plan, roots, screen)
     }
 
     private val source = object : NodeSource<AccessibilityNodeInfo> {

@@ -138,6 +138,9 @@ data class Observation(
     val screen: Screen? = null,
     /** The look the elements' ids belong to (the hands' own number; the loop never reads it). */
     val gen: Int = 0,
+    /** The display's size in pixels (0: the hands do not say). A turn of the phone changes it. */
+    val displayW: Int = 0,
+    val displayH: Int = 0,
     /** Why there is no picture when one was asked for (a protected screen, a password box, an old Android): told to the AI once, in the loop's note. */
     val pictureNote: String = "",
 )

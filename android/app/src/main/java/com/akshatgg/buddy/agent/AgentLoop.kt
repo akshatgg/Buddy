@@ -216,8 +216,36 @@ class AgentJob(
 
     // ---- Comparing screens ----
 
+    /** A length rounded to 8 px, so that a sub-pixel or a few-pixel shift is the same place (the hands' own "moved" is 8 px). */
+    private fun r8(v: Double): Long = Math.round(v / 8.0) * 8
+
+    private fun frameKey(e: Element): String = e.frame?.let { "${r8(it.x)},${r8(it.y)},${r8(it.width)},${r8(it.height)}" }.orEmpty()
+
+    /**
+     * What a screen is, to tell whether it changed: the app, the window, the display's size, and each element with its place (rounded).
+     * (The Mac's loop leaves places and the display out: a scroll or a turn of the phone that moves things but renames none is not seen.)
+     */
     private fun sig(o: Observation): String =
-        (listOf(o.app?.id.orEmpty(), o.windowTitle) + o.elements.map { "${it.role}|${it.name}|${it.value.orEmpty()}|${it.state.orEmpty()}" }).joinToString("\n")
+        (listOf(o.app?.id.orEmpty(), o.windowTitle, "${o.displayW}x${o.displayH}") + o.elements.map { "${it.role}|${it.name}|${it.value.orEmpty()}|${it.state.orEmpty()}|${frameKey(it)}" }).joinToString("\n")
+
+    /** The points of the screen a touch lands on (a click_at's, a swipe's two ends), from the picture the AI saw, or empty. */
+    private fun touchPoints(action: Action, screen: Screen?): List<Pair<Double, Double>> {
+        if (screen == null || action.type !in TOUCHES) return emptyList()
+        fun at(x: Int, y: Int) = (screen.originX + x * screen.pointsPerPixel) to (screen.originY + y * screen.pointsPerPixel)
+        return when (action.type) {
+            "click_at" -> listOfNotNull(if (action.x != null && action.y != null) at(action.x, action.y) else null)
+            else -> listOfNotNull(action.from?.let { at(it.x, it.y) }, action.to?.let { at(it.x, it.y) })
+        }
+    }
+
+    /** What is under a point: each element holding it, by kind, name and (rounded) place. */
+    private fun underPoint(o: Observation, p: Pair<Double, Double>): List<String> =
+        o.elements.filter { e -> e.frame?.let { p.first >= it.x && p.first < it.x + it.width && p.second >= it.y && p.second < it.y + it.height } == true }
+            .map { "${it.role}|${it.name}|${frameKey(it)}" }.sorted()
+
+    /** Whether anything under a touch's points is another thing than when the AI looked (or moved): the touch would land elsewhere. */
+    private fun movedUnder(action: Action, seen: Observation, now: Observation): Boolean =
+        touchPoints(action, seen.screen).any { underPoint(seen, it) != underPoint(now, it) }
 
     private fun appKey(o: Observation) = o.app?.id?.takeIf { it.isNotEmpty() } ?: o.app?.name.orEmpty()
 
@@ -270,24 +298,25 @@ class AgentJob(
     private suspend fun tryAct(action: Action, seen: Observation, risky: Boolean): Tried {
         var observation = seen
         var asks = 0
-        // A click at a point, or typing with no target, does what is under it NOW: the screen may have changed since the AI looked, so
-        // read it again and judge the risk (and act) on what is really there. Steps by id go to the hands with the look the AI
-        // saw; the hands check the element is still the same one.
-        val readsNow = action.type == "keys" || action.type == "click_at" || ((action.type == "type" || action.type == "set_value") && action.id == null)
+        val touches = action.type in TOUCHES
+        // A click at a point, a swipe, or typing with no target, does what is under it NOW: the screen may have changed since the AI looked,
+        // so read it again and judge the risk (and act) on what is really there. A touch whose point holds something else now is stale: the
+        // AI is shown the new screen. Steps by id go to the hands with the look the AI saw; the hands check the element is still the same one.
+        val readsNow = action.type == "keys" || touches || ((action.type == "type" || action.type == "set_value") && action.id == null)
+        fun merged(fresh: Observation) = if (seen.screen != null) fresh.copy(screen = seen.screen) else fresh
         if (readsNow) {
             val fresh = (abortable { hands.observe(false) } ?: return Tried("stopped")).value
             if (stopped != null) return Tried("stopped")
             if (sig(fresh) != sig(seen) || fresh.focused != seen.focused) {
-                observation = if (seen.screen != null) fresh.copy(screen = seen.screen) else fresh
+                observation = merged(fresh)
                 if (safety.isPasswordApp(observation.app)) return Tried("refused", "not allowed: ${lines.passwordApp}")
+                if (touches && movedUnder(action, seen, observation)) return Tried("stale", STALE_POINT)
             }
         }
         if (action.id != null && observation.elements.none { it.id == action.id }) {
             return Tried("failed", "failed: ${action.id} is not on the screen now; look again")
         }
         if (action.type in data.needsPicture && observation.screen == null) return Tried("failed", "failed: needs a screenshot first; use look")
-        val risk = safety.riskOf(hands.canonical(action), hands.riskContext(action, observation, risky))
-        if (risk.level == RiskLevel.NEVER) return Tried("refused", "not allowed: ${risk.reason}")
         var approved: String? = null
         // 'stopped', 'yes' or 'no'
         suspend fun askPerson(question: String): String {
@@ -297,11 +326,26 @@ class AgentJob(
             if (stopped != null) return "stopped"
             return if (answer.value) "yes" else "no"
         }
-        if (risk.level == RiskLevel.ASK) {
+        // Judge, ask, and after every yes read the screen again: a yes is for the screen it was asked about, and for that question only.
+        while (true) {
+            val risk = safety.riskOf(hands.canonical(action), hands.riskContext(action, observation, risky))
+            if (risk.level == RiskLevel.NEVER) return Tried("refused", "not allowed: ${risk.reason}")
+            if (risk.level == RiskLevel.SAFE || risk.question == approved) break
+            if (asks >= numbers.maxAsks) return Tried("refused", "not allowed: ${risk.reason}", asked = asks > 0)
             val answer = askPerson(risk.question)
             if (answer == "stopped") return Tried("stopped")
             if (answer != "yes") return Tried("declined", "the person said no", asked = true)
             approved = risk.question
+            val fresh = (abortable { hands.observe(false) } ?: return Tried("stopped")).value
+            if (stopped != null) return Tried("stopped")
+            if (safety.isPasswordApp(fresh.app)) return Tried("refused", "not allowed: ${lines.passwordApp}", asked = true)
+            if (readsNow) {
+                val now = merged(fresh)
+                if (touches && movedUnder(action, observation, now)) return Tried("stale", STALE_POINT, asked = true)
+                observation = now // judged again on what is there now: another question is asked again
+            } else if (appKey(fresh) != appKey(observation) || fresh.windowTitle != observation.windowTitle || fresh.dialog.isNotEmpty() != observation.dialog.isNotEmpty()) {
+                return Tried("stale", feedback.stale, asked = true) // another app, window or dialog came while the question was open
+            }
         }
         while (true) {
             if (stopped != null) return Tried("stopped")
@@ -631,6 +675,8 @@ class AgentJob(
 
     companion object {
         private val WAITING = setOf("look", "wait", "ask_user", "handover")
+        private val TOUCHES = setOf("click_at", "swipe", "drag")
+        private const val STALE_POINT = "stale: The screen changed under that point; here is the screen now."
         private val TRAILING_DOTS = Regex("(…|\\.\\.\\.)$")
         private val CODE = Regex("^[a-z_]{2,30}$", RegexOption.IGNORE_CASE)
         private val GO_ON = Regex("\\b(go on|continue|carry on|done|ho gaya|okay|ok|chalo|aage)\\b", RegexOption.IGNORE_CASE)

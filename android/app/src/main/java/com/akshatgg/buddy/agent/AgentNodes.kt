@@ -64,6 +64,9 @@ data class AgentTree(
     val secureFocused: Boolean,
     val truncated: Boolean,
     val keyboardUp: Boolean,
+    /** The display's size in pixels (0: not said). */
+    val screenW: Int = 0,
+    val screenH: Int = 0,
 )
 
 /**

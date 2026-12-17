@@ -3,7 +3,9 @@ package com.akshatgg.buddy.agent
 import com.akshatgg.buddy.apps.AppOpening
 import com.akshatgg.buddy.apps.Opened
 import com.akshatgg.buddy.core.BuddyError
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** A part of a picture, cut out and scaled: base64 JPEG and its size. */
@@ -17,7 +19,7 @@ interface PhoneDevice {
     /** Opens the Settings page named `page` (one of `AgentData.settingsPages`). False when the phone has none. */
     fun openSettings(page: String): Boolean
 
-    /** The part (x, y, w, h) of a picture, scaled to `maxEdge` on its long edge, or null when it cannot be cut. */
+    /** The part (x, y, w, h) of a picture, made `maxEdge` on its long edge (bigger too, up to 4 times), or null when it cannot be cut. */
     fun crop(image: String, x: Int, y: Int, w: Int, h: Int, maxEdge: Int): CroppedImage?
 }
 
@@ -97,6 +99,7 @@ class PhoneHands(
             treeQuality = if (named >= 5) "good" else if (named > 0) "poor" else "none",
             dialog = if (dialogAt >= 0) elements.subList(dialogAt, minOf(elements.size, dialogAt + 12)).map { it.name }.filter { it.isNotEmpty() }.joinToString(" ").take(300) else "",
             gen = tree.gen,
+            displayW = tree.screenW, displayH = tree.screenH,
         )
         if (!screenshot) return o
         if (tree.secureFocused) { zoomed = null; return o.copy(pictureNote = SECURE_BOX) }
@@ -281,10 +284,24 @@ class PhoneHands(
             }
             "zoom" -> {
                 val shot = last ?: return noShot()
-                val cut = device.crop(shot.image, a.x!!, a.y!!, a.w!!, a.h!!, ZOOM_EDGE) ?: return failed("zoom_failed", "I couldn't zoom there.")
+                // A zoom is cut from a picture taken now, at the screen's own size (the one the AI saw was shrunk to 1280 px and may be old),
+                // and made bigger to ZOOM_EDGE, so that small print can be read.
+                val fresh = when (val r = screen.screenshot(Int.MAX_VALUE)) {
+                    is ShotResult.Picture -> r.shot
+                    is ShotResult.None -> return failed("zoom_failed", r.message)
+                }
+                val corner = shot.toScreen(a.x!!.toDouble(), a.y!!.toDouble())
+                val wide = a.w!! * shot.pointsPerPixel // the part's size in screen pixels
+                val high = a.h!! * shot.pointsPerPixel
+                val k = fresh.pointsPerPixel
+                val cut = withContext(Dispatchers.Default) {
+                    device.crop(
+                        fresh.image, ((corner.x - fresh.origin.x) / k).roundToInt(), ((corner.y - fresh.origin.y) / k).roundToInt(),
+                        (wide / k).roundToInt(), (high / k).roundToInt(), ZOOM_EDGE,
+                    )
+                } ?: return failed("zoom_failed", "I couldn't zoom there.")
                 // The zoomed picture's own map: where its corner is on the screen, and screen pixels per its pixel.
-                val z = Shot(cut.image, cut.width, cut.height, shot.toScreen(a.x.toDouble(), a.y.toDouble()), shot.pointsPerPixel * a.w / cut.width)
-                zoomed = z to now()
+                zoomed = Shot(cut.image, cut.width, cut.height, corner, wide / cut.width) to now()
                 ActResult(true)
             }
             "back", "home", "recents", "notifications_shade", "quick_settings" -> {

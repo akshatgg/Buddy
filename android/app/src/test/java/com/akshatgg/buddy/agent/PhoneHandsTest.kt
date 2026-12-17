@@ -31,6 +31,7 @@ class PhoneHandsTest {
             "e2", false, false, false,
         )
         var shot: ShotResult = ShotResult.Picture(Shot("IMG", 540, 1200, ScreenPoint(0f, 0f), 2.0))
+        var fullShot: ShotResult = ShotResult.Picture(Shot("FULL", 1080, 2400, ScreenPoint(0f, 0f), 1.0)) // what a zoom takes: the whole screen, not shrunk
         var actAnswer = ScreenActResult.done("click")
         var insertAnswer: ScreenActResult = ScreenActResult.done("set_text", true)
         var settled = Settled(true, 321, listOf("events"))
@@ -45,7 +46,7 @@ class PhoneHandsTest {
             calls += "gesture $kind ${from.x},${from.y}" + (to?.let { " ${it.x},${it.y}" } ?: ""); return ScreenActResult.done("gesture")
         }
         override suspend fun global(action: GlobalAction): Boolean { calls += "global $action"; return globalOk }
-        override suspend fun screenshot(maxEdge: Int): ShotResult { calls += "shot $maxEdge"; return shot }
+        override suspend fun screenshot(maxEdge: Int): ShotResult { calls += "shot $maxEdge"; return if (maxEdge >= 4096) fullShot else shot }
         override suspend fun settle(pkg: String?, timeoutMs: Long, quietMs: Long): Settled { settles += pkg to timeoutMs; return settled }
         override suspend fun coverAt(point: ScreenPoint): Cover? { calls += "cover ${point.x},${point.y}"; return cover(point) }
         override val tookOver: Flow<TookOver> = emptyFlow()
@@ -56,9 +57,10 @@ class PhoneHandsTest {
         val pages = mutableListOf<String>()
         var urlOk = true
         var crop: CroppedImage? = CroppedImage("CROP", 400, 200)
+        val crops = mutableListOf<List<Any>>()
         override fun openUrl(url: String): Boolean { urls += url; return urlOk }
         override fun openSettings(page: String): Boolean { pages += page; return true }
-        override fun crop(image: String, x: Int, y: Int, w: Int, h: Int, maxEdge: Int) = crop
+        override fun crop(image: String, x: Int, y: Int, w: Int, h: Int, maxEdge: Int): CroppedImage? { crops += listOf(image, x, y, w, h, maxEdge); return crop }
     }
 
     private val screen = Screen2()
@@ -268,6 +270,33 @@ class PhoneHandsTest {
         assertEquals(400.0, z.originY, 0.0)
         assertEquals(1.0, z.pointsPerPixel, 0.0) // 2.0 * 200 / 400
         assertEquals("IMG", hands.observe(true).screen!!.image) // the look after it is the whole screen again
+    }
+
+    @Test fun aZoomIsCutFromAFreshFullSizePictureNotFromTheShrunkOneTheAiSaw() = runTest {
+        val o = hands.observe(true)
+        act(Action("zoom", x = 100, y = 200, w = 200, h = 100), o)
+        assertTrue(screen.calls.last { it.startsWith("shot") }.let { it.removePrefix("shot ").toInt() >= 4096 }) // taken again, not shrunk
+        assertEquals(listOf(listOf("FULL", 200, 400, 400, 200, 1024)), device.crops) // the screen's own pixels: 2 px for each picture px
+    }
+
+    @Test fun aZoomOfAFreshPictureWithItsOwnScaleStillCutsTheRightPlace() = runTest {
+        screen.fullShot = ShotResult.Picture(Shot("FULL", 540, 1200, ScreenPoint(0f, 0f), 2.0))
+        val o = hands.observe(true)
+        act(Action("zoom", x = 100, y = 200, w = 200, h = 100), o)
+        assertEquals(listOf(listOf("FULL", 100, 200, 200, 100, 1024)), device.crops)
+        val z = hands.observe(true).screen!!
+        assertEquals(200.0, z.originX, 0.0) // still the screen's place: 400 screen px wide, cut to 400 px
+        assertEquals(400.0, z.originY, 0.0)
+        assertEquals(1.0, z.pointsPerPixel, 0.0)
+    }
+
+    @Test fun aZoomThatCannotGetAPictureSaysSoAndKeepsNothing() = runTest {
+        val o = hands.observe(true)
+        screen.fullShot = ShotResult.None(NoShot.SECURE, "That screen does not allow screenshots.")
+        val r = act(Action("zoom", x = 0, y = 0, w = 100, h = 100), o)
+        assertEquals("zoom_failed", r.code)
+        assertEquals("That screen does not allow screenshots.", r.note)
+        assertEquals("IMG", hands.observe(true).screen!!.image)
     }
 
     @Test fun aZoomNobodyAskedForInTimeIsDropped() = runTest {

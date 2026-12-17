@@ -1263,6 +1263,8 @@ func handle(_ msg: [String: Any]) {
             result = try menu(args)
         case "click":
             result = try click(args)
+        case "hitTest":
+            result = try hitTest(args)
         case "drag":
             result = try drag(args)
         case "scroll":
@@ -1739,6 +1741,36 @@ func axClickAt(_ point: CGPoint, pid: pid_t) -> String? {
         node = axElement(n, kAXParentAttribute)
     }
     return nil
+}
+
+/// What is under a point on the screen, in any app (read only, it never acts): the app's pid, the element's role,
+/// subrole and name (title, then description, then placeholder; never the value), whether it is a password field, and
+/// up to four parents (role and name), so that the caller can judge a control whose label is on its parent.
+func hitTest(_ args: [String: Any]) throws -> [String: Any] {
+    try needAccessibility()
+    let point = try pointArg(args)
+    var found: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &found) == .success,
+          let hit = found else {
+        throw HelperError(code: "no_element", message: "There is nothing I can see there.")
+    }
+    func name(_ e: AXUIElement) -> String {
+        for attr in [kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue"] {
+            let text = axString(e, attr).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { return String(text.prefix(120)) }
+        }
+        return ""
+    }
+    var pid: pid_t = 0
+    AXUIElementGetPid(hit, &pid)
+    var ancestors: [[String: Any]] = []
+    var node = axElement(hit, kAXParentAttribute)
+    while let n = node, ancestors.count < 4 {
+        ancestors.append(["role": axString(n, kAXRoleAttribute), "name": name(n)])
+        node = axElement(n, kAXParentAttribute)
+    }
+    return ["pid": Int(pid), "role": axString(hit, kAXRoleAttribute), "subrole": axString(hit, kAXSubroleAttribute),
+            "name": name(hit), "secure": axIsSecure(hit), "ancestors": ancestors]
 }
 
 func click(_ args: [String: Any]) throws -> [String: Any] {

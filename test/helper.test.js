@@ -206,6 +206,7 @@ test('reading the selection, pasting and pressing keys wait on the person\'s app
     menu: 6_000,
     keys: 6_000,
     typeText: 30_000,
+    hitTest: 3_000,
     screenshotScreen: 10_000,
     default: 5_000,
   });

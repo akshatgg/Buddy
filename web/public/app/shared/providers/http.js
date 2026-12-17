@@ -33,8 +33,21 @@ async function readBody(res) {
   }
 }
 
-async function errorFromResponse(res, label) {
+/**
+ * What a request answers when the service will not stream that request (a 400 about streaming or about the
+ * organization being verified): not a failure for the person, the same request goes again without streaming.
+ */
+class NotStreamable extends Error {
+  constructor() {
+    super('This request cannot be streamed.');
+    this.name = 'NotStreamable';
+  }
+}
+const REFUSES_STREAMING = /stream|verif/i;
+
+async function errorFromResponse(res, label, { canRefuseStreaming = false } = {}) {
   const { text, type } = await readBody(res);
+  if (canRefuseStreaming && res.status === 400 && REFUSES_STREAMING.test(text)) return new NotStreamable();
   return mapFailure({ status: res.status, text, type, label });
 }
 
@@ -88,11 +101,36 @@ async function requestJson({ fetchImpl = fetch, url, method = 'GET', headers = {
   }
 }
 
+// What an error event inside a stream is, as the HTTP status the same failure would have had (the stream's own answer
+// is already 200, so the status says nothing). Anthropic's types, Google's statuses and OpenAI's codes.
+const EVENT_STATUS = {
+  invalid_request_error: 400,
+  authentication_error: 401,
+  invalid_api_key: 401,
+  incorrect_api_key: 401,
+  UNAUTHENTICATED: 401,
+  permission_error: 403,
+  PERMISSION_DENIED: 403,
+  not_found_error: 404,
+  model_not_found: 404,
+  NOT_FOUND: 404,
+  rate_limit_error: 429,
+  rate_limit_exceeded: 429,
+  RESOURCE_EXHAUSTED: 429,
+  overloaded_error: 529,
+  api_error: 500,
+  server_error: 500,
+  INTERNAL: 500,
+  UNAVAILABLE: 503,
+};
+
 /** An error the provider sent inside a stream that had already started (`{ type, message, status, code }`). */
 function errorFromEvent(err, label) {
-  const type = [err?.type, err?.status].find((t) => typeof t === 'string' && TYPE_SHAPE.test(t)) ?? null;
-  const status = Number.isInteger(err?.code) ? err.code : 200;
-  const text = String(err?.message || err?.status || err?.type || '').slice(0, 300);
+  const names = [err?.code, err?.status, err?.type].filter((t) => typeof t === 'string' && TYPE_SHAPE.test(t));
+  const type = names[0] ?? null;
+  const status = Number.isInteger(err?.code) ? err.code : (names.map((n) => EVENT_STATUS[n]).find(Boolean) ?? 200);
+  // `text` only tells kinds of failure apart (an empty wallet is reported as a rate limit too), so the names go in it.
+  const text = [err?.message || err?.status || err?.type || '', ...names].join(' ').slice(0, 300);
   return mapFailure({ status, text, type, label });
 }
 
@@ -179,13 +217,43 @@ function abortFailure(signal, label) {
   return new DOMException('The operation was aborted', 'AbortError');
 }
 
+// How long the end of a body is waited for after the answer is whole: a connection whose body was read to its end is
+// kept for the next request; one that is cancelled is thrown away, and the next request pays for a new one.
+const GRACE_MS = 250;
+
+/** Read what is left of the body, unheard, for up to GRACE_MS (less when `signal` aborts). True when it ended in time. */
+async function drain(reader, signal) {
+  let timer;
+  let wake;
+  const give = new Promise((resolve) => {
+    wake = () => resolve({ gaveUp: true });
+    timer = setTimeout(wake, GRACE_MS);
+    signal?.addEventListener('abort', wake, { once: true });
+  });
+  try {
+    for (;;) {
+      const chunk = await Promise.race([reader.read(), give]);
+      if (chunk.gaveUp) return false;
+      if (chunk.done) return true;
+    }
+  } catch {
+    return false; // the answer is whole already: a body that fails now changes nothing
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', wake);
+  }
+}
+
 /**
  * fetch + server-sent events: one request whose answer is read as it arrives. `onEvent({ event, data })` is called for
- * each event and answers true to stop reading (a "[DONE]" line). Errors before the first byte are the ones requestJson
- * gives; one while reading is a timeout or a network failure in words. When `signal` aborts, reading stops at once, the
- * request is cancelled, and the abort is thrown as an abort (a timeout as a timeout), not as a provider error.
+ * each event and answers true at the event that ends the answer ("message_stop", "[DONE]", a last candidate): nothing
+ * after it is handed over, but the body is still read to its end (for a short while, GRACE_MS) so the connection can be
+ * kept for the next request. A body that ends without that event is a network failure, not a short answer. Errors before
+ * the first byte are the ones requestJson gives; one while reading is a timeout or a network failure in words. When
+ * `signal` aborts, reading stops at once, the request is cancelled, and the abort is thrown as an abort (a timeout as a
+ * timeout), not as a provider error. `canRefuseStreaming`: a 400 about streaming throws NotStreamable.
  */
-async function requestStream({ fetchImpl = fetch, url, method = 'POST', headers = {}, body, signal, label, onEvent }) {
+async function requestStream({ fetchImpl = fetch, url, method = 'POST', headers = {}, body, signal, label, onEvent, canRefuseStreaming = false }) {
   let res;
   try {
     res = await fetchImpl(url, {
@@ -199,13 +267,14 @@ async function requestStream({ fetchImpl = fetch, url, method = 'POST', headers 
     if (isTimeout(err)) throw tookTooLong(label);
     throw new BuddyError('network', `Couldn't reach ${label}. Check your internet.`);
   }
-  if (!res.ok) throw await errorFromResponse(res, label);
+  if (!res.ok) throw await errorFromResponse(res, label, { canRefuseStreaming });
   const reader = readerOf(res.body);
   if (!reader) throw new BuddyError('upstream', `${label} had a problem. Try again in a moment.`);
   const cancel = () => { Promise.resolve(reader.cancel?.(signal?.reason)).catch(() => {}); };
   const onAbort = () => cancel();
   signal?.addEventListener('abort', onAbort, { once: true });
   const decoder = new TextDecoder();
+  let clean = false; // the body was read to its end (or the answer is whole and the rest is only being let go): no need to cancel
   // Events already read but not yet handed over when the signal fires are dropped: nothing is passed on after an abort.
   const parser = createSseParser((e) => (signal?.aborted ? true : onEvent(e)));
   try {
@@ -222,18 +291,20 @@ async function requestStream({ fetchImpl = fetch, url, method = 'POST', headers 
       }
       if (signal?.aborted) throw abortFailure(signal, label);
       if (chunk.done) {
-        parser.push(decoder.decode());
-        parser.end();
-        return;
+        if (parser.push(decoder.decode()) || parser.end()) return;
+        throw new BuddyError('network', `Couldn't reach ${label}. Check your internet.`); // it stopped before the answer ended
       }
       const text = typeof chunk.value === 'string' ? chunk.value : decoder.decode(chunk.value, { stream: true });
       const stopped = parser.push(text);
       if (signal?.aborted) throw abortFailure(signal, label);
-      if (stopped) return;
+      if (stopped) {
+        clean = await drain(reader, signal);
+        return;
+      }
     }
   } finally {
     signal?.removeEventListener('abort', onAbort);
-    cancel(); // the connection is closed whether reading ended, was stopped, or failed
+    if (!clean) cancel(); // the connection is closed when reading was cut short or failed; a whole body leaves it to be reused
   }
 }
 
@@ -246,6 +317,8 @@ function parseJsonOrNull(text) {
   }
 }
 
-module.exports = { requestJson, requestStream, errorFromResponse, errorFromEvent, createSseParser, parseJsonOrNull };
+module.exports = {
+  requestJson, requestStream, errorFromResponse, errorFromEvent, createSseParser, parseJsonOrNull, NotStreamable, GRACE_MS,
+};
 })();
-export const { requestJson, requestStream, errorFromResponse, errorFromEvent, createSseParser, parseJsonOrNull } = module.exports;
+export const { requestJson, requestStream, errorFromResponse, errorFromEvent, createSseParser, parseJsonOrNull, NotStreamable, GRACE_MS } = module.exports;

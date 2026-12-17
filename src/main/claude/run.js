@@ -52,6 +52,37 @@ function textDelta(j) {
   return typeof e.delta.text === 'string' ? e.delta.text : '';
 }
 
+// Lines worth reading as JSON: no other line of the stream is parsed (assistant, user and system lines carry whole
+// messages, and a run prints them all).
+const STREAM_EVENT_LINE = /^\{\s*"type"\s*:\s*"stream_event"/;
+const RESULT_LINE = /^\{\s*"type"\s*:\s*"result"/;
+const EVENT_OR_RESULT_LINE = /^\{\s*"type"\s*:\s*"(stream_event|result)"/;
+
+/**
+ * Hands the answer's text to `onText` as `j` lines (stream-json) arrive. A run can have several turns of the AI (a
+ * screenshot run reads the picture with a tool first, and may say so): the text of a turn that comes after another's
+ * starts on a new line, so a step line is never glued to what was said before it.
+ */
+function textForwarder(onText) {
+  let sent = false; // some text has been handed over
+  let newTurn = false; // a turn began after that: its first text starts on a new line
+  return (j) => {
+    if (j?.type !== 'stream_event' || j.parent_tool_use_id) return;
+    if (j.event?.type === 'message_start') {
+      newTurn = sent;
+      return;
+    }
+    const piece = textDelta(j);
+    if (!piece) return;
+    if (newTurn) {
+      newTurn = false;
+      onText('\n');
+    }
+    sent = true;
+    onText(piece);
+  };
+}
+
 const claudeError = (code) => new BuddyError(code, WORDS[code]);
 
 /** The error a failed run means: its own words say the limit (first) or signing in; anything else is "couldn't answer". */
@@ -207,14 +238,13 @@ function createRun({
 
   /** The answer in a stream-json run's output (`--output-format stream-json`): the `result` line, the last one printed. */
   function readStreamed({ code, stdout, stderr }, model) {
+    let last = null;
+    for (const l of stdout.split('\n')) if (RESULT_LINE.test(l)) last = l; // only the last one is parsed
     let j = null;
-    for (const l of stdout.split('\n')) {
-      try {
-        const parsed = JSON.parse(l);
-        if (parsed?.type === 'result') j = parsed;
-      } catch {
-        // Not JSON, not a result.
-      }
+    try {
+      j = last && JSON.parse(last);
+    } catch {
+      // Not JSON: no answer.
     }
     return readResult(j, model, code, stderr);
   }
@@ -261,22 +291,22 @@ function createRun({
         }
         finish(reject, err);
       };
+      const forward = onText ? textForwarder(onText) : null;
+      const wanted = forward ? EVENT_OR_RESULT_LINE : RESULT_LINE;
       const handleLine = (rawLine, exitCode = null) => {
+        if (!wanted.test(rawLine)) return;
         let j;
         try {
           j = JSON.parse(rawLine);
         } catch {
           return;
         }
-        if (onText) {
-          const piece = textDelta(j);
-          if (piece) {
-            try {
-              onText(piece);
-            } catch (err) {
-              stop(err); // whoever takes the text failed: the run is not worth finishing
-              return;
-            }
+        if (forward) {
+          try {
+            forward(j);
+          } catch (err) {
+            stop(err); // whoever takes the text failed: the run is not worth finishing
+            return;
           }
         }
         if (!j || j.type !== 'result') return;
@@ -457,14 +487,16 @@ function createRun({
         ...(streaming ? [PARTIAL_FLAG] : []),
       ];
       if (!streaming) return read(await start(file, args, text, signal), model);
+      const forward = textForwarder(onText);
       const out = await start(file, args, text, signal, (l) => {
-        let piece = '';
+        if (!STREAM_EVENT_LINE.test(l)) return;
+        let j = null;
         try {
-          piece = textDelta(JSON.parse(l));
+          j = JSON.parse(l);
         } catch {
           // Not JSON: not text of the answer.
         }
-        if (piece) onText(piece);
+        if (j) forward(j);
       });
       return readStreamed(out, model);
     } finally {

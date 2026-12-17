@@ -628,3 +628,59 @@ test('runPrompt: a streamed screenshot run that fails, or is cancelled, is the s
   assert.strictEqual(hang.calls[0].killed, true);
   assert.strictEqual(hang.fs.files.size, 0);
 });
+
+// A screenshot run reads with the Read tool, so it has several assistant turns: only the last one is the answer.
+const se = (event) => `${JSON.stringify({ type: 'stream_event', event, parent_tool_use_id: null, session_id: 's1' })}\n`;
+const turn = (text) => [se({ type: 'message_start', message: {} }), delta(text), se({ type: 'message_stop' })];
+const STEP_REPLY = '{"action":{"type":"click","id":"e14"}}\n{"action":{"type":"keys","combo":"enter"}}';
+const PREAMBLE_RUN = [
+  `${JSON.stringify({ type: 'system', subtype: 'init' })}\n`,
+  ...turn("I'll read the screenshot first."),
+  assistant("I'll read the screenshot first."),
+  `${JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result' }] } })}\n`,
+  se({ type: 'message_start', message: {} }), delta(STEP_REPLY.slice(0, 20)), delta(STEP_REPLY.slice(20)), se({ type: 'message_stop' }),
+  `${reply(STEP_REPLY)}\n`,
+];
+
+test('runPrompt: a screenshot run with a preamble turn keeps the turns apart, so the first step line is not glued to it', async () => {
+  const { createStepReader, MAC_ABILITIES } = require('../shared/agent/actions');
+  const { run } = setup({ answer: { chunks: PREAMBLE_RUN } });
+  const got = [];
+  const reader = createStepReader({ abilities: MAC_ABILITIES });
+  const events = [];
+  const out = await run.runPrompt({ ...PROMPT, image: 'aGk=', onText: (t) => { got.push(t); events.push(...reader.push(t)); } });
+  events.push(...reader.end());
+  assert.strictEqual(got.join(''), `I'll read the screenshot first.\n${STEP_REPLY}`);
+  assert.strictEqual(out.text, STEP_REPLY);
+  assert.deepStrictEqual(events.filter((e) => e.step).map((e) => e.step.action?.type), ['click', 'keys']);
+  assert.ok(!events.some((e) => e.bad));
+  run.close();
+});
+
+test('runPrompt: the same for a text run, and a turn that wrote nothing adds no break', async () => {
+  const { run } = setup({ answer: { chunks: [...turn('thinking aloud'), ...turn('second'), se({ type: 'message_start', message: {} }), se({ type: 'message_stop' }), `${reply('second')}\n`] } });
+  const got = [];
+  await run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) });
+  assert.strictEqual(got.join(''), 'thinking aloud\nsecond');
+  run.close();
+});
+
+test('runPrompt: a sub-agent turn does not start a new line, and nothing is added before the first text', async () => {
+  const sub = (event) => `${JSON.stringify({ type: 'stream_event', event, parent_tool_use_id: 'toolu_1' })}\n`;
+  const { run } = setup({ answer: { chunks: [se({ type: 'message_start', message: {} }), delta('a'), sub({ type: 'message_start', message: {} }), delta('b'), `${reply('ab')}\n`] } });
+  const got = [];
+  await run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) });
+  assert.deepStrictEqual(got, ['a', 'b']);
+  run.close();
+});
+
+test('runPrompt: a screenshot run reads only the stream_event and result lines as JSON, and the last result wins', async (t) => {
+  const parse = t.mock.method(JSON, 'parse');
+  const { run } = setup({ answer: { chunks: [...PREAMBLE_RUN.slice(0, -1), `${reply('older')}\n`, `${reply(STEP_REPLY)}\n`] } });
+  const out = await run.runPrompt({ ...PROMPT, image: 'aGk=', onText: () => {} });
+  const parsed = parse.mock.calls.map((c) => c.arguments[0]).filter((a) => typeof a === 'string');
+  assert.strictEqual(out.text, STEP_REPLY);
+  assert.ok(!parsed.some((a) => a.startsWith('{"type":"assistant"') || a.startsWith('{"type":"system"') || a.startsWith('{"type":"user"')));
+  parse.mock.restore();
+  run.close();
+});

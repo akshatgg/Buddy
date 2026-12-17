@@ -76,7 +76,8 @@ async function stream({ apiKey, model, system, user, image, maxTokens, fetchImpl
         text += piece;
         onText?.(piece);
       }
-      return false;
+      // The last event of an answer says why it ended; a refused request has no candidate, only a reason.
+      return Boolean(ev.candidates?.[0]?.finishReason || ev.promptFeedback?.blockReason);
     },
   });
   if (blocked && !text.trim()) throw new BuddyError('empty', `${LABEL} blocked this request.`);

@@ -7,7 +7,9 @@ const require = (name) => ({ '../errors': dep0, './http': dep1 })[name];
 'use strict';
 
 const { BuddyError } = require('../errors');
-const { requestJson, requestStream, errorFromEvent, parseJsonOrNull } = require('./http');
+const {
+  requestJson, requestStream, errorFromEvent, parseJsonOrNull, NotStreamable,
+} = require('./http');
 
 /**
  * OpenAI's Chat Completions shape, which Groq speaks too. One factory, two
@@ -54,8 +56,28 @@ function createOpenAICompatible({
     };
   }
 
-  /** complete(), but read as it is written: `onText(chunk)` gets each piece in order; the answer is the same at the end. */
-  async function stream({ apiKey, model, system, user, image, maxTokens, fetchImpl, signal, onText }) {
+  // Models OpenAI would not stream (it asks for a verified organization first): they are answered whole from then on.
+  const wholeOnly = new Set();
+
+  /**
+   * complete(), but read as it is written: `onText(chunk)` gets each piece in order; the answer is the same at the end.
+   * A service that refuses to stream this model (a 400 about streaming) is asked again without streaming, once, and
+   * then no more streaming is tried for that model and key: `onText` is not called for such an answer.
+   */
+  async function stream(options) {
+    const { apiKey, model } = options;
+    const key = `${model}\n${apiKey}`;
+    if (wholeOnly.has(key)) return complete(options);
+    try {
+      return await streamed(options);
+    } catch (err) {
+      if (!(err instanceof NotStreamable)) throw err;
+      wholeOnly.add(key);
+      return complete(options);
+    }
+  }
+
+  async function streamed({ apiKey, model, system, user, image, maxTokens, fetchImpl, signal, onText }) {
     let text = '';
     let usedModel = model;
     let usage = {};
@@ -63,6 +85,7 @@ function createOpenAICompatible({
       fetchImpl,
       signal,
       label,
+      canRefuseStreaming: true,
       url: `${baseUrl}/chat/completions`,
       headers: { Authorization: `Bearer ${apiKey}` },
       body: { ...chatBody({ model, system, user, image, maxTokens }), stream: true, stream_options: { include_usage: true } },

@@ -19,10 +19,16 @@ const reply = (fields = {}) => ({ kind: 'write', say: '', text: '', notes: [], d
  * recording: the words, or an error it fails with.
  */
 // Buddy's voice, as actions.js uses it: what it says, and the answers it hears, in order.
-function fakeTalkBack(log, { answers = [], requests = [], stubborn = false } = {}) {
+function fakeTalkBack(log, { answers = [], requests = [], stubborn = false, holdSay = 0 } = {}) {
   let waiting = null;
+  let held = holdSay; // the first `holdSay` lines are not finished until releaseSay(): a slow voice
+  const releases = [];
   const fake = {
-    async say(text) { log.push(['say', text]); },
+    async say(text) {
+      log.push(['say', text]);
+      if (held > 0) { held -= 1; await new Promise((resolve) => { releases.push(resolve); }); }
+    },
+    releaseSay() { while (releases.length) releases.shift()(); },
     async hear(verb) {
       log.push(['hear', verb]);
       if (answers[0] === 'wait') { answers.shift(); return new Promise((resolve) => { waiting = resolve; }); }

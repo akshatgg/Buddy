@@ -2971,24 +2971,83 @@ test('while a job asks, words typed in the chat answer it and the panel steps as
   assert.strictEqual(entries(s.log, 'ask').length, 0, 'nothing went to the AI');
 });
 
-test('do by voice: its "Theek hai!" is said before the job and its end line after it; nothing is said twice', async () => {
-  let saidAtStart = null;
+test('do by voice: "Theek hai!" is said while the job starts (not before it), the end line after; nothing is said twice', async () => {
   const started = [];
   const agent = {
     running: () => false, reply: () => false, stop: () => {},
     async start(job) {
       started.push(job);
-      saidAtStart = spokenOf(s).slice();
       return { end: 'done', line: 'Dark mode is on.', steps: [] };
     },
   };
-  const s = setup({ agent, talk: {}, answers: [reply({ kind: 'do', say: 'Theek hai!', text: 'Turn on dark mode.' })] });
+  const s = setup({ agent, talk: { holdSay: 1 }, answers: [reply({ kind: 'do', say: 'Theek hai!', text: 'Turn on dark mode.' })] });
   await s.actions.open();
-  await s.actions.send('dark mode on karo', { spoken: true });
+  const sending = s.actions.send('dark mode on karo', { spoken: true });
   await settle();
+  // The voice is still saying the first line, and the job has started anyway.
   assert.deepStrictEqual(started, [{ goal: 'Turn on dark mode.', spoken: true }]);
-  assert.deepStrictEqual(saidAtStart, ['Theek hai!']);
   assert.deepStrictEqual(spokenOf(s), ['Theek hai!', 'Dark mode is on.']);
+  s.talkBack.releaseSay();
+  await sending;
+  assert.deepStrictEqual(spokenOf(s), ['Theek hai!', 'Dark mode is on.']);
+});
+
+test('do by voice: a voice that fails still lets the job run', async () => {
+  const log = [];
+  const agent = fakeAgent(log, [{ end: 'done', line: 'Done.', steps: [] }]);
+  const s = setup({ agent, talk: {}, answers: [reply({ kind: 'do', say: 'Theek hai!', text: 'x' })] });
+  s.talkBack.say = async () => { throw new Error('no voice'); };
+  await s.actions.open();
+  await s.actions.send('x karo', { spoken: true });
+  assert.ok(log.some((l) => l[0] === 'agentStart'));
+});
+
+const EARLY = (app = { name: 'Safari', id: 'com.apple.Safari', pid: 7 }, extra = {}) => ({
+  async observe(o) { EARLY.calls.push(o); return { app, window: { title: 'T' }, focused: null, elements: [], treeQuality: 'good', dialog: '', ...extra }; },
+});
+EARLY.calls = [];
+
+test('do by voice: the app in use is read while the AI decides, and a job that starts soon gets it (elements only)', async () => {
+  EARLY.calls = [];
+  const log = [];
+  const eyes = EARLY();
+  const s = setup({ agent: fakeAgent(log), eyes, talk: {}, answers: [reply({ kind: 'do', say: '', text: 'Open YouTube.' })] });
+  await s.actions.open();
+  await s.actions.send('youtube kholo', { spoken: true });
+  assert.deepStrictEqual(EARLY.calls, [{ screenshot: false }]);
+  const job = log.find((l) => l[0] === 'agentStart')[1];
+  assert.deepStrictEqual([job.goal, job.firstLook.observation.app.name, typeof job.firstLook.at], ['Open YouTube.', 'Safari', 'number']);
+});
+
+test('do by voice: a look older than 5 seconds, a password app or a typed request is not handed over', async () => {
+  const run = async ({ eyes, spoken = true, late = 0, answer = reply({ kind: 'do', say: '', text: 'x' }) }) => {
+    const log = [];
+    const s = setup({ agent: fakeAgent(log), eyes, talk: {}, answers: [(given) => { s.wait(late); void given; return answer; }] });
+    await s.actions.open();
+    await s.actions.send('x karo', { spoken });
+    return log.find((l) => l[0] === 'agentStart')[1];
+  };
+  EARLY.calls = [];
+  assert.ok((await run({ eyes: EARLY(), late: 1000 })).firstLook, 'under 5 s');
+  assert.strictEqual((await run({ eyes: EARLY(), late: 6000 })).firstLook, undefined, 'too old');
+  assert.strictEqual((await run({ eyes: EARLY({ name: '1Password', id: 'com.1password.1password', pid: 9 }) })).firstLook, undefined, 'password app');
+  assert.strictEqual((await run({ eyes: EARLY(undefined, { secureFocused: true }) })).firstLook, undefined, 'a password box has the focus');
+  EARLY.calls = [];
+  assert.strictEqual((await run({ eyes: EARLY(), spoken: false })).firstLook, undefined, 'typed');
+  assert.deepStrictEqual(EARLY.calls, [], 'a typed request reads nothing early');
+});
+
+test('do by voice: a look that fails, or an agent switched off, does not matter; instant commands read nothing', async () => {
+  const log = [];
+  const s = setup({ agent: fakeAgent(log), eyes: { observe: async () => { throw new Error('no access'); } }, talk: {}, answers: [reply({ kind: 'do', say: '', text: 'x' })] });
+  await s.actions.open();
+  await s.actions.send('x karo', { spoken: true });
+  assert.strictEqual(log.find((l) => l[0] === 'agentStart')[1].firstLook, undefined);
+  EARLY.calls = [];
+  const off = setup({ agent: fakeAgent([]), agentOn: false, eyes: EARLY(), talk: {}, answers: [reply({ kind: 'answer', text: 'hi' })] });
+  await off.actions.open();
+  await off.actions.send('hello', { spoken: true });
+  assert.deepStrictEqual(EARLY.calls, []);
 });
 
 test('do: the buddy is happy when the job is done, sad when it could not finish, idle after a stop or a no', async () => {

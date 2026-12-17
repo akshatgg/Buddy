@@ -20,6 +20,7 @@
 const { BuddyError } = require('../../shared/errors');
 const { LIMITS, MESSAGE_ELSEWHERE, ELSEWHERE } = require('../../shared/prompts');
 const { pickChat, pickLine, sameName } = require('../../shared/message-pick');
+const { isPasswordApp } = require('../../shared/agent/safety');
 const { AI_TIMEOUT_MS } = require('./ai');
 const { TRANSCRIBE_TIMEOUT_MS } = require('./cloud');
 const platform = require('./platform');
@@ -39,6 +40,8 @@ const UNREADABLE = "I couldn't read your selection — select it again or paste 
 // Reasons the selection was not read whose own words tell the person what is going on: a password field, and on
 // Windows an app run as administrator or keys still held down.
 const EXPLAINED = new Set(['secure_field', 'elevated', 'keys_held']);
+// A look at the app in use, taken while the AI decides what was said, is handed to a job that starts within this long.
+const FIRST_LOOK_MS = 5000;
 // How the microphone can stand (Electron's systemPreferences.getMediaAccessStatus); 'unknown' where the system does
 // not ask per app (Windows).
 const MIC = ['granted', 'denied', 'not-determined', 'restricted', 'unknown'];
@@ -455,6 +458,20 @@ function createActions({
   }
 
   /**
+   * A spoken request may turn out to be a job: while the kind-AI call decides, read the app in use (elements only, no
+   * picture, never a password app) so the job need not read it again. It stays on this Mac: nothing is sent anywhere
+   * unless a job starts, and it is used only within FIRST_LOOK_MS (startDo).
+   */
+  function prefetchLook(c) {
+    c.look = null;
+    if (!c.spoken || !agent || !eyes?.observe || store.get('agentOn') === false || agent.running()) return;
+    const at = now(); // when the read began: the screen can only have changed since
+    eyes.observe({ screenshot: false }).then((observation) => {
+      if (c === chat && !isPasswordApp(observation.app) && observation.secureFocused !== true) c.look = { observation, at };
+    }).catch(() => {}); // a look that fails is only a look not taken
+  }
+
+  /**
    * Ask the AI about the message `you` and do what its answer says. At most one second step: the text in the person's
    * box, or a picture of their app, when the first answer asks for it. Answers true when the buddy answered, false
    * when it stopped short (the reason is in the chat) or the chat was closed meanwhile.
@@ -472,6 +489,7 @@ function createActions({
         }
       }
     }
+    prefetchLook(c);
     const asked = { message: you.text, history: historyBefore(c, you), facts: memory.facts(), appName: c.app?.name || '', userName: firstName() };
     if (jobs?.projects().length) asked.projects = jobs.projects().map((p) => p.name); // only when there are any
     if (system === 'darwin') asked.canMessage = true; // the Mac can message on WhatsApp; Windows cannot (yet)
@@ -961,12 +979,16 @@ function createActions({
     }
     if (reply.say) add(c, { type: 'buddy', say: reply.say, text: '', notes: [], buttons: [], said: c.spoken });
     push(c);
-    if (c.spoken && reply.say) await speak(c, reply.say); // "Theek hai!" now, not after the job
+    // "Theek hai!" is said while the job starts, not before it (speak never rejects). The first look taken while the AI
+    // decided goes with the job when it is fresh.
+    if (c.spoken && reply.say) speak(c, reply.say);
+    const look = c.look && now() - c.look.at < FIRST_LOOK_MS ? c.look : null;
+    c.look = null;
     const wasOpen = ui.isPanelVisible();
     if (wasOpen) ui.hidePanel();
     let result;
     try {
-      result = await agent.start({ goal: reply.text, spoken: c.spoken });
+      result = await agent.start({ goal: reply.text, spoken: c.spoken, ...(look ? { firstLook: look } : {}) });
     } catch (err) {
       if (c === chat && wasOpen) await comeBack(c);
       else if (c === chat && !c.spoken) {

@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('buddy', {
   transcribe: (audio, mime) => ipcRenderer.invoke('panel:transcribe', audio, mime),
   listening: (on) => ipcRenderer.send('panel:listening', Boolean(on)),
   hush: () => ipcRenderer.send('panel:hush'),
+  // Hold to talk (Settings → General): the chosen key went down ('start') or was let go ('end'); main alone sends it.
+  onHold: (fn) => ipcRenderer.on('panel:hold', (_event, phase) => fn(phase === 'start' ? 'start' : 'end')),
   stopJob: () => ipcRenderer.send('panel:stop-job'),
   voiceLevel: (level) => ipcRenderer.send('panel:voice-level', level),
   // Claude mode: the Claude Code sessions running now, one of them shown as it goes, and words typed into its terminal.

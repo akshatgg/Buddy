@@ -816,6 +816,10 @@ class PanelModel(
                 publishIf(c)
             }
 
+            override suspend fun stepAside() {
+                try { hands.stepAside() } catch (e: CancellationException) { throw e } catch (e: Exception) { /* no screen to move */ }
+            }
+
             override fun answered(token: String) {
                 for ((id, t) in c.tokens.entries.toList()) {
                     if (t == token) {

@@ -155,6 +155,12 @@ interface ScreenHands {
      */
     suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint? = null): ScreenActResult
 
+    /**
+     * What is on top of the app that was read at this point of the screen, when it is not the app: the keyboard, Buddy's own window (the
+     * panel, the head, a bubble) or another window. Null: the app is, or it cannot be told. Asked before a touch at a point.
+     */
+    suspend fun coverAt(point: ScreenPoint): Cover? = null
+
     /** Back, Home, Recents, the notification shade or Quick Settings. False when the phone did not do it. */
     suspend fun global(action: GlobalAction): Boolean
 

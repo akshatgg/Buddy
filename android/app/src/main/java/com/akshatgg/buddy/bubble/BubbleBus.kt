@@ -18,6 +18,12 @@ sealed interface BubbleEvent {
     /** Hide (or show again) the head and its words for a picture of the screen the agent takes. */
     data class HideForShot(val hidden: Boolean) : BubbleEvent
 
+    /**
+     * The head and its words take no touches (`true`), or take them again (`false`): while the agent touches the screen, a tap that
+     * goes through the head must not be the head's. Like HideForShot, it has no timer: whoever sets it clears it.
+     */
+    data class Untouchable(val on: Boolean) : BubbleEvent
+
     /** Look at this place on the screen (pixels): where the person types, from LookService. */
     data class LookAt(val x: Float, val y: Float) : BubbleEvent
 
@@ -108,6 +114,9 @@ object BubbleBus {
      * after (`false`). Unlike hideFor it has no timer: whoever hides it shows it again. No buddy on screen: nothing to do.
      */
     fun hideForShot(hidden: Boolean) = send(BubbleEvent.HideForShot(hidden))
+
+    /** The head and its words stop taking touches while the agent touches the screen (`true`), and take them again after (`false`). */
+    fun untouchable(on: Boolean) = send(BubbleEvent.Untouchable(on))
 
     /**
      * Look where the person types, at (x, y) on the screen in pixels. It only turns the head: a head hidden for a

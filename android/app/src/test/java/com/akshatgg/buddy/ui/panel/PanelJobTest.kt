@@ -120,6 +120,15 @@ class PanelJobTest {
         assertEquals(1, aside.size)
     }
 
+    @Test fun theJobCanAskTheChatToStepAsideAndItIsWaitedFor() = jobTest {
+        val jobs = jobs()
+        val m = model(this, jobs)
+        m.setDraft("go"); m.send(); advanceUntilIdle()
+        aside.clear()
+        jobs.chat!!.stepAside() // after a yes pressed in the panel: the panel must be out of the way before the step acts
+        assertEquals(listOf("aside"), aside)
+    }
+
     @Test fun theMessageIsNotBusyWhileTheJobRunsAndTheJobEndsWithItsLine() = jobTest {
         val jobs = jobs()
         val m = model(this, jobs)

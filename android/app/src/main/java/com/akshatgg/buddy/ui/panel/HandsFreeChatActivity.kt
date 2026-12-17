@@ -11,7 +11,13 @@ class HandsFreeChatActivity : PanelActivity() {
 
     override fun opened() = Unit // the chat "Hey <name>" started, as it is; onStart puts it on screen (model.shown())
 
+    override fun onStart() {
+        super.onStart()
+        AppGraph.instance.handsFreeAside = { runOnUiThread { stepAside() } } // a phone job this chat started steps it aside
+    }
+
     override fun onStop() {
+        AppGraph.instance.handsFreeAside = null
         if (isFinishing) model.close()
         super.onStop()
     }

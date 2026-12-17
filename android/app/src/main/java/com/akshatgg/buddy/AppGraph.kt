@@ -101,6 +101,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -256,7 +257,14 @@ class AppGraph(
         val hands = PanelHands(
             contacts = { held(Manifest.permission.READ_CONTACTS) },
             allow = { held(it) },
-            stepAside = {},
+            // When the person has opened this chat on screen (HandsFreeChatActivity), a phone job's taps must not land on it.
+            stepAside = {
+                val aside = handsFreeAside
+                if (aside != null) {
+                    aside()
+                    delay(HANDS_FREE_ASIDE_MS)
+                }
+            },
             screen = { null },
         )
         val model = PanelModel(
@@ -284,6 +292,12 @@ class AppGraph(
         )
         model
     }
+
+    /**
+     * Moves the hands-free chat out of the way, while its screen is up (HandsFreeChatActivity sets it in onStart and clears it in
+     * onStop): a phone job it started must not tap on top of it.
+     */
+    @Volatile var handsFreeAside: (() -> Unit)? = null
 
     /** What follows "Hey <name>" (voice/HandsFree.kt), on handsFreeChat. */
     val handsFree: HandsFree by lazy {
@@ -349,3 +363,6 @@ class AppGraph(
         lateinit var instance: AppGraph
     }
 }
+
+// The app the hands-free chat stepped away from becomes the active window again (the panel's own wait, ui/panel/ChatHost.kt).
+private const val HANDS_FREE_ASIDE_MS = 400L

@@ -5,6 +5,7 @@ import com.akshatgg.buddy.voice.Heard
 import com.akshatgg.buddy.voice.Lock
 import com.akshatgg.buddy.voice.TalkBack
 import com.akshatgg.buddy.voice.VoiceWords
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
@@ -40,6 +41,13 @@ interface AgentUi {
 
     /** The job begins (`true`) or is over (`false`): the head thinks, the notification offers Stop. */
     fun working(on: Boolean)
+
+    /**
+     * Buddy's own screen (the panel, the hands-free chat) must be out of the app's way now: the job is about to touch the phone, and a
+     * tap on top of Buddy's panel is Buddy's, not the app's. Waited for. Called when the job starts and after every answer the person
+     * gives (they gave it on Buddy's own screen, which came back to the front).
+     */
+    suspend fun stepAside() {}
 }
 
 /** How long Buddy waits for the person: a yes or no, an answer to the AI's question, a part they do themselves, and "go on" after they took over. */
@@ -222,7 +230,12 @@ class PhoneAgent(
             listener?.cancel()
             r
         }
-        if (answer == "yes") "yes" else "no"
+        if (answer == "yes") { asideAfterAnswer(); "yes" } else "no"
+    }
+
+    /** The person answered on Buddy's own screen: it steps back, so that the next touch lands on the app. Never ends a job by failing. */
+    private suspend fun asideAfterAnswer() {
+        try { ui.stepAside() } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the screen is gone: nothing to move */ }
     }
 
     /** The person does a part themselves, then says or types "go on", or presses Go on. False: stop. */
@@ -245,7 +258,7 @@ class PhoneAgent(
             listener?.cancel()
             r
         }
-        go == "go-on"
+        (go == "go-on").also { if (it) asideAfterAnswer() }
     }
 
     /** The AI's question for the person: typed in the chat, or said in a spoken job. Null: no answer in time. */
@@ -265,6 +278,7 @@ class PhoneAgent(
             listener?.cancel()
             r
         }
+        if (answer != null) asideAfterAnswer()
         answer
     }
 
@@ -345,6 +359,7 @@ class PhoneAgent(
         val jobId = randomId()
         if (halted() != null) return stoppedEnd()
         ui.working(true)
+        asideAfterAnswer() // the request was typed or said on Buddy's own screen: it must be out of the way before the first look
         val coords = info.coords(freeGrid())
         val real = hands()
         val guarded = object : Hands {

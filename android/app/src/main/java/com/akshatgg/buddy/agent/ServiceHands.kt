@@ -48,6 +48,7 @@ private const val READ_POLL_MS = 50L
 private const val POPUP_WAIT_MS = 1000L
 private const val TOGGLE_WAIT_MS = 600L
 private const val OPTION_NODES = 400
+private const val SHIELD_MS = 80L // the head and its words stop taking touches a frame before a gesture, so that it goes through them
 
 /**
  * The agent's hands on the real phone: LookService's Accessibility, behind ScreenHands (`LookService.hands`). It needs no
@@ -67,6 +68,10 @@ class ServiceHands(
     private val guess = TookOverGuess()
     private val took = MutableSharedFlow<TookOver>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private var keyboardPkg: String? = null
+
+    /** The packages of the windows of the latest look (the app, its dialogs, the shade): a touch must land on one of them. */
+    @Volatile
+    private var lastRead: Set<String> = emptySet()
 
     private class Before(val mark: Long, val state: ScreenState?)
 
@@ -111,6 +116,7 @@ class ServiceHands(
         val roots = plan.roots
         val walked = withContext(Dispatchers.Default) { AgentNodes.walk(source, roots.map { WindowRoot(it.node, it.kind, it.title) }, maxNodes) }
         val gen = looks.nextGen()
+        lastRead = plan.plan.picks.mapNotNull { it.win.pkg }.toSet()
         val pkg = plan.plan.activePkg.orEmpty()
         looks.add(Look(gen, pkg, walked.refs, walked.snaps))
         // The roots of the main windows were given back by the walk; the others are kept in refs.
@@ -126,16 +132,17 @@ class ServiceHands(
 
     private class Prepared(val plan: WindowPlan, val roots: List<Root>)
 
-    /** The windows to walk, with their roots, from what the phone says is on screen now. Main thread. */
-    private fun prepare(): Prepared {
-        val screen = screenSize()
+    /**
+     * Every window the phone lists (the interactive ones), as the planner and the cover check need them. With `rootOf` the roots of
+     * the apps' and the system's windows are kept in it by index (the caller gives them back); without, they are read for the package only.
+     */
+    private fun listWindows(rootOf: MutableMap<Int, AccessibilityNodeInfo>?): List<WinFacts> {
         val windows = try {
             service.windows.orEmpty()
         } catch (e: RuntimeException) {
             emptyList()
         }
         val facts = ArrayList<WinFacts>()
-        val rootOf = HashMap<Int, AccessibilityNodeInfo>()
         for ((i, w) in windows.withIndex()) {
             val type = when (w.type) {
                 AccessibilityWindowInfo.TYPE_APPLICATION -> WinType.APP
@@ -149,11 +156,21 @@ class ServiceHands(
                 val root = try { w.root } catch (e: RuntimeException) { null }
                 if (root != null) {
                     pkg = root.packageName?.toString()
-                    rootOf[i] = root
+                    if (rootOf != null) rootOf[i] = root else release(root)
                 }
             }
             facts += WinFacts(i, type, w.layer, w.isActive, w.isFocused, rectOf(bounds), pkg, w.title?.toString().orEmpty())
         }
+        return facts
+    }
+
+    private suspend fun <T> onHands(body: suspend () -> T): T = withContext(Dispatchers.Main) { body() }
+
+    /** The windows to walk, with their roots, from what the phone says is on screen now. Main thread. */
+    private fun prepare(): Prepared {
+        val screen = screenSize()
+        val rootOf = HashMap<Int, AccessibilityNodeInfo>()
+        val facts = ArrayList(listWindows(rootOf))
         if (facts.none { it.type == WinType.APP }) {
             // A phone that does not list its windows: the active one is the whole picture.
             service.rootInActiveWindow?.let { root ->
@@ -498,7 +515,11 @@ class ServiceHands(
         val plan = GesturePaths.plan(kind, from, to, w, h) ?: return@withContext ScreenActResult.failed("bad_request")
         beginAct()
         try {
-            if (dispatch(plan)) ScreenActResult.done("gesture") else ScreenActResult.failed("gesture_failed")
+            when (val t = touch(plan)) {
+                Touch.Done -> ScreenActResult.done("gesture")
+                Touch.Failed -> ScreenActResult.failed("gesture_failed")
+                is Touch.Covered -> ScreenActResult.failed("covered", "I didn't touch the screen: ${t.by.words} is on top there.")
+            }
         } finally {
             endAct()
         }
@@ -506,12 +527,48 @@ class ServiceHands(
 
     private suspend fun tap(kind: GestureKind, at: ScreenPoint): Boolean {
         val (w, h) = screenSize()
-        return GesturePaths.plan(kind, at, null, w, h)?.let { dispatch(it) } ?: false
+        return GesturePaths.plan(kind, at, null, w, h)?.let { touch(it) is Touch.Done } ?: false
     }
 
     private suspend fun swipe(from: ScreenPoint, to: ScreenPoint): Boolean {
         val (w, h) = screenSize()
-        return GesturePaths.plan(GestureKind.SWIPE, from, to, w, h)?.let { dispatch(it) } ?: false
+        return GesturePaths.plan(GestureKind.SWIPE, from, to, w, h)?.let { touch(it) is Touch.Done } ?: false
+    }
+
+    private sealed interface Touch {
+        data object Done : Touch
+        data object Failed : Touch
+        class Covered(val by: Cover) : Touch
+    }
+
+    /**
+     * A touch, only when what is on top at every point of it is the app that was read (the last look). Buddy's head and its words
+     * stop taking touches for it (a tap would be theirs), the phone is asked which window is on top where the finger goes, and the
+     * keyboard, Buddy's panel or another app there makes it `Covered`: nothing is touched.
+     */
+    private suspend fun touch(plan: GesturePlan): Touch = untouchable {
+        val cover = coverOf(plan.strokes.flatMap { listOf(it.from, it.to) })
+        if (cover != null) Touch.Covered(cover) else if (dispatch(plan)) Touch.Done else Touch.Failed
+    }
+
+    override suspend fun coverAt(point: ScreenPoint): Cover? = onHands { untouchable { coverOf(listOf(point)) } }
+
+    private fun coverOf(points: List<ScreenPoint>): Cover? {
+        val wins = listWindows(null)
+        if (wins.isEmpty()) return null // the phone lists no windows: it cannot be checked
+        for (p in points) AgentNodes.coverAt(wins, p.x.toInt(), p.y.toInt(), lastRead, buddyPkg)?.let { return it }
+        return null
+    }
+
+    /** Buddy's head and words take no touches while `body` runs (a frame before it, for the window to be let go of), and again after. */
+    private suspend fun <T> untouchable(body: suspend () -> T): T {
+        BubbleBus.untouchable(true)
+        try {
+            if (BubbleBus.listening) delay(SHIELD_MS)
+            return body()
+        } finally {
+            BubbleBus.untouchable(false)
+        }
     }
 
     /** Draws the plan on the phone and waits until it is done (true) or cancelled (false). */

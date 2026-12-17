@@ -188,6 +188,8 @@ class PhoneHands(
 
     override suspend fun act(action: Action, observation: Observation, options: ActOptions): ActResult {
         if (safety.isPasswordApp(observation.app)) return failed("password_app", "I don't touch password apps.")
+        // What is on top at the point decides before anything is asked: a yes must never be spent on a tap that lands on the keyboard or on Buddy.
+        covered(action)?.let { return failed("covered", "I didn't tap: ${it.words} is on top there. Look again, or do it another way.") }
         val risk = safety.riskOf(canonical(action), riskContext(action, observation, options.risky))
         if (risk.level == RiskLevel.NEVER) return failed("refused", "I won't do that: ${risk.reason}.")
         if (risk.level == RiskLevel.ASK && options.approved != risk.question) {
@@ -205,6 +207,21 @@ class PhoneHands(
         val s = try { screen.settle(pkg, wait, SETTLE_QUIET_MS) } catch (e: BuddyError) { return done }
         // `changed` only when there was something to watch.
         return done.copy(changed = if (s.signals.isNotEmpty()) s.changed else null, ms = s.ms)
+    }
+
+    /** What is on top of the app at the points a click_at or a swipe touches (the first one that is covered), or null. */
+    private suspend fun covered(a: Action): Cover? {
+        val shot = last ?: return null
+        val points = when (a.type) {
+            "click_at" -> listOfNotNull(if (a.x != null && a.y != null) shot.toScreen(a.x.toDouble(), a.y.toDouble()) else null)
+            "swipe" -> listOfNotNull(
+                if (a.from != null) shot.toScreen(a.from.x.toDouble(), a.from.y.toDouble()) else null,
+                if (a.to != null) shot.toScreen(a.to.x.toDouble(), a.to.y.toDouble()) else null,
+            )
+            else -> return null
+        }
+        for (p in points) screen.coverAt(p)?.let { return it }
+        return null
     }
 
     private fun settleFor(type: String): Long? = when (type) {

@@ -17,6 +17,7 @@ class PhoneJobsTest {
         override fun step(text: String) { got += "step $text" }
         override fun ask(kind: AskKind, text: String, token: String) { got += "ask $kind $text $token" }
         override fun answered(token: String) { got += "answered $token" }
+        override suspend fun stepAside() { got += "aside" }
     }
 
     @Test fun theBridgeCarriesLinesToTheChatTheBubbleAndTheView() {
@@ -42,6 +43,15 @@ class PhoneJobsTest {
         assertEquals(listOf("Send it?"), asked)
         assertEquals(listOf(true, false), thinking)
         assertEquals(listOf("step Opening YouTube…", "ask YES_NO Send it? t1", "answered t0", "answered t1"), chat.got)
+    }
+
+    @Test fun theBridgeAsksTheChatToStepAside() = runTest {
+        val bridge = AgentBridge()
+        val chat = Chat().also { bridge.chat = it }
+        bridge.stepAside()
+        assertEquals(listOf("aside"), chat.got)
+        bridge.chat = null
+        bridge.stepAside() // nobody to move: nothing happens
     }
 
     @Test fun aBridgeWithNoChatStillShowsTheViewAndTheBubble() {

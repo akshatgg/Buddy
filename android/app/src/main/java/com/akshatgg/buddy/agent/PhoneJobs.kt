@@ -9,6 +9,9 @@ interface AgentChat {
     fun step(text: String)
     fun ask(kind: AskKind, text: String, token: String)
     fun answered(token: String)
+
+    /** Buddy's own screen steps out of the app's way and the job waits for it (see [AgentUi.stepAside]). */
+    suspend fun stepAside() {}
 }
 
 /**
@@ -67,6 +70,10 @@ class AgentBridge(
     override fun working(on: Boolean) {
         current.value = if (on) JobView(running = true) else JobView()
         thinking(on)
+    }
+
+    override suspend fun stepAside() {
+        chat?.stepAside()
     }
 }
 

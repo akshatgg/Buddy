@@ -28,6 +28,8 @@ private const val TAP_SHOW_MS = 15_000L // words that can be tapped (Fix where I
  */
 internal class SpeechBubble(private val context: Context, private val windows: WindowManager, private val scope: CoroutineScope) {
     private var view: TextView? = null // while it is on screen
+    private var place: WindowManager.LayoutParams? = null
+    private var shielded = false // the agent is touching the screen: this bubble takes no touches
     private var timer: Job? = null
 
     /** The words up are a hands-free answer's (said with `stay`): a tap on the head opens that chat too. */
@@ -58,7 +60,8 @@ internal class SpeechBubble(private val context: Context, private val windows: W
         val width = bubble.measuredWidth
         val height = bubble.measuredHeight
         val x = if (head.centerX() > area.centerX()) head.left - width - margin else head.right + margin
-        val place = overlay(width, height, if (onTap == null) FLAG_NOT_TOUCHABLE else 0)
+        val place = overlay(width, height, if (onTap == null || shielded) FLAG_NOT_TOUCHABLE else 0)
+        this.place = place
         place.x = Snap.clamp(x, area.left + margin, area.right - width - margin)
         place.y = Snap.clamp(head.centerY() - height / 2, area.top + margin, area.bottom - height - margin)
         if (view == null) {
@@ -73,6 +76,19 @@ internal class SpeechBubble(private val context: Context, private val windows: W
             delay(if (stay) STAY_MAX_MS else if (onTap == null) SHOW_MS else TAP_SHOW_MS)
             hide()
         }
+    }
+
+    /**
+     * The bubble takes touches (`true`) or not (`false`): not while the agent touches the screen, so that a tap at a point under the
+     * bubble is the app's and never the bubble's (it would open the chat instead). Words said while it is off are not touchable either.
+     */
+    fun touchable(on: Boolean) {
+        shielded = !on
+        val bubble = view ?: return
+        val p = place ?: return
+        p.flags = if (on) p.flags and FLAG_NOT_TOUCHABLE.inv() else p.flags or FLAG_NOT_TOUCHABLE
+        p.alpha = if (on) 1f else MOST_OPAQUE_PASS_THROUGH
+        if (bubble.isAttachedToWindow) windows.updateViewLayout(bubble, p)
     }
 
     /** A hands-free bubble stays up: its timer starts over, with the safety cap. */
@@ -101,6 +117,7 @@ internal class SpeechBubble(private val context: Context, private val windows: W
         timer = null
         view?.let { windows.removeView(it) }
         view = null
+        place = null
     }
 
     private fun make() = TextView(context).apply {

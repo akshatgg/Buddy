@@ -29,6 +29,7 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+import android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
 import android.view.animation.DecelerateInterpolator
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -157,6 +158,7 @@ class BubbleService : LifecycleService() {
                     is BubbleEvent.Say -> say(event.text, event.onTap)
                     is BubbleEvent.HideFor -> hideFor(event.ms)
                     is BubbleEvent.HideForShot -> hideForShot(event.hidden)
+                    is BubbleEvent.Untouchable -> untouchable(event.on)
                     is BubbleEvent.LookAt -> lookAt(LookPoint(event.x, event.y))
                     BubbleEvent.LookAway -> lookAway()
                     is BubbleEvent.Speech -> speak(event.text)
@@ -618,6 +620,18 @@ class BubbleService : LifecycleService() {
         // Out of a sheet's way, or no overlay any more: the chat has the words, and nobody would see them now.
         if (view.visibility != View.VISIBLE || !Settings.canDrawOverlays(this)) return
         bubble.say(text, headBounds(), area(), ::openHandsFreeChat, stay = true)
+    }
+
+    /**
+     * While the agent touches the screen the head and the speech bubble take no touches (FLAG_NOT_TOUCHABLE: they are then no window
+     * for Accessibility either), so a tap at a point of the app under them is the app's. A tap on the head still stops a job, the rest of the time.
+     */
+    private fun untouchable(on: Boolean) {
+        speech?.touchable(!on)
+        val view = head ?: return
+        headPlace.flags = if (on) headPlace.flags or FLAG_NOT_TOUCHABLE else headPlace.flags and FLAG_NOT_TOUCHABLE.inv()
+        headPlace.alpha = if (on) MOST_OPAQUE_PASS_THROUGH else 1f // Android lets a touch through another app's window only when it is at most this opaque
+        if (view.isAttachedToWindow) windows.updateViewLayout(view, headPlace)
     }
 
     private var shotHidden = false // the agent is taking a picture of the screen (BubbleBus.hideForShot)

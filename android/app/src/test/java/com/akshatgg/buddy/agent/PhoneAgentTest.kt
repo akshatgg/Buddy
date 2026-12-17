@@ -28,7 +28,10 @@ class PhoneAgentTest {
 
     private class Switch(override var on: Boolean = true, override var agreed: Boolean = true) : AgentSwitch
 
-    private class Ui : AgentUi {
+    /** What happened, in order: the panel stepping aside and the hands acting. */
+    private val order = mutableListOf<String>()
+
+    private inner class Ui : AgentUi {
         val steps = mutableListOf<String>()
         val asks = mutableListOf<Triple<AskKind, String, String>>()
         val answered = mutableListOf<String>()
@@ -37,6 +40,7 @@ class PhoneAgentTest {
         override fun ask(kind: AskKind, text: String, token: String) { asks += Triple(kind, text, token) }
         override fun answered(token: String) { answered += token }
         override fun working(on: Boolean) { working += on }
+        override suspend fun stepAside() { order += "aside" }
     }
 
     private class Talk : TalkBack {
@@ -62,7 +66,7 @@ class PhoneAgentTest {
         }
     }
 
-    private class FakeHands : Hands {
+    private inner class FakeHands : Hands {
         val acted = mutableListOf<Pair<Action, ActOptions>>()
         var observes = mutableListOf<Boolean>()
         override suspend fun observe(screenshot: Boolean): Observation {
@@ -72,6 +76,7 @@ class PhoneAgentTest {
         }
         override suspend fun act(action: Action, observation: Observation, options: ActOptions): ActResult {
             acted += action to options
+            order += "act"
             return ActResult(true, changed = true, ms = 10)
         }
         override suspend fun canonical(action: Action) = action
@@ -344,6 +349,37 @@ class PhoneAgentTest {
         }
         assertEquals("done", r.end)
         assertEquals("This step may be risky. Go ahead?", hands.acted.single().second.approved)
+    }
+
+    @Test fun theChatStepsOutOfTheWayBeforeTheFirstLookAndAfterEveryYesSoATapNeverLandsOnBuddy() = runTest {
+        withRiskyStep { a, q -> a.button("yes", q.third) }
+        assertEquals(listOf("aside", "aside", "act"), order) // at the start, then after the yes, then the step
+    }
+
+    @Test fun aNoDoesNotMoveThePanelAgain() = runTest {
+        withRiskyStep { a, q -> a.button("no", q.third) }
+        assertEquals(listOf("aside"), order) // only the start
+    }
+
+    @Test fun aTypedYesAndAHeardYesStepAsideToo() = runTest {
+        withRiskyStep { a, _ -> assertTrue(a.reply("yes")) }
+        assertEquals(listOf("aside", "aside", "act"), order)
+        order.clear()
+        talk.heard = Heard.YES
+        withRiskyStep(spoken = true) { _, _ -> }
+        assertEquals(listOf("aside", "aside", "act"), order)
+    }
+
+    @Test fun aGoOnAndAnAnswerStepAsideToo() = runTest {
+        brain = Replies(step("Over to you", """{"type":"handover","why":"Please sign in."}"""), step("Asking", """{"type":"ask_user","question":"Which?"}"""))
+        val a = agent()
+        val job = launch { a.start("do it") }
+        runCurrent()
+        assertTrue(a.reply("go on"))
+        runCurrent()
+        assertTrue(a.reply("the second"))
+        job.join()
+        assertEquals(listOf("aside", "aside", "aside"), order)
     }
 
     @Test fun aNoMeansTheStepIsNotDone() = runTest {

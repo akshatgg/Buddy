@@ -35,6 +35,7 @@ class PhoneHandsTest {
         var insertAnswer: ScreenActResult = ScreenActResult.done("set_text", true)
         var settled = Settled(true, 321, listOf("events"))
         var globalOk = true
+        var cover: (ScreenPoint) -> Cover? = { null }
         val settles = mutableListOf<Pair<String?, Long>>()
         override suspend fun tree(maxNodes: Int): AgentTree { calls += "tree"; return tree }
         override suspend fun act(gen: Int, id: String, op: ElementOp, value: String?): ScreenActResult { calls += "act $gen $id $op $value"; return actAnswer }
@@ -46,6 +47,7 @@ class PhoneHandsTest {
         override suspend fun global(action: GlobalAction): Boolean { calls += "global $action"; return globalOk }
         override suspend fun screenshot(maxEdge: Int): ShotResult { calls += "shot $maxEdge"; return shot }
         override suspend fun settle(pkg: String?, timeoutMs: Long, quietMs: Long): Settled { settles += pkg to timeoutMs; return settled }
+        override suspend fun coverAt(point: ScreenPoint): Cover? { calls += "cover ${point.x},${point.y}"; return cover(point) }
         override val tookOver: Flow<TookOver> = emptyFlow()
     }
 
@@ -482,5 +484,46 @@ class PhoneHandsTest {
         screen.tree = screen.tree.copy(nodes = listOf(AgentNode("e1", "text", "Hello", frame = PxRect(0, 0, 400, 400))))
         val o = hands.observe(true)
         assertEquals("Hello", hands.riskContext(Action("click_at", x = 10, y = 10), o, false).target!!.name)
+    }
+
+    // ---- what is on top at the point ----
+
+    @Test fun aTapWithTheKeyboardOnTopThereIsRefusedAndNothingIsTouched() = runTest {
+        screen.tree = screen.tree.copy(pkg = "com.whatsapp", label = "WhatsApp")
+        screen.cover = { if (it.y > 1500) Cover.KEYBOARD else null }
+        val o = hands.observe(true)
+        val r = hands.act(Action("click_at", x = 450, y = 800), o, ActOptions()) // picture (450, 800) is screen (900, 1600): the Enter key
+        assertEquals("covered", r.code)
+        assertTrue(r.note!!.contains("keyboard"))
+        assertTrue(screen.calls.none { it.startsWith("gesture") })
+        assertTrue(hands.act(Action("click_at", x = 50, y = 50), o, ActOptions()).ok) // above it: the chat
+    }
+
+    @Test fun aSwipeIsRefusedWhenEitherEndIsCovered() = runTest {
+        screen.cover = { if (it.y > 1500) Cover.BUDDY else null }
+        val o = hands.observe(true)
+        assertEquals("covered", hands.act(Action("swipe", from = Point(100, 100), to = Point(100, 900)), o, ActOptions()).code)
+        assertEquals("covered", hands.act(Action("swipe", from = Point(100, 900), to = Point(100, 100)), o, ActOptions()).code)
+        assertTrue(screen.calls.none { it.startsWith("gesture") })
+    }
+
+    @Test fun whatIsOnTopIsCheckedBeforeAnyQuestionIsAsked() = runTest {
+        screen.tree = screen.tree.copy(pkg = "com.google.android.apps.nbu.paisa.user", label = "Google Pay")
+        screen.cover = { Cover.BUDDY } // the panel is still in front: a yes would land on it
+        val o = hands.observe(true)
+        assertEquals("covered", hands.act(Action("click_at", x = 10, y = 10), o, ActOptions()).code)
+    }
+
+    @Test fun aTapByIdIsNotACoverCheck() = runTest {
+        screen.cover = { Cover.KEYBOARD }
+        assertTrue(act(Action("click", id = "e1")).ok) // the press is made on the element itself, not at a point
+    }
+
+    @Test fun aTouchWhenTheLookHasNoAppIsRefused() = runTest {
+        screen.tree = screen.tree.copy(pkg = "", label = "", nodes = emptyList())
+        val o = hands.observe(true)
+        val r = hands.act(Action("click_at", x = 10, y = 10), o, ActOptions())
+        assertEquals("refused", r.code)
+        assertTrue(screen.calls.none { it.startsWith("gesture") })
     }
 }

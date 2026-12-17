@@ -363,7 +363,7 @@ test('grid: with no picture, a point step fails as before; other steps are not t
 const tick = () => new Promise((resolve) => { setImmediate(resolve); });
 const abortError = () => Object.assign(new Error('aborted'), { name: 'AbortError' });
 async function until(cond, what) {
-  for (let i = 0; i < 200; i += 1) { if (cond()) return; await tick(); } // eslint-disable-line no-await-in-loop
+  for (let i = 0; i < 200; i += 1) { if (cond()) return; await tick(); }
   throw new Error(`never happened: ${what}`);
 }
 /** A brain that streams: each turn is `(opts, input) => text`, and calls opts.onText with the pieces. */
@@ -373,7 +373,7 @@ function streamBrain(turns) {
 }
 async function pour(opts, chunks) {
   for (const chunk of chunks) {
-    await tick(); // eslint-disable-line no-await-in-loop
+    await tick();
     if (opts.signal.aborted) throw abortError();
     opts.onText(chunk);
   }

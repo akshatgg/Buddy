@@ -49,6 +49,7 @@ function setup({
   ask,
   clipboard: givenClipboard,
   windows = false,
+  windowsApps = false, // a PC with its Start menu apps (src/main/windows-apps.js): open works there
   name = 'Akshat',
   facts = [],
   refuse = [],
@@ -199,7 +200,7 @@ function setup({
     quick,
     mail,
     lock,
-    apps: windows ? null : { list: () => givenApps, find: (asked) => findApp(givenApps, asked), open: async (p) => { log.push(['openApp', p]); return openFails; } },
+    apps: windows && !windowsApps ? null : { list: () => givenApps, find: (asked) => findApp(givenApps, asked), open: async (p) => { log.push(['openApp', p]); return openFails; } },
     memory,
     sendKeyFor: (app, platform) => {
       log.push(['sendKeyFor', app, platform]);

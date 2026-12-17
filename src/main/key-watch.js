@@ -22,6 +22,7 @@ const NO_KEY_WATCH = Object.freeze({
   setShortcut: (value) => value === null,
   setHold: (hold) => hold === null,
   holdConflict: () => false,
+  resetHold() {},
   startRecording() {},
   stopRecording() {},
 });
@@ -145,7 +146,7 @@ function createKeyWatch({ helper, onPress, later = setTimeout, cancelLater = cle
       return true;
     },
     /**
-     * Hold to talk: `{ key, onStart, onEnd }` ('RightOption', …; modifier-tap.js HOLD_KEYS) listens for that key held on its
+     * Hold to talk: `{ key, onStart, onEnd, onSpoil }` ('RightOption', …; modifier-tap.js HOLD_KEYS) listens for that key held on its
      * own, or none with null. False, changing nothing, for a key that cannot be held to talk or that is part of the tap
      * shortcut (one key is never both).
      */
@@ -160,10 +161,14 @@ function createKeyWatch({ helper, onPress, later = setTimeout, cancelLater = cle
       hold?.detector.reset();
       hold = {
         key: value.key,
-        detector: createHoldDetector({ key: value.key, onStart: value.onStart, onEnd: value.onEnd, later, cancelLater }),
+        detector: createHoldDetector({ key: value.key, onStart: value.onStart, onEnd: value.onEnd, onSpoil: value.onSpoil, later, cancelLater }),
       };
       sync();
       return true;
+    },
+    /** The Mac is going to sleep or locking: a key held for hold to talk is not known to be held any more (ends as lost). */
+    resetHold() {
+      hold?.detector.reset();
     },
     /** Whether the tap shortcut uses this key, so that it cannot be the hold key. */
     holdConflict: (key) => conflicts(key),

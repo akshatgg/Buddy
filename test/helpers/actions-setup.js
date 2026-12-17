@@ -69,6 +69,7 @@ function setup({
   eyes = null,
   quick = null,
   mail = null,
+  powerOn,
 } = {}) {
   const log = [];
   const helper = {
@@ -193,6 +194,7 @@ function setup({
     jobs,
     talkBack: voice_,
     agent,
+    ...(powerOn ? { powerOn } : {}),
     eyes,
     quick,
     mail,

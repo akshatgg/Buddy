@@ -3324,3 +3324,32 @@ test('mail: with no mail dep, shows the text with copy and opens nothing', async
   await s.actions.act(2, 'copy');
   assert.strictEqual(s.clipboard.text, 'Hi,\n\nHello!');
 });
+
+test('a message is not taken while Buddy is off, and nothing of it is asked of the AI', async () => {
+  let on = true;
+  const s = setup({ powerOn: () => on, answers: [reply({ kind: 'answer', text: 'ok' })] });
+  await s.actions.open();
+  on = false;
+  await assert.rejects(s.actions.send('message Rahul I am quitting', { spoken: true }), { message: 'Buddy is off.' });
+  assert.strictEqual(entries(s.log, 'ask').length, 0);
+  assert.strictEqual(chatOf(s).length, 0, 'not in the chat either');
+});
+
+test('canOpen: yes, unless Buddy is stepping aside in the person\'s app or a job runs', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const s = setup({
+    replies: { captureSelection: (args) => (args.selectAll ? gate.then(() => ({ text: 'whole text' })) : { text: '' }) },
+    answers: [reply({ kind: 'box' })],
+  });
+  assert.strictEqual(s.actions.canOpen(), true);
+  await s.actions.open();
+  const sending = s.actions.send('fix my english');
+  while (!entries(s.log, 'hidePanel').length) await new Promise(setImmediate);
+  assert.strictEqual(s.actions.canOpen(), false, 'the panel is hidden on purpose while the box is read');
+  release();
+  await sending;
+  assert.strictEqual(s.actions.canOpen(), true);
+  const job = setup({ agent: { running: () => true } });
+  assert.strictEqual(job.actions.canOpen(), false, 'a job is running');
+});

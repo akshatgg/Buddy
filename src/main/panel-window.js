@@ -118,7 +118,13 @@ function createPanelWindow({
   // hide on that blur, or the page would stop listening before the person has answered.
   let held = 0;
 
-  function hide() {
+  /**
+   * Hide the panel. `onPurpose`: Buddy closed it (the shortcut, a click on the buddy, Buddy turned off, a job going on in the
+   * app): the page is told first, so that a listening there is cancelled and nothing of it is sent. A click away from the panel
+   * (the blur below) hides it without a word: the page cannot tell it from the others, and sends what was said.
+   */
+  function hide(onPurpose = false) {
+    if (win && !win.isDestroyed() && onPurpose) win.webContents.send('panel:cancel-listening');
     if (win && win.isVisible()) {
       win.hide();
       hiddenAt = Date.now();
@@ -277,7 +283,7 @@ function createPanelWindow({
       size = isBig(lastAt) ? PANEL : PANEL_BIG;
       applySize({ save: true });
     },
-    hide,
+    hide: () => hide(true),
     isVisible: () => Boolean(win && win.isVisible()),
     justClosed: () => Date.now() - hiddenAt < REOPEN_GUARD_MS,
     /** When the panel last hid (0: never), for the chat that comes back when it only hid a short while ago (actions.js). */

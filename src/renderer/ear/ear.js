@@ -353,6 +353,9 @@ function startWake(args) {
       // What was written down early is the request when only quiet came after it: then no recording is sent at all. A late
       // or failed early run, or one dropped because they went on talking, sends the whole recording as always.
       (heard ? req.early.take() : Promise.resolve(null)).then((e) => {
+        // The loop was stopped while the early words were waited for (Buddy off, the screen locked, a command began): the
+        // request is dropped, as a stop of the loop always dropped one. (A command that began sent it itself, in stopWake.)
+        if (run.over || wakeRun !== run) return;
         if (e) return window.ear.request(null, req.phrase, e.text);
         window.ear.request(heard ? Wav.base64(keeper.from(req.fromSample)) : null, req.phrase);
       });

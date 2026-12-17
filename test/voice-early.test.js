@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { createEarlyGate, createEarly, endOf, PAUSE_MS, MIN_SPEECH_MS, MAX_RUNS, WAIT_MS } = require('../src/renderer/panel/voice-early.js');
+const { createEarlyGate, createEarly, endOf, resolveWords, PAUSE_MS, MIN_SPEECH_MS, MAX_RUNS, WAIT_MS } = require('../src/renderer/panel/voice-early.js');
 
 const LOUD = 0.2; // a voice
 const SOFT = 0.009; // a quiet last word: under the voice bar, over the room
@@ -17,10 +17,10 @@ function run(gate, from, to, level) {
 
 const startsOf = (out) => [...out].filter(([, v]) => v === 'start').map(([ms]) => ms);
 
-test('the numbers are the ones agreed: a pause of about 400 ms, a voice of at least 300 ms, two runs at most', () => {
+test('the numbers are the ones agreed: a pause of about 400 ms, a voice of at least 300 ms, one run at most', () => {
   assert.strictEqual(PAUSE_MS, 400);
   assert.strictEqual(MIN_SPEECH_MS, 300);
-  assert.strictEqual(MAX_RUNS, 2);
+  assert.strictEqual(MAX_RUNS, 1);
   assert.ok(WAIT_MS >= 2000 && WAIT_MS <= 6000);
 });
 
@@ -56,10 +56,11 @@ test('a sound just under the voice bar does not count as voice, but ends a run: 
   assert.strictEqual(gate.valid(), false);
 });
 
-test('after the early run was dropped a later pause starts another, up to two in all', () => {
+test('one early run per listening: after it was dropped, a later pause starts no second (each is a call that cost something)', () => {
   const gate = createEarlyGate();
-  const out = run(gate, 100, 9000, (ms) => ((ms > 500 && ms <= 1500) || (ms > 2600 && ms <= 3600) || (ms > 5000 && ms <= 6000) ? LOUD : ROOM));
-  assert.deepStrictEqual(startsOf(out), [1900, 4000], 'the third pause starts none');
+  const out = run(gate, 100, 9000, (ms) => ((ms > 500 && ms <= 1500) || (ms > 2600 && ms <= 3600) ? LOUD : ROOM));
+  assert.deepStrictEqual(startsOf(out), [1900]);
+  assert.strictEqual(gate.valid(), false);
 });
 
 test('the room is learned: a hum that was there before the voice is quiet, and a noisy start does not block it', () => {
@@ -124,17 +125,6 @@ test('talking again means no early words: the whole recording is written down in
   speak(quick.early, 2400, 2200);
   assert.strictEqual(await quick.early.take(), null);
   assert.strictEqual(quick.calls.length, 0);
-});
-
-test('a later pause makes a newer early run, and only the newest counts', async () => {
-  const { early, calls } = make({ answers: [{ ok: true, text: 'open' }, { ok: true, text: 'open chrome' }] });
-  speak(early, 1500, 600);
-  hush(early, 1600, 2300);
-  await later();
-  speak(early, 3000, 2400);
-  hush(early, 3100, 3800);
-  assert.deepStrictEqual(await early.take(), { text: 'open chrome' });
-  assert.strictEqual(calls.length, 2);
 });
 
 test('an early run that failed, or came back with nothing, is no answer: the caller writes the whole recording down', async () => {
@@ -231,9 +221,116 @@ test('endOf: what to do for each way a listening ends', () => {
   // the panel went away under the listening: what was said is still sent when a voice was heard
   assert.deepStrictEqual(endOf('hidden', { heardVoice: true }), { send: true, say: null });
   assert.deepStrictEqual(endOf('hidden', { heardVoice: false }), { send: false, say: null });
-  assert.deepStrictEqual(endOf('reopened', { heardVoice: true }), { send: true, say: null });
-  // only the person's own cancel drops words: Esc, ✕, typing, ↩, settings
-  for (const why of ['cancel', 'typing', 'close', 'settings']) assert.deepStrictEqual(endOf(why, { heardVoice: true }), { send: false, say: null }, why);
+  // only the person's own cancel drops words: Esc, ✕, typing, ↩, settings, the panel opened again, Claude mode
+  for (const why of ['cancel', 'typing', 'close', 'settings', 'reopened', 'claude']) assert.deepStrictEqual(endOf(why, { heardVoice: true }), { send: false, say: null }, why);
   // an unknown reason is never a silent drop of a voice
   assert.deepStrictEqual(endOf('who-knows', { heardVoice: true }), { send: true, say: null });
+});
+
+test('peek: where the early words stand without taking them', async () => {
+  const slow = deferred();
+  const { early } = make({ answers: [() => slow.promise], waitMs: 1000 });
+  assert.strictEqual(early.peek(), 'none', 'nothing yet');
+  speak(early, 1500, 600);
+  hush(early, 1600, 2400);
+  assert.strictEqual(early.peek(), 'pending');
+  slow.resolve({ ok: true, text: 'open chrome' });
+  await later();
+  await later();
+  assert.strictEqual(early.peek(), 'ready');
+  assert.strictEqual(early.peek(), 'ready', 'peeking takes nothing');
+  early.feed(LOUD, 2500);
+  assert.strictEqual(early.peek(), 'none', 'they went on');
+  const failed = make({ answers: [{ ok: false }] });
+  speak(failed.early, 1500, 600);
+  hush(failed.early, 1600, 2400);
+  await later();
+  await later();
+  assert.strictEqual(failed.early.peek(), 'none');
+});
+
+test('MAX_RUNS 1: after the run was dropped no second starts, so the whole recording decides', async () => {
+  const { early, calls } = make();
+  speak(early, 1500, 600);
+  hush(early, 1600, 2100);
+  await later();
+  speak(early, 3000, 2200);
+  hush(early, 3100, 4000);
+  assert.strictEqual(await early.take(), null);
+  assert.strictEqual(calls.length, 1);
+});
+
+// ---- the words of a listening: early, whole, or whichever is good first ----
+
+test('resolveWords: early words that are back are used, and the whole recording is never written down', async () => {
+  const { early } = make();
+  speak(early, 1500, 600);
+  hush(early, 1600, 2400);
+  await later();
+  await later();
+  let full = 0;
+  assert.deepStrictEqual(await resolveWords(early, async () => { full += 1; return { ok: true, text: 'whole' }; }), { ok: true, text: 'open chrome' });
+  assert.strictEqual(full, 0);
+});
+
+test('resolveWords: no early run, or a dropped one: the whole recording', async () => {
+  const none = make().early;
+  assert.deepStrictEqual(await resolveWords(none, async () => ({ ok: true, text: 'whole' })), { ok: true, text: 'whole' });
+  const dropped = make().early;
+  speak(dropped, 1500, 600);
+  hush(dropped, 1600, 2400);
+  dropped.feed(LOUD, 2500);
+  assert.deepStrictEqual(await resolveWords(dropped, async () => ({ ok: true, text: 'whole' })), { ok: true, text: 'whole' });
+});
+
+test('resolveWords: an early run still on its way does not hold the whole recording back: both are asked at once, the first good one wins', async () => {
+  const slow = deferred();
+  const { early } = make({ answers: [() => slow.promise], waitMs: 5000 });
+  speak(early, 1500, 600);
+  hush(early, 1600, 2400);
+  let started = 0;
+  const words = resolveWords(early, async () => { started += 1; return { ok: true, text: 'whole recording' }; });
+  assert.strictEqual(started, 1, 'the whole recording started at once, not after the early wait');
+  assert.deepStrictEqual(await words, { ok: true, text: 'whole recording' });
+  slow.resolve({ ok: true, text: 'late' });
+});
+
+test('resolveWords: the early words coming back first are used', async () => {
+  const slowWhole = deferred();
+  const fastEarly = deferred();
+  const { early } = make({ answers: [() => fastEarly.promise], waitMs: 5000 });
+  speak(early, 1500, 600);
+  hush(early, 1600, 2400);
+  const words = resolveWords(early, () => slowWhole.promise);
+  fastEarly.resolve({ ok: true, text: 'early' });
+  assert.deepStrictEqual(await words, { ok: true, text: 'early' });
+});
+
+test('resolveWords: a failed whole recording waits for the early words; both failing gives the whole recording\'s answer', async () => {
+  const early1 = deferred();
+  const a = make({ answers: [() => early1.promise], waitMs: 5000 });
+  speak(a.early, 1500, 600);
+  hush(a.early, 1600, 2400);
+  const words = resolveWords(a.early, async () => ({ ok: false, error: { message: 'busy' } }));
+  early1.resolve({ ok: true, text: 'early saved it' });
+  assert.deepStrictEqual(await words, { ok: true, text: 'early saved it' });
+  const early2 = deferred();
+  const b = make({ answers: [() => early2.promise], waitMs: 5000 });
+  speak(b.early, 1500, 600);
+  hush(b.early, 1600, 2400);
+  const both = resolveWords(b.early, async () => ({ ok: false, error: { message: 'busy' } }));
+  early2.resolve({ ok: false });
+  assert.deepStrictEqual(await both, { ok: false, error: { message: 'busy' } });
+});
+
+test('resolveWords: they spoke again while the early run was out: only the whole recording counts', async () => {
+  const slow = deferred();
+  const { early } = make({ answers: [() => slow.promise], waitMs: 5000 });
+  speak(early, 1500, 600);
+  hush(early, 1600, 2400);
+  await later();
+  early.feed(LOUD, 2500);
+  const words = resolveWords(early, async () => ({ ok: true, text: 'whole' }));
+  slow.resolve({ ok: true, text: 'only the first half' });
+  assert.deepStrictEqual(await words, { ok: true, text: 'whole' });
 });

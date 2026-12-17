@@ -677,3 +677,40 @@ test('early: in the Yes? flow the request is written down early without a second
   assert.deepStrictEqual(await s.early, { ok: true, text: 'call mom' });
   assert.deepStrictEqual(seen, ['ME']);
 });
+
+test('a request (or a Yes? flow) that arrives after Buddy went off, the screen locked or the Mac slept is dropped, and nothing is written down', async (t) => {
+  const s = setup(t);
+  s.wake.refresh();
+  let transcribed = 0;
+  s.actions.transcribe = async () => { transcribed += 1; return { text: 'call mom' }; };
+  s.state.buddyOn = false;
+  await s.handlers.request({ audio: 'AAAA', phrase: 'AAAA' });
+  await s.handlers.request({ audio: null, phrase: 'AAAA', text: 'call mom' });
+  await s.handlers.woke(ASK);
+  s.state.buddyOn = true;
+  s.state.locked = true;
+  await s.handlers.request({ audio: 'AAAA' });
+  await s.handlers.request({ audio: null, text: 'call mom' });
+  s.state.locked = false;
+  s.powerMonitor.emit('suspend');
+  await s.handlers.request({ audio: 'AAAA' });
+  s.powerMonitor.emit('resume');
+  assert.strictEqual(transcribed, 0);
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'voice'), []);
+  assert.deepStrictEqual(s.talk.said, [], 'not even a busy line or a Yes?');
+  await s.handlers.request({ audio: null, text: 'call mom' });
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'voice'), [['voice', 'call mom']], 'awake and on again: as usual');
+});
+
+test('early: nothing is written down while Buddy is off, the screen is locked or the Mac sleeps', async (t) => {
+  const s = setup(t);
+  s.wake.refresh();
+  let transcribed = 0;
+  s.actions.transcribe = async () => { transcribed += 1; return { text: 'x' }; };
+  s.state.buddyOn = false;
+  assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG' }), { ok: false });
+  s.state.buddyOn = true;
+  s.state.locked = true;
+  assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG' }), { ok: false });
+  assert.strictEqual(transcribed, 0);
+});

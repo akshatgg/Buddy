@@ -111,10 +111,50 @@ test("Groq gets the recording as a multipart form: the file, Whisper turbo, JSON
   });
 });
 
-test('the prompt is a short line in English and Hinglish, so that Hinglish comes back in English letters', () => {
-  assert.strictEqual(PROMPT, 'Hey Buddy, open Chrome. YouTube pe Arijit Singh ke gaane chalao. Volume kam karo. Please write a mail to my boss. Namaste, kal mujhe chutti chahiye.');
+test('the prompt is only a list of words Buddy hears (no sentence that would run as a command if echoed), in English and Hinglish', () => {
+  assert.strictEqual(PROMPT, 'Buddy, Chrome, YouTube, Spotify, WhatsApp, Arijit Singh, gaane, chalao, kholo, volume, namaste, kal, mujhe, chahiye.');
   assert.ok(PROMPT.length < 200, 'Whisper reads only the last 224 tokens');
-  for (const word of ['Hey Buddy', 'open Chrome', 'YouTube', 'Volume kam karo']) assert.ok(PROMPT.includes(word), word);
+  for (const word of ['Buddy', 'Chrome', 'YouTube', 'Arijit Singh', 'gaane', 'volume']) assert.ok(PROMPT.includes(word), word);
+  assert.ok(!/\b(open|write|please)\b/i.test(PROMPT), 'no verb of its own: an echo of it is no request');
+});
+
+const say = (text, extra = {}) => ({ text, language: 'english', ...extra });
+const writtenWith = async (body) => transcribeWithGroq({ apiKey: 'gsk-key', audio: SOUND, mime: 'audio/webm', fetchImpl: fakeGroq({ body }) });
+
+test('Whisper echoing its prompt on silence is no words: the whole prompt, or three or more of its words in a row', async () => {
+  assert.strictEqual(await writtenWith(say(PROMPT)), '');
+  assert.strictEqual(await writtenWith(say(` ${PROMPT.toUpperCase()} `)), '');
+  assert.strictEqual(await writtenWith(say('YouTube, Spotify, WhatsApp, Arijit Singh')), '');
+  assert.strictEqual(await writtenWith(say('Arijit Singh, gaane, chalao.')), '');
+  assert.strictEqual(await writtenWith(say('volume namaste kal mujhe')), '');
+});
+
+test('real words that are also in the prompt are kept: one or two words, or words that are only partly from it', async () => {
+  for (const text of ['Chrome', 'Open Chrome', 'volume', 'YouTube kholo', 'Open YouTube and Spotify', 'Arijit Singh ke gaane chalao', 'kal mujhe chutti chahiye hai', 'Kal mujhe chutti chahiye.']) {
+    assert.strictEqual(await writtenWith(say(text)), text, text);
+  }
+});
+
+test('segments that are all probably silence give no words; one real segment keeps them', async () => {
+  const quiet = { no_speech_prob: 0.9, avg_logprob: -0.3 };
+  assert.strictEqual(await writtenWith(say('Thank you.', { segments: [quiet, { ...quiet, no_speech_prob: 0.7 }] })), '');
+  assert.strictEqual(await writtenWith(say('Thank you.', { segments: [{ no_speech_prob: 0.01, avg_logprob: -2.5 }, { no_speech_prob: 0.02, avg_logprob: -2.2 }] })), '', 'all very unsure');
+  assert.strictEqual(await writtenWith(say('Thank you.', { segments: [{ no_speech_prob: 0.1, avg_logprob: -0.2 }, quiet] })), 'Thank you.', 'one real segment');
+  assert.strictEqual(await writtenWith(say('Kal chutti chahiye.', { segments: [{ no_speech_prob: 0.05, avg_logprob: -0.9 }] })), 'Kal chutti chahiye.', 'a normal, a little unsure, voice');
+});
+
+test('segments that are missing, empty or odd never drop words', async () => {
+  for (const segments of [undefined, null, [], 'x', [null], [{}], [{ no_speech_prob: 'high' }], [{ no_speech_prob: 0.9 }, {}], [{ avg_logprob: null }]]) {
+    assert.strictEqual(await writtenWith(say('Open Safari.', { segments })), 'Open Safari.', JSON.stringify(segments));
+  }
+});
+
+test('the checks look at the words that are used: after an English retry too', async () => {
+  const calls = [];
+  const answers = [say('xyz', { language: 'urdu' }), say(PROMPT)];
+  const fetchImpl = async (url, init) => { calls.push(init); return new Response(JSON.stringify(answers[calls.length - 1])); };
+  assert.strictEqual(await transcribeWithGroq({ apiKey: 'k', audio: SOUND, mime: 'audio/webm', fetchImpl }), '');
+  assert.strictEqual(calls.length, 2);
 });
 
 test('English and Hindi as detected are kept: one call, and no language is forced', async () => {

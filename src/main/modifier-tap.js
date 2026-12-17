@@ -136,15 +136,19 @@ const KEY_CODE = Object.fromEntries(Object.entries(MODIFIERS).map(([code, key]) 
  * Hears one modifier key held on its own (Freefall's push to talk): `onStart()` once it has been down `holdMs` with nothing
  * else pressed, `onEnd(why)` when it comes up ('release'), or when the detector is reset while it is held ('lost': a new
  * helper, the shortcut changed). A key that something else is pressed with before the hold time (a shortcut, a chord, a
- * mouse click) never starts; once started, nothing but its release (or a reset) ends it. A release that was never heard is
+
+ * mouse click) never starts. Once started, only its release (or a reset) ends it, but another key or a click then (a ⌘-click
+ * with Right ⌘ held, fn and an arrow, Right ⌥ for a character on a European layout) is told once to `onSpoil()`: the key was
+ * held for something else, and the listener cancels if nothing was said yet. A release that was never heard is
  * noticed from the flags of the next report, as the tap detector does. Timers are given, so that a test can run them.
  */
-function createHoldDetector({ key, onStart, onEnd, holdMs = HOLD_MS, later = setTimeout, cancelLater = clearTimeout }) {
+function createHoldDetector({ key, onStart, onEnd, onSpoil = () => {}, holdMs = HOLD_MS, later = setTimeout, cancelLater = clearTimeout }) {
   const mine = MODIFIERS[KEY_CODE[key]];
   if (!mine) throw new Error(`${key} cannot be held to talk`);
   let down = false;
   let started = false;
   let spoiled = false;
+  let told = false; // onSpoil was called for this hold
   let timer = null;
 
   function stopTimer() {
@@ -157,6 +161,7 @@ function createHoldDetector({ key, onStart, onEnd, holdMs = HOLD_MS, later = set
     down = false;
     started = false;
     spoiled = false;
+    told = false;
     stopTimer();
     if (wasStarted) onEnd(why);
   }
@@ -178,7 +183,14 @@ function createHoldDetector({ key, onStart, onEnd, holdMs = HOLD_MS, later = set
   }
 
   function spoil() {
-    if (!down || started) return;
+    if (!down) return;
+    if (started) {
+      if (!told) {
+        told = true;
+        onSpoil();
+      }
+      return;
+    }
     spoiled = true;
     stopTimer();
   }
@@ -205,6 +217,7 @@ function createHoldDetector({ key, onStart, onEnd, holdMs = HOLD_MS, later = set
     else {
       down = false;
       spoiled = false;
+      told = false;
       stopTimer();
     }
   }

@@ -25,7 +25,7 @@ const {
   noSuchEffort, pickerOpen, pickerMove, pickerEffort, pickerPick, pickerApply,
 } = ClaudeCli; // Claude mode, as the terminal draws it
 const { createVoiceTiming, levelOf, recordingMime, listensOnOpen } = VoiceTiming;
-const { createEarly, endOf } = VoiceEarly;
+const { createEarly, endOf, resolveWords } = VoiceEarly;
 
 let state = null; // the chat as the main process sent it last
 let sending = false; // a message is on its way: the next one waits until its answer is in
@@ -37,7 +37,8 @@ let fixIn = ''; // where Open Settings on the line under the box goes ('' when t
 let voice = 'idle'; // the listening: 'idle', 'starting' (opening the microphone), 'listening' or 'writing' (writing it down)
 let listen = null; // what a listening holds while it records: the microphone, the recorder, the meter, the timing
 let voiceTurn = 0; // counts the listenings; what comes back for one that was stopped meanwhile is dropped
-let holding = false; // the hold-to-talk key is down (main says so): listening goes on until it is let go, however quiet
+let holding = false; // the hold-to-talk key is down (main says so); cleared whenever a listening ends, the panel opens or hides
+const HOLD_MAX_MS = 30000; // a held key listens at most this long (a key stuck down, or forgotten)
 let mode = 'chat'; // what the panel shows: 'chat' (the buddy's chat), or 'claude' (Claude mode, the end of this file)
 // Claude mode: the session shown (null while the sessions are listed), the id the last open asked for, whether words
 // are on their way to its terminal, and the newest item drawn.
@@ -291,6 +292,7 @@ $('settings').addEventListener('click', () => {
   window.buddy.openSettings();
 });
 $('send-error-settings').addEventListener('click', () => {
+  cancelListening(); // Settings takes the focus: what was being said is not sent
   if (fixIn) window.buddy.openSettings(fixIn);
 });
 // Allow on the notice (Accessibility): straight to the page in System Settings where it is switched on.
@@ -319,10 +321,10 @@ document.addEventListener('keydown', (e) => {
 
 window.buddy.onOpen((s) => {
   generation += 1;
-  // A listening from before this opening ends here. What was said is not thrown away: it is written down and sent (a
-  // microphone that was only being opened has nothing yet; what is already being written down goes on).
-  if (voice === 'listening') finishListening('reopened');
-  else if (voice === 'starting') cancelListening();
+  // A listening from before this opening ends here, and nothing of it is sent: the person opened the panel again (or closed
+  // it on purpose and opened it). What is already being written down goes on.
+  holding = false;
+  if (voice === 'listening' || voice === 'starting') cancelListening();
   sending = false;
   acting.clear();
   heard = null; // what is in the chat as it opens is not read out: only what comes after
@@ -453,7 +455,7 @@ async function startListening({ byItself = false, hold = false } = {}) {
     return;
   }
   try {
-    listen = record(stream);
+    listen = record(stream, { hold });
   } catch {
     return problem(VOICE_WORDS.micFailed);
   }
@@ -467,9 +469,9 @@ async function startListening({ byItself = false, hold = false } = {}) {
  * Records the microphone's stream (WebM/Opus where the browser has it) and measures how loud it is (an AnalyserNode),
  * looked at every 100 ms. Throws, with the microphone let go of, when either cannot be set up.
  */
-function record(stream) {
-  // Held to talk, the quiet never ends it: only the key let go (or 60 s).
-  const timing = holding ? createVoiceTiming({ quietMs: Infinity, nothingMs: Infinity }) : createVoiceTiming();
+function record(stream, { hold = false } = {}) {
+  // A listening that began for a held key: the quiet never ends it, only the key let go (or 30 s). Chosen per listening, here.
+  const timing = hold ? createVoiceTiming({ quietMs: Infinity, nothingMs: Infinity, maxMs: HOLD_MAX_MS }) : createVoiceTiming();
   const rec = { stream, chunks: [], bytes: 0, timing, startedAt: performance.now(), recent: [0, 0], flushing: [] };
   // Early writing down (voice-early.js): after a short pause what was recorded so far is written down at once; if the
   // listening then ends with only quiet, those words are used and nothing waits for a second writing down.
@@ -513,6 +515,11 @@ function record(stream) {
 /** Every 100 ms while listening: how loud it is, for the timing, the bars and main; and whether it has ended. */
 function look(rec) {
   if (listen !== rec) return;
+  // Hidden for a moment (see the visibilitychange below): the recorder is paused, and nothing of this time is measured.
+  if (rec.recorder.state === 'paused') {
+    rec.timer = setTimeout(() => look(rec), LEVEL_EVERY_MS);
+    return;
+  }
   rec.analyser.getFloatTimeDomainData(rec.samples);
   const level = levelOf(rec.samples);
   window.buddy.voiceLevel(level);
@@ -533,6 +540,8 @@ function look(rec) {
  * { audio, mime }. Null when the listening is over, or the recording is too long to send.
  */
 async function snapshotOf(rec) {
+  // Never while the panel is hidden or in Claude mode: what was sent early has left the Mac even if the listening is cancelled.
+  if (document.hidden || mode === 'claude') return null;
   if (listen !== rec || !rec.recorder || rec.recorder.state !== 'recording' || rec.bytes >= MAX_RECORDING_BYTES) return null;
   await new Promise((resolve) => {
     rec.flushing.push(resolve);
@@ -593,6 +602,7 @@ async function finishListening(why) {
   if (!rec) return;
   const turn = voiceTurn;
   listen = null;
+  holding = false;
   // One more look at how loud it is now: a word said since the last look (a quick tap) drops the early words.
   try {
     rec.analyser.getFloatTimeDomainData(rec.samples);
@@ -610,26 +620,23 @@ async function finishListening(why) {
   }
 
   setVoice('writing');
-  let r;
-  const early = await rec.early.take();
-  if (turn !== voiceTurn) return; // stopped meanwhile (the person's own cancel): nothing is sent
-  if (early) r = { ok: true, text: early.text };
-  else {
+  // The early words if they are back (nothing is written down again). If the early run is still on its way, the whole
+  // recording is written down at the same time and whichever is good first is used; with no early run, the whole recording.
+  const whole = async () => {
     await rec.stopped; // the recorder has handed over the last of the recording
     const mime = recordingMime(rec.recorder.mimeType);
     const audio = await base64Of(new Blob(rec.chunks, { type: mime }));
-    if (turn !== voiceTurn) return;
-    r = { ok: true, text: '' }; // no recording came of it: nothing was caught
-    if (audio) {
-      try {
-        r = await window.buddy.transcribe(audio, mime);
-      } catch {
-        r = { ok: false, error: { message: VOICE_WORDS.notWritten } };
-      }
-      if (turn !== voiceTurn) return; // stopped while it was being written down: nothing is sent
+    if (!audio) return { ok: true, text: '' }; // no recording came of it: nothing was caught
+    try {
+      return await window.buddy.transcribe(audio, mime);
+    } catch {
+      return { ok: false, error: { message: VOICE_WORDS.notWritten } };
     }
-  }
-  // Hidden meanwhile: the words are still sent (spoken, so Buddy answers aloud and the chat has them when it opens again).
+  };
+  const r = await resolveWords(rec.early, whole);
+  if (turn !== voiceTurn) return; // stopped while it was being written down: nothing is sent
+  // Hidden meanwhile (a click away): the words are still sent, spoken, so Buddy answers aloud and the chat has them. A panel
+  // that was closed on purpose cancelled this listening before (main: panel:cancel-listening).
   setVoice('idle');
   if (!r.ok) return showSendError(r.error.message); // the server's own words (voice is busy, not set up, …)
   const words = typeof r.text === 'string' ? r.text.trim() : '';
@@ -649,6 +656,7 @@ async function finishListening(why) {
  * or opened again. The microphone is let go of.
  */
 function cancelListening() {
+  holding = false;
   if (voice === 'idle') return;
   voiceTurn += 1;
   const rec = listen;
@@ -676,28 +684,45 @@ window.buddy.onHold?.((phase) => {
   if (phase === 'start') {
     holding = true;
     if (voice === 'idle') startListening({ hold: true });
-  } else {
+  } else if (phase === 'end') {
     holding = false;
     if (voice === 'listening') finishListening('release');
+  } else if (phase === 'spoiled') {
+    // Another key or a click while the key was held: it was held for something else. Nothing said yet, nothing sent.
+    if (voice === 'starting' || (voice === 'listening' && !listen.timing.heardAny())) cancelListening();
+  } else {
+    cancelListening(); // 'cancel': the hold was lost (sleep, the screen locked, a new helper): not "done"
   }
 });
-// Hidden by main (a click somewhere else, Buddy putting text in the app, the shortcut): listening stops, and nothing of
-// it is sent. The system can say so late, though: macOS may tell the page about a brief hide of Buddy's own only once
-// main has shown the panel again, with "shown" just after. So listening stops only when the page is still hidden a
-// moment later, and one that began after such a hide goes on. (Shown again, the panel always comes with a new opening,
-// which ends a listening from before it by itself: so after one, the wait has nothing left to stop. Closed and opened
-// again at once, the page may still be hidden from the close by then, while this opening listens.)
+// Main closed the panel on purpose (the shortcut, a click on the buddy, Buddy off, Settings): what was being said is dropped.
+window.buddy.onCancelListening?.(() => cancelListening());
+// The panel went hidden. When Buddy closed it on purpose (the shortcut, a click on the buddy, Buddy turned off, Settings), main
+// says so first (panel:cancel-listening) and the listening is cancelled, nothing sent. A hide with no such word is a click
+// somewhere else: what was said is written down and sent as a spoken message (never in Claude mode, where it would be typed
+// into a terminal). The recording is paused the moment the page is hidden, so nothing said or heard afterwards is in it. The
+// system can say "hidden" late, though: macOS may tell the page about a brief hide of Buddy's own only once main has shown the
+// panel again, with "shown" just after. So the listening ends only when the page is still hidden a moment later, and a
+// recording paused for a hide that was already over goes on. (Shown again, the panel always comes with a new opening, which
+// cancels a listening from before it.)
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) return;
+  const rec = listen;
+  if (!document.hidden) {
+    // Back again (a hide that was already over): the recording goes on.
+    if (rec && rec.recorder.state === 'paused') rec.recorder.resume();
+    return;
+  }
+  // From the moment it is hidden nothing more is recorded: what was said before is what is sent.
+  if (rec && rec.recorder.state === 'recording') rec.recorder.pause();
   window.buddy.claudeClose(); // Claude mode stops reading while the panel is away, and opens its session again after
   stopTicking();
   const opening = generation;
   setTimeout(() => {
-    // Hidden for good: what was said is not thrown away, it goes on as a spoken message (a microphone only being
-    // opened has nothing yet).
     if (!document.hidden || opening !== generation) return;
-    if (voice === 'listening') finishListening('hidden');
-    else if (voice === 'starting') cancelListening();
+    holding = false;
+    // Hidden for good. Main says when it closed the panel on purpose (it cancels first), so this is a click away: what was
+    // said is not thrown away, it goes on as a spoken message. Never in Claude mode: that would type into a terminal.
+    if (voice === 'listening' && mode !== 'claude') finishListening('hidden');
+    else if (voice === 'listening' || voice === 'starting') cancelListening();
   }, HIDDEN_SETTLE_MS);
 });
 // The page going away.

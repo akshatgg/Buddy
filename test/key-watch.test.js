@@ -418,3 +418,16 @@ test('on Windows there is no hold to talk: it is refused, and none is fine', () 
   assert.strictEqual(keyWatch.setHold(null), true);
   assert.strictEqual(keyWatch.holdConflict('RightOption'), false);
 });
+
+test('hold to talk: something else pressed after the hold started is told once; resetHold ends a hold as lost', (t) => {
+  const s = setup(t);
+  const log = [];
+  s.watch.setHold({ key: 'RightOption', onStart: () => log.push('start'), onEnd: (why) => log.push(`end:${why}`), onSpoil: () => log.push('spoil') });
+  s.press(change(61, 0x80040, 1000));
+  s.fireTimer();
+  s.press({ kind: 'other' });
+  s.press({ kind: 'other' });
+  assert.deepStrictEqual(log, ['start', 'spoil']);
+  s.watch.resetHold(); // the Mac is going to sleep, or locks
+  assert.deepStrictEqual(log, ['start', 'spoil', 'end:lost']);
+});

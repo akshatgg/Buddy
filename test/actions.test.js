@@ -3076,6 +3076,20 @@ test('quick: "open insta" adds ✅ Opened Instagram without calling the AI', asy
   assert.strictEqual(moods(s.log).at(-1), 'happy');
 });
 
+test('quick: an instant command that did nothing (it needs a yes) goes on to the AI', async () => {
+  const { createQuick } = require('../src/main/quick');
+  const hands = {
+    observe: async () => ({ app: { name: 'Notes', id: 'com.apple.Notes', pid: 4 }, window: { title: '' }, elements: [], dialog: '', line: '' }),
+    act: async () => ({ ok: false, code: 'needs_approval', note: 'I need a yes first', question: 'Send this?' }),
+    riskContext: async () => ({}),
+  };
+  const quick = createQuick({ apps: null, openUrl: async () => {}, osascript: async () => {}, system: 'darwin', hands });
+  const s = setup({ quick });
+  await s.actions.open();
+  await s.actions.send('press enter');
+  assert.strictEqual(asked(s.log).length, 1, 'the AI was asked');
+});
+
 test('quick: with a selection set, the AI is asked as before', async () => {
   const { createQuick } = require('../src/main/quick');
   const quick = createQuick({

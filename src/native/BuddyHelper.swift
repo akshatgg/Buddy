@@ -1297,8 +1297,33 @@ func handle(_ msg: [String: Any]) {
 let buddyEventMark: Int64 = 0x42554459 // "BUDY"
 let axTreeLock = NSLock()
 var axTreeGen = 0
-var axTreePid: pid_t = 0
-var axTreeRefs: [String: AXUIElement] = [:]
+
+/// What an element was when it was read: enough to tell, right before acting, that the id still names the same thing.
+/// The name is the title, description or placeholder, never the value, so that typing does not make a field stale.
+struct AXSnap {
+    let role: String
+    let name: String
+    let frame: CGRect?
+    let pid: pid_t
+}
+
+/// One look (one axTree call): the elements by id, and what each one was.
+final class AXLook {
+    let gen: Int
+    let pid: pid_t
+    let refs: [String: AXUIElement]
+    let snaps: [String: AXSnap]
+    init(gen: Int, pid: pid_t, refs: [String: AXUIElement], snaps: [String: AXSnap]) {
+        self.gen = gen
+        self.pid = pid
+        self.refs = refs
+        self.snaps = snaps
+    }
+}
+
+/// The last looks, oldest first. An id from one of these still works while its element is the same one (axRef).
+let axLooksKept = 8
+var axLooks: [AXLook] = []
 let flattenRoles: Set<String> = ["AXGroup", "AXScrollArea", "AXSplitGroup", "AXLayoutArea", "AXUnknown"]
 
 func markOwn(_ event: CGEvent?) {
@@ -1363,9 +1388,10 @@ func axTree(_ args: [String: Any]) throws -> [String: Any] {
     guard let window = axElement(app, kAXFocusedWindowAttribute) ?? axElement(app, kAXMainWindowAttribute) else {
         axTreeLock.lock()
         axTreeGen += 1
-        axTreeRefs = [:]
+        let emptyGen = axTreeGen
+        keepLook(AXLook(gen: emptyGen, pid: pid, refs: [:], snaps: [:]))
         axTreeLock.unlock()
-        return ["gen": axTreeGen, "title": "", "nodes": [], "focused": NSNull(), "secureFocused": false, "truncated": false]
+        return ["gen": emptyGen, "title": "", "nodes": [], "focused": NSNull(), "secureFocused": false, "truncated": false]
     }
     let focusedElement = axElement(app, kAXFocusedUIElementAttribute)
     let deadline = Date().addingTimeInterval(5)
@@ -1376,14 +1402,17 @@ func axTree(_ args: [String: Any]) throws -> [String: Any] {
     CGGetActiveDisplayList(16, &displayIds, &displayCount)
     let displayRects = displayIds.prefix(Int(displayCount)).map { CGDisplayBounds($0) }
     var refs: [String: AXUIElement] = [:]
+    var snaps: [String: AXSnap] = [:]
     var nodes: [[String: Any]] = []
     var focusedId: String?
     func walk(_ e: AXUIElement, _ depth: Int) {
         if nodes.count >= maxNodes || depth > maxDepth || truncated { return }
         if Date() > deadline { truncated = true; return }
         let role = axString(e, kAXRoleAttribute)
-        let name = [axString(e, kAXTitleAttribute), axString(e, kAXDescriptionAttribute), axString(e, "AXPlaceholderValue"),
-                    axString(e, kAXHelpAttribute)].first { !$0.isEmpty } ?? ""
+        let title = axString(e, kAXTitleAttribute)
+        let description = axString(e, kAXDescriptionAttribute)
+        let placeholder = axString(e, "AXPlaceholderValue")
+        let name = [title, description, placeholder, axString(e, kAXHelpAttribute)].first { !$0.isEmpty } ?? ""
         let frame = axFrame(e)
         let visible = frame.map { f in
             f.width > 0 && f.height > 0 && (windowFrame.map { f.intersects($0) } ?? true)
@@ -1394,6 +1423,7 @@ func axTree(_ args: [String: Any]) throws -> [String: Any] {
         if !role.isEmpty && !(name.isEmpty && flattenRoles.contains(role)) {
             let id = "e\(nodes.count + 1)"
             refs[id] = e
+            snaps[id] = AXSnap(role: role, name: [title, description, placeholder].first { !$0.isEmpty } ?? "", frame: frame, pid: pid)
             let secure = axIsSecure(e)
             var node: [String: Any] = ["id": id, "role": role, "subrole": axString(e, kAXSubroleAttribute),
                                        "name": String(name.prefix(200)), "depth": depth]
@@ -1411,23 +1441,53 @@ func axTree(_ args: [String: Any]) throws -> [String: Any] {
     axTreeLock.lock()
     axTreeGen += 1
     let gen = axTreeGen
-    axTreeRefs = refs
-    axTreePid = pid
+    keepLook(AXLook(gen: gen, pid: pid, refs: refs, snaps: snaps))
     axTreeLock.unlock()
     let secureFocused = focusedElement.map(axIsSecure) ?? false
     return ["gen": gen, "title": axString(window, kAXTitleAttribute), "nodes": nodes,
             "focused": focusedId ?? NSNull(), "secureFocused": secureFocused, "truncated": truncated]
 }
 
+/// Remembers a look and forgets the ones before the last 8. Call with axTreeLock held.
+func keepLook(_ look: AXLook) {
+    axLooks.append(look)
+    if axLooks.count > axLooksKept { axLooks.removeFirst(axLooks.count - axLooksKept) }
+}
+
+/// A short, plain refusal for an id that no longer names what the AI saw. The reason is for the person's log and the AI.
+func staleId(_ reason: String) -> HelperError {
+    HelperError(code: "stale_id", message: "That is not on the screen any more (\(reason)). Look again.")
+}
+
+/// The element now, as an AXSnap, or nil when it is gone (its role cannot be read).
+func axReadSnap(_ e: AXUIElement) -> AXSnap? {
+    var pid: pid_t = 0
+    var role: CFTypeRef?
+    guard AXUIElementGetPid(e, &pid) == .success, AXUIElementCopyAttributeValue(e, kAXRoleAttribute as CFString, &role) == .success,
+          let roleName = role as? String else { return nil }
+    let name = [axString(e, kAXTitleAttribute), axString(e, kAXDescriptionAttribute), axString(e, "AXPlaceholderValue")]
+        .first { !$0.isEmpty } ?? ""
+    return AXSnap(role: roleName, name: name, frame: axFrame(e), pid: pid)
+}
+
+/// The element of `{gen, id}` when it is still the one that was read: the look is one of the last 8, the element is
+/// still there, in the same app, with the same role and name, and has not moved more than 2 points. Otherwise stale_id.
 func axRef(_ args: [String: Any], pid: pid_t) throws -> AXUIElement {
     guard let gen = args["gen"] as? Int, let id = args["id"] as? String else {
         throw HelperError(code: "bad_request", message: "gen and id are required")
     }
     axTreeLock.lock()
-    defer { axTreeLock.unlock() }
-    guard pid == axTreePid else { throw HelperError(code: "stale_id", message: "That is a different app now. Look again.") }
-    guard gen == axTreeGen, let e = axTreeRefs[id] else {
-        throw HelperError(code: "stale_id", message: "That is not on the screen any more. Look again.")
+    let look = axLooks.first { $0.gen == gen }
+    axTreeLock.unlock()
+    guard let look, let e = look.refs[id], let snap = look.snaps[id] else { throw staleId("an old look") }
+    guard look.pid == pid else { throw staleId("another app") }
+    guard let now = axReadSnap(e) else { throw staleId("gone") }
+    guard now.pid == snap.pid else { throw staleId("another app") }
+    guard now.role == snap.role else { throw staleId("its kind changed") }
+    guard now.name == snap.name else { throw staleId("its name changed") }
+    if let was = snap.frame, let at = now.frame {
+        let moved = max(abs(at.minX - was.minX), abs(at.minY - was.minY)) // the corner: a field may grow as text goes in
+        if moved > 2 { throw staleId("it moved") }
     }
     return e
 }

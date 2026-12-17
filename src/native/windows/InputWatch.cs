@@ -14,9 +14,16 @@
 //     {"event": "keys", "kind": "other"}                                               something else went down while one is held
 //   keyCode and flags are the Mac's (modifier-tap.js has the table), by the key that is the same on both: Alt is Option,
 //   the Windows key is Command, Ctrl is Control, Shift is Shift; Caps Lock is 57. `t` is the time in ms since the PC started.
+//     {"event": "keys", "kind": "lost"}                                                the screen was locked or came back: any key
+//                                                                                      that was held is not known to be
 //   Answer: {"watching": true}. What the person types is never read or kept: only which modifier keys are down.
+//
+// A hook only puts what it saw on a queue, and a thread of its own works it out and sends it: Windows drops a hook that
+// is slow, silently, and a hook that waited for anything (the lock that the writer of replies takes, a window that does
+// not answer) would be slow.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -34,10 +41,22 @@ namespace BuddyHelper
         static volatile bool stopOn;
         static int held; // the Mac's bits of the modifier keys that are down now (modifier-tap.js: bit)
 
+        static int escapes; // how many times the person pressed Esc while the stop watch was on
         static Thread thread;
         static uint threadId;
+        static Timer watchdog;
+        static bool reachable = true;
+        static readonly BlockingCollection<Action> Outbox = new BlockingCollection<Action>();
+        static bool outboxRunning;
         static Native.LowLevelProc onKey;
         static Native.LowLevelProc onMouse;
+
+        /// How many times the person has pressed Esc since the helper started, while the stop watch was on. A command that
+        /// takes a while (typing) looks at it between its steps.
+        public static int EscapeCount
+        {
+            get { return Thread.VolatileRead(ref escapes); }
+        }
 
         public static Dictionary<string, object> WatchKeys(Dictionary<string, object> args)
         {
@@ -46,9 +65,72 @@ namespace BuddyHelper
             {
                 if (on && !keysOn) held = HeldNow();
                 keysOn = on;
+                if (on && watchdog == null)
+                {
+                    reachable = true;
+                    watchdog = new Timer(Watch, null, 500, 500);
+                }
+                else if (!on && watchdog != null)
+                {
+                    watchdog.Dispose();
+                    watchdog = null;
+                }
             }
             Sync();
             return Program.Obj("watching", on);
+        }
+
+        /// While the keys are watched, twice a second: is the screen locked (or a prompt that only the system may see up)?
+        /// A key let go meanwhile is never heard, so when that changes, what is held is read again and Buddy is told that
+        /// it lost track.
+        static void Watch(object unused)
+        {
+            try
+            {
+                IntPtr desktop = Api.OpenInputDesktop(0, false, Api.DESKTOP_SWITCHDESKTOP);
+                bool now = desktop != IntPtr.Zero;
+                if (now) Api.CloseDesktop(desktop);
+                lock (Gate)
+                {
+                    if (now == reachable) return;
+                    reachable = now;
+                    held = now ? HeldNow() : 0;
+                }
+                Post(delegate() { Program.Send(Program.Obj("event", "keys", "kind", "lost")); });
+            }
+            catch (Exception e)
+            {
+                Program.Log("could not tell whether the screen is locked: " + Program.Describe(e));
+            }
+        }
+
+        /// Puts work on the queue of the thread that sends it. Nothing here waits: it is called from the hooks.
+        static void Post(Action work)
+        {
+            Outbox.Add(work);
+        }
+
+        /// The thread that sends what the hooks saw, started before the first hook.
+        static void StartSender()
+        {
+            if (outboxRunning) return;
+            outboxRunning = true;
+            var sender = new Thread(delegate()
+            {
+                foreach (Action next in Outbox.GetConsumingEnumerable())
+                {
+                    try
+                    {
+                        next();
+                    }
+                    catch (Exception e)
+                    {
+                        Program.Log("could not report a key: " + Program.Describe(e));
+                    }
+                }
+            });
+            sender.IsBackground = true;
+            sender.Start();
         }
 
         public static Dictionary<string, object> WatchStop(Dictionary<string, object> args)
@@ -64,6 +146,7 @@ namespace BuddyHelper
         {
             lock (ThreadGate)
             {
+                StartSender();
                 bool want = keysOn || stopOn;
                 if (want && thread == null) Begin();
                 else if (!want && thread != null) End();
@@ -214,6 +297,10 @@ namespace BuddyHelper
 
         static void Keys(int vk, bool down)
         {
+            // What is down is read from the keyboard on every event, not remembered from the last one: a key let go while
+            // the screen was locked is never heard, and would stay held for good. The key of this event is not in what
+            // Windows says yet, so it is set by hand.
+            int actual = HeldNow();
             int keyCode;
             int bit;
             if (Modifier(vk, out keyCode, out bit))
@@ -221,7 +308,7 @@ namespace BuddyHelper
                 int flags;
                 lock (Gate)
                 {
-                    int now = down ? held | bit : held & ~bit;
+                    int now = down ? actual | bit : actual & ~bit;
                     if (now == held) return; // the key repeating, or one released that was never seen going down
                     held = now;
                     flags = FlagsOf(now);
@@ -229,19 +316,21 @@ namespace BuddyHelper
                 Report(keyCode, flags);
                 return;
             }
+            lock (Gate) held = actual;
             if (vk == 0x14)
             {
                 // Caps Lock: one report for each press, as the Mac says it.
-                if (down) Report(CapsLockKey, FlagsOf(held));
+                if (down) Report(CapsLockKey, FlagsOf(actual));
                 return;
             }
             // Anything else going down while a modifier is held spoils a tap (modifier-tap.js).
-            if (down && !IsAnyModifier(vk) && held != 0) Program.Send(Program.Obj("event", "keys", "kind", "other"));
+            if (down && !IsAnyModifier(vk) && actual != 0) Post(delegate() { Program.Send(Program.Obj("event", "keys", "kind", "other")); });
         }
 
         static void Report(int keyCode, int flags)
         {
-            Program.Send(Program.Obj("event", "keys", "kind", "flags", "keyCode", keyCode, "flags", flags, "t", (long)Api.GetTickCount64()));
+            long at = (long)Api.GetTickCount64();
+            Post(delegate() { Program.Send(Program.Obj("event", "keys", "kind", "flags", "keyCode", keyCode, "flags", flags, "t", at)); });
         }
 
         /// A key went down: Esc stops the agent, and any other key typed in an app that is not Buddy takes over from it.
@@ -249,12 +338,13 @@ namespace BuddyHelper
         {
             if (vk == 0x1B)
             {
-                Program.Send(Program.Obj("event", "esc"));
+                Interlocked.Increment(ref escapes);
+                Post(delegate() { Program.Send(Program.Obj("event", "esc")); });
                 return;
             }
             if (IsAnyModifier(vk)) return; // a modifier on its own is not typing
             int front = Front.PidOf(Native.GetForegroundWindow());
-            if (front != Program.OwnerPid && front != OwnPid) Program.Send(Program.Obj("event", "took_over"));
+            if (front != Program.OwnerPid && front != OwnPid) Post(delegate() { Program.Send(Program.Obj("event", "took_over")); });
         }
 
         static IntPtr OnMouse(int code, IntPtr message, IntPtr data)
@@ -274,8 +364,17 @@ namespace BuddyHelper
                         // The agent's own clicks (and scrolls) were sent by a program: Windows says so.
                         if ((mouse.flags & Native.LLMHF_INJECTED) == 0)
                         {
-                            if (keysOn && held != 0) Program.Send(Program.Obj("event", "keys", "kind", "other"));
-                            if (stopOn && (left || right) && !Screens.BuddyAt(mouse.pt.X, mouse.pt.Y)) Program.Send(Program.Obj("event", "took_over"));
+                            if (keysOn && held != 0) Post(delegate() { Program.Send(Program.Obj("event", "keys", "kind", "other")); });
+                            // Whose window is there is asked off the hook: asking a window can wait for it.
+                            if (stopOn && (left || right))
+                            {
+                                int x = mouse.pt.X;
+                                int y = mouse.pt.Y;
+                                Post(delegate()
+                                {
+                                    if (!Screens.BuddyAt(x, y)) Program.Send(Program.Obj("event", "took_over"));
+                                });
+                            }
                         }
                     }
                 }

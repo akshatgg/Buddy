@@ -4,7 +4,7 @@
 //   typeText    {"pid", "text"}            ->  {"ok": true}
 //   insertText  {"pid", "text", "gen"?, "id"?}  ->  {"via": "uia" | "keys", "verified": true | false | null}
 //   errors      bad_request, not_frontmost, elevated, secure_field, focus_unknown, focus_failed, not_inserted, keys_held,
-//               input_blocked, stale_id, app_busy
+//               input_blocked, stale_id, app_busy, secure_desktop, stopped (the person pressed Esc while it typed)
 //
 // The combo is the Mac's: modifiers and one key joined by "+". Cmd and Command are Ctrl here (a Windows app's shortcuts
 // are the Mac's with Ctrl for Cmd: cmd+t opens a tab, cmd+c copies), Option and Alt are Alt, and "win" is the Windows key.
@@ -93,7 +93,7 @@ namespace BuddyHelper
             if (Front.SurelyRunsAboveUs(pid)) throw new HelperError("elevated", "That app runs as administrator, so I can't type into it.");
             if (Front.EnsureFront(pid) == null) throw new HelperError("not_frontmost", "Could not switch to that app.");
             // Keys the person still holds would turn what is typed into shortcuts.
-            if (!KeyInput.WaitForKeysUp(2000)) throw new HelperError("keys_held", "Let go of the keys, then try again.");
+            if (!KeyInput.WaitForKeysUp(1500)) throw new HelperError("keys_held", "Let go of the keys, then try again.");
         }
 
         // ---- keys
@@ -103,6 +103,7 @@ namespace BuddyHelper
             int pid = Args.Pid(args);
             string combo = Program.Get(args, "combo") as string;
             if (string.IsNullOrEmpty(combo) || combo.Length > 40) throw new HelperError("bad_request", "combo is required");
+            Screens.NeedDesktop();
 
             var modifiers = new List<ushort>();
             string keyName = null;
@@ -156,19 +157,25 @@ namespace BuddyHelper
             int pid = Args.Pid(args);
             string text = Program.Get(args, "text") as string;
             if (string.IsNullOrEmpty(text) || text.Length > 4000) throw new HelperError("bad_request", "text is required");
+            Screens.NeedDesktop();
+            DateTime started = DateTime.UtcNow;
             Ready(pid);
-            TypeKeys(text);
+            TypeKeys(text, started.AddSeconds(27));
             return Program.Obj("ok", true);
         }
 
         /// Types `text` with key events into what has the keyboard, which is now the app: the password check is made
-        /// before every line and every chunk.
-        static void TypeKeys(string text)
+        /// before every line and every chunk. The person's Esc (InputWatch, while the agent has it on) stops it between
+        /// two chunks, and so does 25 seconds, or `latest`: less than the 30 Buddy waits (DEFAULT_TIMEOUTS in src/main/helper.js).
+        static void TypeKeys(string text, DateTime latest)
         {
+            int escapes = InputWatch.EscapeCount;
+            DateTime until = DateTime.UtcNow.AddSeconds(25) < latest ? DateTime.UtcNow.AddSeconds(25) : latest;
             string clean = text.Replace("\r\n", "\n").Replace("\r", "\n").Replace('\t', ' ');
             string[] lines = clean.Split('\n');
             for (int n = 0; n < lines.Length; n++)
             {
+                StopIfAsked(escapes, until);
                 if (FocusSecure()) throw Secure();
                 // Shift+Enter: a new line, which a chat app does not take as Send.
                 if (n > 0) Inject.Chord(VK_RETURN, new List<ushort> { VK_SHIFT });
@@ -176,6 +183,7 @@ namespace BuddyHelper
                 int at = 0;
                 while (at < line.Length)
                 {
+                    StopIfAsked(escapes, until);
                     // Chunks of at most 20 UTF-16 units, never splitting a character.
                     int size = Math.Min(20, line.Length - at);
                     if (size < line.Length - at && char.IsHighSurrogate(line[at + size - 1])) size--;
@@ -192,6 +200,12 @@ namespace BuddyHelper
                     Thread.Sleep(12);
                 }
             }
+        }
+
+        static void StopIfAsked(int escapes, DateTime until)
+        {
+            if (InputWatch.EscapeCount != escapes) throw new HelperError("stopped", "I stopped typing, as you pressed Esc.");
+            if (DateTime.UtcNow > until) throw new HelperError("app_busy", "That app is too slow for me to type there.");
         }
 
         // ---- insertText
@@ -211,6 +225,8 @@ namespace BuddyHelper
             string raw = Program.Get(args, "text") as string;
             if (string.IsNullOrEmpty(raw) || raw.Length > 4000) throw new HelperError("bad_request", "text is required");
             string text = raw.Replace("\r\n", "\n").Replace("\r", "\n");
+            DateTime started = DateTime.UtcNow; // the typing ends before the 30 seconds Buddy waits (DEFAULT_TIMEOUTS in src/main/helper.js)
+            Screens.NeedDesktop();
             if (Front.SurelyRunsAboveUs(pid)) throw new HelperError("elevated", "That app runs as administrator, so I can't type into it.");
             bool hasId = Program.Get(args, "id") is string;
 
@@ -255,6 +271,7 @@ namespace BuddyHelper
             {
                 if (IsSecureStrict(target)) throw Secure();
                 bool set = false;
+                bool immediate = false; // SetValue came back with an error, at once, rather than not at all in time
                 try
                 {
                     set = Uia.Within(3000, delegate()
@@ -265,11 +282,19 @@ namespace BuddyHelper
                         return true;
                     });
                 }
+                catch (HelperError)
+                {
+                    // No answer in time: the app may still apply it.
+                }
                 catch (Exception)
                 {
-                    set = false; // nothing went in: the keys below
+                    immediate = true;
                 }
                 if (set) return Result("uia", Verify(target, text, before, replaced));
+                // It did not come back clean, and a value that went in must never be typed in again: the keys follow only
+                // when it said no at once AND the field, read again, is what it was. Anything else is no answer.
+                Verdict seen = Verify(target, text, before, replaced);
+                if (!immediate || seen != Verdict.Unchanged) return Result("uia", seen);
             }
 
             // The keys, with the app in front, as before. They go where the focus is, so that is where it is read back.
@@ -277,7 +302,7 @@ namespace BuddyHelper
             AutomationElement field = Focused();
             string fieldBefore = field == null || IsSecureStrict(field) ? null : AxAct.ReadValue(field);
             string fieldSelected = field == null || IsSecureStrict(field) ? null : SelectedText(field);
-            TypeKeys(text);
+            TypeKeys(text, started.AddSeconds(27));
             if (field == null || IsSecureStrict(field) || !Uia.HasFocus(field)) return Result("keys", Verdict.Unknown);
             switch (Verify(field, text.Replace("\t", " "), fieldBefore, fieldSelected))
             {

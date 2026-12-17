@@ -36,12 +36,17 @@ fun interface AppOpening {
  * "Open YouTube": the home-screen app of that name (the same rule as for people, shared/message-pick.js), started at
  * once. Two to four that fit ask which one; none or too many say so. Nothing else is opened.
  */
-class AppOpener(private val launcher: Launcher) : AppOpening {
+class AppOpener(
+    private val launcher: Launcher,
+    /** A reason not to open this app, in words for the person, or null: asked after the app is chosen and before it is started. */
+    private val vet: (LauncherApp) -> String? = { null },
+) : AppOpening {
     override suspend fun open(asked: String): Opened {
         val apps = launcher.apps()
         val pick = pickChat(asked, apps.map { it.label })
         if (pick !is Pick.One) return Opened.Say(appLine(asked, pick, "phone")!!, none = pick == Pick.None)
         val app = apps.first { it.label == pick.name }
+        vet(app)?.let { return Opened.Say(it) }
         return try {
             launcher.start(app)
             Opened.Done(app.label)

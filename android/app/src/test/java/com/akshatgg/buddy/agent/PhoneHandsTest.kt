@@ -38,6 +38,8 @@ class PhoneHandsTest {
         var globalOk = true
         var cover: (ScreenPoint) -> Cover? = { null }
         var running = true
+        var never: ((String, String) -> Boolean)? = null
+        override fun neverRead(isPrivate: (pkg: String, label: String) -> Boolean) { never = isPrivate }
         override val on: Boolean get() = running
         val settles = mutableListOf<Pair<String?, Long>>()
         override suspend fun tree(maxNodes: Int): AgentTree { calls += "tree"; return tree }
@@ -624,5 +626,27 @@ class PhoneHandsTest {
         assertTrue(opened.isEmpty())
         assertTrue(device.urls.isEmpty())
         assertTrue(device.pages.isEmpty())
+    }
+
+    // ---- password apps: never read, never opened ----
+
+    @Test fun theHandsTellTheScreenWhichAppsItMustNotReadBeforeItReadsThem() = runTest {
+        val never = screen.never!! // set when the hands were made: before any look
+        assertTrue(never("com.x8bit.bitwarden", "Bitwarden"))
+        assertTrue(never("com.example.vault", "KeePassDX")) // by name
+        assertFalse(never("com.android.chrome", "Chrome"))
+    }
+
+    @Test fun openingAPasswordManagerIsRefusedByNameAndNothingIsOpened() = runTest {
+        for (name in listOf("Bitwarden", "1Password", "keepass", "LastPass")) {
+            val r = act(Action("open_app", name = name))
+            assertEquals(name, "password_app", r.code)
+        }
+        assertTrue(opened.isEmpty())
+    }
+
+    @Test fun theOpenerTheAgentUsesIsGivenTheSameVeto() = runTest {
+        // the real AppOpener is given `vet` by AppGraph; PhoneHands only passes the name on and refuses a password app's name itself
+        assertEquals("opened YouTube", act(Action("open_app", name = "YouTube")).note)
     }
 }

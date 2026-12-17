@@ -155,7 +155,7 @@ fun SettingsScreen(model: SettingsModel, ai: AiFormModel, section: SectionReques
     val context = LocalContext.current
     val scroll = rememberScrollState()
     val tops = remember { mutableStateMapOf<String, Int>() }
-    var disclosing by rememberSaveable { mutableStateOf(false) } // Buddy can type for you: its disclosure is up
+    var disclosing by rememberSaveable { mutableStateOf(false) } // Buddy can see and use your phone: its disclosure is up
 
     LaunchedEffect(Unit) { model.refreshFree() }
     DisposableEffect(Unit) { onDispose { model.leaveSettings() } } // leaving Settings ends a running Only my voice setup
@@ -398,7 +398,7 @@ private fun Avatar(user: User?) {
 }
 
 /**
- * Buddy can type for you: an Accessibility service that only Android's settings turn on or off, through which Buddy
+ * Buddy can see and use your phone: an Accessibility service that only Android's settings turn on or off, through which Buddy
  * puts its text into the box the person types in, reads that box when they ask, looks at it, and looks for "@buddy" in
  * it as they type (Fix where I type). Turn on shows the disclosure first; Turn off opens those settings.
  */
@@ -406,7 +406,7 @@ private fun Avatar(user: User?) {
 private fun LookRow(on: Boolean, turnOn: () -> Unit, turnOff: () -> Unit) {
     Row(Modifier.rowPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
-            Text("Buddy can type for you")
+            Text("Buddy can see and use your phone")
             Text(
                 if (on) {
                     "On. Buddy reads or writes only the box you ask it about, or the one you type @buddy in. With \"Use my phone for me\" on, it also reads and uses your apps, but only for a job you asked it to do."
@@ -433,7 +433,7 @@ private fun TagRow(state: SettingsState, onChange: (Boolean) -> Unit) {
             Text("Fix where I type (@buddy)")
             Text(tagExplanation(state.name, state.characterId), color = colors.muted, style = MaterialTheme.typography.bodySmall)
             if (state.tagOn && !state.lookOn) {
-                Text("It needs Buddy can type for you, above.", color = colors.muted, style = MaterialTheme.typography.bodySmall)
+                Text("It needs Buddy can see and use your phone, above.", color = colors.muted, style = MaterialTheme.typography.bodySmall)
             }
             // Where it got to last time: when @buddy does nothing in an app, this says where it stopped there.
             val last by TagTrace.last.collectAsState()
@@ -451,7 +451,7 @@ private fun TagRow(state: SettingsState, onChange: (Boolean) -> Unit) {
 
 /**
  * Use my phone for me: Buddy taps, swipes and types in the person's apps for a job they ask for in the chat. Off until the person turns
- * it on, and it cannot be turned on until Buddy can type for you (Accessibility) is. The first job asks once more, in the chat.
+ * it on, and it cannot be turned on until Buddy can see and use your phone (Accessibility) is. The first job asks once more, in the chat.
  */
 @Composable
 private fun AgentRow(state: SettingsState, onChange: (Boolean) -> Unit) {
@@ -460,13 +460,13 @@ private fun AgentRow(state: SettingsState, onChange: (Boolean) -> Unit) {
         Column(Modifier.weight(1f)) {
             Text("Use my phone for me")
             Text(
-                "Ask Buddy to do something on your phone (\"open Settings and turn on Bluetooth\") and it taps, swipes and types in your apps until it is done. It always asks before sending, paying, deleting or changing settings, never touches passwords, and stops when you say stop, tap the head or touch the screen.",
+                "Ask Buddy to do something on your phone (\"open Settings and turn on Bluetooth\") and it taps, swipes and types in your apps until it is done. It asks before sending, paying, deleting or changing settings (and before every tap in the banking and payment apps it knows), never types into a password box or opens a password manager app it knows, and stops when you say stop, tap the head or touch the screen.",
                 color = colors.muted,
                 style = MaterialTheme.typography.bodySmall,
             )
             if (!state.lookOn) {
                 Text(
-                    if (state.agentOn) "It needs Buddy can type for you, above, which is off now." else "Turn on Buddy can type for you, above, first.",
+                    if (state.agentOn) "It needs Buddy can see and use your phone, above, which is off now." else "Turn on Buddy can see and use your phone, above, first.",
                     color = colors.muted,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -589,7 +589,7 @@ private fun MyVoiceRow(state: SettingsState, onChange: (Boolean) -> Unit, redo: 
 }
 
 /**
- * Android blocked Buddy can type for you ("Restricted setting"), as it does for an app that did not come from an app
+ * Android blocked Buddy can see and use your phone ("Restricted setting"), as it does for an app that did not come from an app
  * store: how to unlock it, once, on Buddy's App info page.
  */
 @Composable

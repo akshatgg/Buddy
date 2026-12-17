@@ -111,6 +111,25 @@ class ServiceHands(
 
     private fun off() = BuddyError("no_accessibility", ScreenActResult.NOTES.getValue("no_accessibility"))
 
+    /**
+     * A phone job begins (`true`) or ends (`false`). The clicks, scrolls and window changes of every app are listened to only while it
+     * runs (JobEvents), and what a job saw (the looks and their nodes) is let go of when it ends.
+     */
+    fun working(on: Boolean) {
+        try {
+            val info = service.serviceInfo
+            if (info != null) {
+                info.eventTypes = if (on) JobEvents.during(info.eventTypes) else JobEvents.after(info.eventTypes)
+                service.serviceInfo = info
+            }
+        } catch (e: RuntimeException) { /* the service is going away */ }
+        if (!on) {
+            looks.clear()
+            lastRead = emptySet()
+            before = null
+        }
+    }
+
     /** The service is going away: give the nodes back, and refuse everything from now on (a job that still holds these hands is told so). */
     fun close() {
         closed = true
@@ -119,9 +138,29 @@ class ServiceHands(
 
     // ----- looking -----
 
+    @Volatile
+    private var isPrivate: (String, String) -> Boolean = { _, _ -> false }
+
+    override fun neverRead(isPrivate: (pkg: String, label: String) -> Boolean) {
+        this.isPrivate = isPrivate
+    }
+
     override suspend fun tree(maxNodes: Int): AgentTree {
         if (closed) throw off()
-        val plan = withContext(Dispatchers.Main) { prepare() }
+        val prepared = withContext(Dispatchers.Main) { prepare() }
+        // A password manager's windows are not walked at all: the check is before the walk, not after it (what is not read cannot be kept).
+        val labels = HashMap<String, String>()
+        val (allowed, frontPrivate) = AgentNodes.withoutPrivate(prepared.plan) { pkg -> isPrivate(pkg, labels.getOrPut(pkg) { labelOf(pkg) }) }
+        val wanted = allowed.picks.map { it.win.index }.toSet()
+        prepared.roots.forEach { if (it.index !in wanted) release(it.node) }
+        val plan = Prepared(allowed, prepared.roots.filter { it.index in wanted }, prepared.screen)
+        if (frontPrivate) {
+            lastRead = emptySet()
+            val gen = looks.nextGen()
+            val pkg = plan.plan.activePkg.orEmpty()
+            looks.add(Look(gen, pkg, emptyMap(), emptyMap()))
+            return AgentTree(gen, pkg, labels[pkg] ?: labelOf(pkg), "", emptyList(), null, false, false, plan.plan.keyboardUp, plan.screen.first, plan.screen.second)
+        }
         val roots = plan.roots
         val walked = withContext(Dispatchers.Default) { AgentNodes.walk(source, roots.map { WindowRoot(it.node, it.kind, it.title) }, maxNodes) }
         val gen = looks.nextGen()
@@ -138,7 +177,7 @@ class ServiceHands(
         )
     }
 
-    private class Root(val node: AccessibilityNodeInfo, val kind: WindowKind, val title: String)
+    private class Root(val node: AccessibilityNodeInfo, val kind: WindowKind, val title: String, val index: Int)
 
     private class Prepared(val plan: WindowPlan, val roots: List<Root>, val screen: Pair<Int, Int>)
 
@@ -193,7 +232,7 @@ class ServiceHands(
         val plan = AgentNodes.planWindows(facts, buddyPkg, screen.first, screen.second)
         val picked = plan.picks.map { it.win.index }.toSet()
         rootOf.forEach { (i, node) -> if (i !in picked) release(node) }
-        val roots = plan.picks.mapNotNull { p -> rootOf[p.win.index]?.let { Root(it, p.kind, p.win.title) } }
+        val roots = plan.picks.mapNotNull { p -> rootOf[p.win.index]?.let { Root(it, p.kind, p.win.title, p.win.index) } }
         return Prepared(plan, roots, screen)
     }
 

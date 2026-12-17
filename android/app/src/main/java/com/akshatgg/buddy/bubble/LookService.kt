@@ -34,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Buddy's one Accessibility service, turned on by the person in Android's settings after Settings' disclosure
@@ -82,6 +83,8 @@ class LookService : AccessibilityService() {
         val settings = graph.settings
         val mine = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = mine
+        // The clicks, scrolls and window changes of other apps are listened to (and what a job saw is kept) only while a job runs.
+        mine.launch { AgentStop.active.collect { hands.working(it) } }
         tags = TagFlow(
             scope = mine,
             box = graph.typeIn,

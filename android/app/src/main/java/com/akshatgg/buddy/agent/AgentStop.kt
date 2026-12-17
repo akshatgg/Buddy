@@ -2,6 +2,9 @@ package com.akshatgg.buddy.agent
 
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
@@ -26,16 +29,23 @@ object AgentStop {
 
     val requests: SharedFlow<Reason> = flow.asSharedFlow()
 
+    private val state = MutableStateFlow(false)
+
+    /** Whether a job runs: the Accessibility service listens to more events, and keeps its looks, only while it does. */
+    val active: StateFlow<Boolean> = state.asStateFlow()
+
     val running: Boolean @Synchronized get() = jobs > 0
 
     @Synchronized
     fun jobStarted() {
         jobs++
+        state.value = true
     }
 
     @Synchronized
     fun jobEnded() {
         if (jobs > 0) jobs--
+        state.value = jobs > 0
     }
 
     /** Asks the running job to stop. False when none is running. */

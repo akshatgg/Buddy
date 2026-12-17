@@ -35,14 +35,14 @@ private fun textOf(intent: Intent): String {
 // Only a selection the app lets Buddy change can be replaced, and only when the app waits for the fixed text (`waiting`:
 // it started the sheet for a result). Compose's text menu, in Buddy's own boxes and in other apps, starts it without
 // waiting, so Replace would change nothing there. Shared or read-only text can only be copied (or put in the box through
-// "Buddy can type for you"), and so can text whose read-only flag cannot be read.
+// "Buddy can see and use your phone"), and so can text whose read-only flag cannot be read.
 private fun replaceable(intent: Intent, waiting: Boolean) = waiting && intent.action == Intent.ACTION_PROCESS_TEXT &&
     runCatching { intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false) }.getOrNull() == false
 
 /**
  * "Fix with Buddy" in any app's text menu, and Share → Buddy: the chat, as in the panel, over that app, with the text
  * as its selection (↩ in an empty box fixes it). Replace hands the fixed text back to the app, which puts it in place
- * of the selection, when the app allows it; otherwise the text goes in through "Buddy can type for you", or is copied.
+ * of the selection, when the app allows it; otherwise the text goes in through "Buddy can see and use your phone", or is copied.
  * It opens in the task of the app that asked, so it closes when it steps aside (its chat ends with it).
  */
 class FixActivity : ComponentActivity(), ChatHost {

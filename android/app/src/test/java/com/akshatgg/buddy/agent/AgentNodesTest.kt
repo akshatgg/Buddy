@@ -635,6 +635,44 @@ class AgentNodesPlanTest {
     }
 }
 
+class AgentNodesPrivateTest {
+    private val full = PxRect(0, 0, 1080, 2400)
+    private fun app(i: Int, pkg: String, layer: Int, b: PxRect = full, active: Boolean = false) = WinFacts(i, WinType.APP, layer, active, active, b, pkg)
+    private val isPrivate = { pkg: String -> pkg == "com.x8bit.bitwarden" }
+    private fun plan(vararg w: WinFacts) = AgentNodes.planWindows(w.toList(), "com.akshatgg.buddy", 1080, 2400)
+
+    @Test fun aPasswordAppInFrontIsNotWalkedAtAllAndItIsSaid() {
+        val (kept, front) = AgentNodes.withoutPrivate(plan(app(0, "com.x8bit.bitwarden", 1, active = true)), isPrivate)
+        assertTrue(front)
+        assertTrue(kept.picks.isEmpty())
+        assertEquals("com.x8bit.bitwarden", kept.activePkg) // the look still says whose app it is
+    }
+
+    @Test fun aPasswordAppsOverlayOverAnotherAppIsLeftOutAndTheAppIsKept() {
+        val overlay = WinFacts(1, WinType.SYSTEM, 5, true, true, PxRect(0, 600, 1080, 2000), "com.x8bit.bitwarden") // a big system window of the vault
+        val p = plan(app(0, "com.chat", 1), overlay)
+        assertEquals(listOf(1, 0), p.picks.map { it.win.index }) // the planner would walk it first, as it does a shade
+        val (kept, front) = AgentNodes.withoutPrivate(p, isPrivate)
+        assertFalse(front)
+        assertEquals(listOf(0), kept.picks.map { it.win.index })
+        assertEquals("com.chat", kept.activePkg)
+    }
+
+    @Test fun aPasswordAppPopupThatIsTheActiveWindowIsTheFrontAndNothingIsWalked() {
+        val p = plan(app(0, "com.chat", 1), app(1, "com.x8bit.bitwarden", 2, PxRect(100, 400, 980, 1400), active = true))
+        val (kept, front) = AgentNodes.withoutPrivate(p, isPrivate)
+        assertTrue(front)
+        assertTrue(kept.picks.isEmpty())
+    }
+
+    @Test fun nothingPrivateChangesNothing() {
+        val p = plan(app(0, "com.chat", 1, active = true))
+        val (kept, front) = AgentNodes.withoutPrivate(p, isPrivate)
+        assertFalse(front)
+        assertEquals(p, kept)
+    }
+}
+
 class AgentNodesDecisionsTest {
     @Test fun pressGoesToTheNodeThenTheNearestClickableParentWithinFour() {
         assertEquals(0, AgentNodes.pressTarget(listOf(true, true)))

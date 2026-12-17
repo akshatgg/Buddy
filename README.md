@@ -68,11 +68,11 @@ or use Share → Buddy: the chat opens with your selection, and **Replace** puts
 fix back where the app allows it. There is no Admin on the phone; the admin works
 from the Mac. Sign-in and free mode use the same server.
 
-Optional: **Buddy can type for you** (Settings → Buddy). It is an Accessibility
+Optional: **Buddy can see and use your phone** (Settings → Buddy). It is an Accessibility
 service. With it on, Buddy puts its text into the box you are typing in (with
 Undo), reads that box when you ask it to ("fix my English"), and the head turns
 toward the box as the Mac's head follows the pointer. It reads only the box you
-ask about, only when you ask, never a password box, and keeps nothing. Without it,
+ask about, only when you ask, never a password box, and keeps nothing. With "Use my phone for me" on it also reads the screen and taps, swipes and types in other apps for a job you ask for; it asks before sending, paying, deleting or changing settings, never opens a password manager app it knows, and keeps nothing after the job. Without it,
 Buddy's text is copied for you to paste, or shared. Android's Accessibility
 settings turn it on and off. Google Play restricts Accessibility services, so it
 needs Play's Accessibility declaration before the app is published there.

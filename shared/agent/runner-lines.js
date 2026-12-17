@@ -39,7 +39,7 @@ const RUNNER_LINES = Object.freeze({
   },
   android: {
     off: 'Using your phone is off. Turn on "Use my phone for me" in Settings.',
-    consent: 'I will tap and type in your apps for you. I always ask before deleting, paying, sending or changing settings. Okay?',
+    consent: 'I will tap and type in your apps for you. I ask before deleting, paying, sending or changing settings, and before every tap in the banking and payment apps I know. You can stop me any time. Okay?',
     declined: "Okay, I won't.",
     freeWeak: "The free AI can't use your phone. Add your own key in Settings.",
     busy: "I'm busy with a job. Say stop first.",

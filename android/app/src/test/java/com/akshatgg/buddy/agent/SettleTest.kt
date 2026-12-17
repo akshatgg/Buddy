@@ -184,3 +184,18 @@ class AgentStopTest {
         assertFalse(AgentStop.running)
     }
 }
+
+class AgentStopActiveTest {
+    @org.junit.Test fun theStateSaysWhetherAJobRunsSoThatTheServiceListensAndForgetsOnlyThen() {
+        org.junit.Assert.assertFalse(AgentStop.active.value)
+        AgentStop.jobStarted()
+        org.junit.Assert.assertTrue(AgentStop.active.value)
+        AgentStop.jobStarted()
+        AgentStop.jobEnded()
+        org.junit.Assert.assertTrue(AgentStop.active.value)
+        AgentStop.jobEnded()
+        org.junit.Assert.assertFalse(AgentStop.active.value)
+        AgentStop.jobEnded() // an extra end never goes below none
+        org.junit.Assert.assertFalse(AgentStop.active.value)
+    }
+}

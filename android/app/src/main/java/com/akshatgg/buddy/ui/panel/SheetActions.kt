@@ -14,7 +14,7 @@ import com.akshatgg.buddy.notify.BuddyNotifications
 import com.akshatgg.buddy.ui.MainActivity
 
 // MainActivity scrolls Settings to this section: where a key, a model or free mode is set; the account; Buddy on and
-// "Buddy can type for you".
+// "Buddy can see and use your phone".
 private const val SECTION = "section"
 private val AI_ERRORS = setOf("no_key", "bad_key", "no_credit", "bad_model", "no_vision", "need_key", "free_off")
 
@@ -42,7 +42,7 @@ internal fun Context.openSettingsFor(code: String?) {
     // their own.
     val android = when (code) {
         "no_microphone", "no_contacts", "no_calls", "no_call_log" -> listOf(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
-        "no_accessibility" -> listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) // as Settings' "Buddy can type for you"
+        "no_accessibility" -> listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) // as Settings' "Buddy can see and use your phone"
         "no_notifs" -> notificationAccessPages()
         else -> emptyList()
     }

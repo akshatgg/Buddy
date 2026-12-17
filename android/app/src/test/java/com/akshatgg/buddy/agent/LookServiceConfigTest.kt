@@ -1,5 +1,6 @@
 package com.akshatgg.buddy.agent
 
+import android.view.accessibility.AccessibilityEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,13 +33,27 @@ class LookServiceConfigTest {
         assertTrue("flagReportViewIds" in flags)
     }
 
-    @Test fun itHearsWhatSettlingAndTheTookOverGuessNeed() {
+    @Test fun itHearsOnlyTheTypingHelpsEventsAllTheTimeAndTheJobsOnlyWhileAJobRuns() {
         val types = attr("accessibilityEventTypes")!!.split('|').toSet()
-        val need = setOf(
-            "typeViewFocused", "typeViewTextChanged", "typeViewTextSelectionChanged", "typeWindowStateChanged",
-            "typeWindowContentChanged", "typeViewClicked", "typeViewLongClicked", "typeViewScrolled", "typeWindowsChanged",
+        // always: the text box events, and the window events the head and Fix where I type need
+        assertEquals(
+            setOf("typeViewFocused", "typeViewTextChanged", "typeViewTextSelectionChanged", "typeWindowStateChanged", "typeWindowContentChanged"),
+            types,
         )
-        assertEquals(need, types)
+        // the clicks, long clicks, scrolls and window changes of every app are asked for by the service only while a job runs (JobEvents)
+        for (job in listOf("typeViewClicked", "typeViewLongClicked", "typeViewScrolled", "typeWindowsChanged")) assertFalse(job, job in types)
+    }
+
+    @Test fun theJobsEventsAreAddedForAJobAndTakenAwayAfterWithoutTouchingTheOthers() {
+        val base = JobEvents.fromNames(attr("accessibilityEventTypes")!!.split('|'))
+        val during = JobEvents.during(base)
+        assertTrue(during and AccessibilityEvent.TYPE_VIEW_CLICKED != 0)
+        assertTrue(during and AccessibilityEvent.TYPE_VIEW_LONG_CLICKED != 0)
+        assertTrue(during and AccessibilityEvent.TYPE_VIEW_SCROLLED != 0)
+        assertTrue(during and AccessibilityEvent.TYPE_WINDOWS_CHANGED != 0)
+        assertEquals(base, JobEvents.after(during))
+        assertEquals(during, JobEvents.during(during)) // twice is the same
+        assertTrue(base and AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED != 0) // the typing help's own are never taken away
     }
 
     private fun description(): String =
@@ -50,10 +65,22 @@ class LookServiceConfigTest {
         for (words in listOf(
             "reads the screen", "takes screenshots", "taps, swipes and types in your apps", "Use my phone for me",
             "Nothing is read or sent unless you ask", "asks before sending, paying, deleting or changing settings",
-            "never types passwords or opens password apps", "nothing is kept",
+            "before every tap in the banking and payment apps it knows", "never types into a password box",
+            "password manager apps it knows", "stop it any time", "cleared when the job ends", "nothing is kept",
         )) {
             assertTrue("the disclosure says: $words", text.contains(words))
         }
+    }
+
+    @Test fun theDisclosureDoesNotPromiseWhatIsNotTrue() {
+        val text = description()
+        assertFalse("it cannot know every app", text.contains("always asks"))
+        assertFalse(text.contains("never opens"))
+    }
+
+    @Test fun theServiceIsNamedForWhatItDoesNotJustTyping() {
+        assertTrue(strings.contains("<string name=\"look_service_label\">Buddy can see and use your phone</string>"))
+        assertFalse(strings.contains("type for you"))
     }
 
     @Test fun theDisclosureStillCoversTheTypingHelp() {

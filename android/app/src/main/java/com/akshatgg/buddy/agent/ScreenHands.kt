@@ -131,6 +131,12 @@ interface ScreenHands {
     val on: Boolean get() = true
 
     /**
+     * Apps that must not be read: `isPrivate(package, label)` says so. The hands ask it before they walk a window, so what a password
+     * manager shows is never read at all (not read and thrown away): its window gets no elements, and the look says whose it is.
+     */
+    fun neverRead(isPrivate: (pkg: String, label: String) -> Boolean) {}
+
+    /**
      * Reads the screen: the app in front, its dialogs and menus, and the notification shade when it is open, within
      * `maxNodes` and a time budget. Gives ids ("e1"…) for the next acts: good with this gen, for the last 8 looks. A
      * password field is there (`secure`) with no value, and what is under it is not read. Throws BuddyError

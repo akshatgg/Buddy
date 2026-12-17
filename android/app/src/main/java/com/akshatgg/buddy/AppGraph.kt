@@ -12,11 +12,13 @@ import com.akshatgg.buddy.agent.AgentBridge
 import com.akshatgg.buddy.agent.AgentPrompt
 import com.akshatgg.buddy.agent.AgentSwitch
 import com.akshatgg.buddy.agent.AndroidPhoneDevice
+import com.akshatgg.buddy.agent.AppRef
 import com.akshatgg.buddy.agent.PhoneAgent
 import com.akshatgg.buddy.agent.PhoneHands
 import com.akshatgg.buddy.agent.PhoneJobs
 import com.akshatgg.buddy.agent.RouterBrain
 import com.akshatgg.buddy.agent.RunnerLines
+import com.akshatgg.buddy.agent.Safety
 import com.akshatgg.buddy.agent.ScreenHands
 import com.akshatgg.buddy.agent.ServiceHands
 import com.akshatgg.buddy.bubble.Mood
@@ -159,7 +161,10 @@ class AppGraph(
             hands = {
                 val screen = ScreenHands.current()
                 (screen as? ServiceHands)?.legacyShots = legacy
-                PhoneHands(screen, shared.agent, AppOpener(launcher), AndroidPhoneDevice(appContext))
+                // The agent's opener never starts a password manager (the chat's own "open Bitwarden" is the person's own request: not this).
+                val safety = Safety(shared.agent.safety)
+                val opener = AppOpener(launcher, vet = { app -> if (safety.isPasswordApp(AppRef(app.label, app.pkg))) "I don't open password apps." else null })
+                PhoneHands(screen, shared.agent, opener, AndroidPhoneDevice(appContext))
             },
             ui = agentBridge,
             lock = lock,
@@ -191,10 +196,10 @@ class AppGraph(
     val keySaver = KeySaver(settings, secrets, providers)
     val memory = Memory(kv, MemorySync(shared))
 
-    /** Whether Buddy can type for you (LookService) is on in Android's Accessibility settings. */
+    /** Whether Buddy can see and use your phone (LookService) is on in Android's Accessibility settings. */
     val lookEnabled: () -> Boolean = { LookService.isEnabled(context) }
 
-    /** Whether Android may block Buddy can type for you until restricted settings are allowed (mayBeRestricted). */
+    /** Whether Android may block Buddy can see and use your phone until restricted settings are allowed (mayBeRestricted). */
     val lookMayBeBlocked: Boolean by lazy { mayBeRestricted(Build.VERSION.SDK_INT, context.installer()) }
 
     /** A Voice for a screen with a 🎤: PCM from the microphone in memory, written down by Buddy's server (voice/Voice.kt). */
@@ -315,7 +320,7 @@ class AppGraph(
     /** How the panel and the Fix sheet ask the AI: through the router, unless a test answers instead. */
     val ask: suspend (Action, AskInput) -> Answer = ask ?: router::ask
 
-    /** Buddy can type for you: the box the person types in, through LookService. */
+    /** Buddy can see and use your phone: the box the person types in, through LookService. */
     val typeIn: TypeIn = ServiceTypeIn(appContext)
 
     /** Message a friend: who is on WhatsApp in the phone's contacts, and their chat (message/WhatsApp.kt). */

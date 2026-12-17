@@ -63,7 +63,7 @@ class AppSettings(private val kv: KeyValue) {
 
     /**
      * Fix where I type: "@buddy" (or the buddy's name) typed after some text in any app has Buddy rewrite it in place
-     * (typing/TagFlow.kt). It needs Buddy can type for you (LookService) too.
+     * (typing/TagFlow.kt). It needs Buddy can see and use your phone (LookService) too.
      */
     var tagOn: Boolean
         get() = flag("tagOn", true)
@@ -71,7 +71,7 @@ class AppSettings(private val kv: KeyValue) {
 
     /**
      * "Use my phone for me": Buddy may tap, swipe and type in the person's apps for a job they ask for in the chat. Off until the
-     * person turns it on (and it does nothing while Buddy can type for you, the Accessibility service, is off).
+     * person turns it on (and it does nothing while Buddy can see and use your phone, the Accessibility service, is off).
      */
     var agentOn: Boolean
         get() = flag("agentOn", false)
@@ -82,7 +82,7 @@ class AppSettings(private val kv: KeyValue) {
         get() = flag("agentAgreed", false)
         set(v) = kv.putString("agentAgreed", v.toString())
 
-    /** Buddy can type for you was asked for (off to Android's Accessibility settings) and is not on yet. */
+    /** Buddy can see and use your phone was asked for (off to Android's Accessibility settings) and is not on yet. */
     var lookAsked: Boolean
         get() = flag("lookAsked", false)
         set(v) = kv.putString("lookAsked", v.toString())

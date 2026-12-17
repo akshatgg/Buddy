@@ -490,6 +490,17 @@ object AgentNodes {
     }
 
     /**
+     * `plan` without the windows of apps that must not be read (`isPrivate(package)`): they are not walked. The second answer is whether
+     * the app in front is one (then nothing at all is walked, and the look only says whose app it is).
+     */
+    fun withoutPrivate(plan: WindowPlan, isPrivate: (String) -> Boolean): Pair<WindowPlan, Boolean> {
+        val front = plan.activePkg?.let(isPrivate) == true
+        if (front) return plan.copy(picks = emptyList()) to true
+        val kept = plan.picks.filter { it.win.pkg?.let(isPrivate) != true }
+        return (if (kept.size == plan.picks.size) plan else plan.copy(picks = kept)) to false
+    }
+
+    /**
      * Where a press goes: the index in `clickable` (the node first, then its parents, nearest first) of the first one
      * that can be clicked, looking at most CLICKABLE_PARENTS parents up. Null: none; a tap at the centre is used.
      */

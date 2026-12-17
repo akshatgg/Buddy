@@ -65,7 +65,7 @@ internal fun tagExplanation(name: String, characterId: String): String {
 
 /** Forget everything asks once more first, as the desktop does. */
 /**
- * Whether Android may block Buddy can type for you ("Restricted setting"): from Android 13 it does for an app that did
+ * Whether Android may block Buddy can see and use your phone ("Restricted setting"): from Android 13 it does for an app that did
  * not come from an app store, until the person allows restricted settings on the app's App info page, once.
  */
 internal fun mayBeRestricted(sdk: Int, installer: String?): Boolean = sdk >= 33 && installer != PLAY_STORE
@@ -74,11 +74,11 @@ private const val PLAY_STORE = "com.android.vending"
 
 /** What to do in Android's Accessibility settings, said before they open; with what to do if Android blocks it. */
 internal fun lookSteps(mayBeBlocked: Boolean): String {
-    val steps = "Next: tap Downloaded apps (or Installed apps), then Buddy can type for you, and turn it on."
+    val steps = "Next: tap Downloaded apps (or Installed apps), then Buddy can see and use your phone, and turn it on."
     return if (mayBeBlocked) "$steps If Android says \"Restricted setting\", come back here: Buddy shows you how to unlock it, once." else steps
 }
 
-/** How to unlock Buddy can type for you once Android has blocked it ("Restricted setting"), on Buddy's App info page. */
+/** How to unlock Buddy can see and use your phone once Android has blocked it ("Restricted setting"), on Buddy's App info page. */
 internal val UNLOCK_STEPS = listOf(
     "Tap Open App info below.",
     "Tap ⋮ at the top right, then Allow restricted settings, and confirm. (Not there? Tap Buddy once in Accessibility first.)",
@@ -345,7 +345,7 @@ class SettingsModel(
         say(Line.BUDDY, Status("Saved ✓", Tone.GOOD))
     }
 
-    /** Use my phone for me: Buddy may tap and type in the person's apps for a job they ask for. Only while Buddy can type for you is on. */
+    /** Use my phone for me: Buddy may tap and type in the person's apps for a job they ask for. Only while Buddy can see and use your phone is on. */
     fun setAgentOn(on: Boolean) {
         if (on && !lookEnabled()) return // the Accessibility service first (the switch shows that)
         settings.agentOn = on

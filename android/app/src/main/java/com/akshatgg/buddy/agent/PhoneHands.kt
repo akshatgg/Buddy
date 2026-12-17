@@ -77,6 +77,11 @@ class PhoneHands(
 ) : Hands {
     private val safety = Safety(data.safety)
 
+    init {
+        // A password manager's screen is never read: the hands are told before their first look, and skip its windows before walking them.
+        screen.neverRead { pkg, label -> safety.isPasswordApp(AppRef(label, pkg)) }
+    }
+
     /** The last picture: its map to the screen decides what a point of it is, and `zoom` cuts from it. */
     private var last: Shot? = null
     private var zoomed: Pair<Shot, Long>? = null
@@ -251,7 +256,7 @@ class PhoneHands(
         val gen = o.gen
         fun id() = a.id.orEmpty()
         return when (a.type) {
-            "open_app" -> when (val r = apps.open(a.name.orEmpty())) {
+            "open_app" -> if (safety.isPasswordApp(AppRef(a.name, null))) failed("password_app", "I don't open password apps.") else when (val r = apps.open(a.name.orEmpty())) {
                 is Opened.Done -> ActResult(true, note = "opened ${r.label}")
                 is Opened.Say -> failed("no_app", r.line)
             }

@@ -122,7 +122,7 @@ private const val ON_THE_MAC = "I can use apps for you on the Mac for now." // s
 private const val JOB_BUSY = "I'm busy with a job. Say stop first."
 private const val JOB_WORKING = "On it…"
 private const val NO_SEND = "I can't press Send on Android. Press Send yourself."
-private const val NO_TYPE = "Turn on \"Buddy can type for you\" in Settings to let me read your box."
+private const val NO_TYPE = "Turn on \"Buddy can see and use your phone\" in Settings to let me read your box."
 private const val NO_BOX = "Tap in the box you are writing in, then open me again."
 private const val EMPTY_BOX = "That box looks empty."
 private const val NO_PICTURE = "I need a picture of your screen for that. Ask me again and allow it."
@@ -156,7 +156,7 @@ private data class PutRecord(val before: String, val beforeCursor: Int, val edit
 /**
  * The panel as a chat, as the Mac's actions.js on a phone (the chat panel design, and the Android chat design §2-§3):
  * the person's messages and the buddy's answers, the "box" and "screen" second steps, doing it in the app through
- * "Buddy can type for you" (TypeIn) with Undo, what Buddy learns about the person (Facts), and errors with Try again.
+ * "Buddy can see and use your phone" (TypeIn) with Undo, what Buddy learns about the person (Facts), and errors with Try again.
  * A message to someone on WhatsApp (Messaging) is a card that is sent only when the person presses Send on it; an app
  * the person names (AppOpening) is opened at once. A phone call (PhoneCalling) or a WhatsApp call (WhatsAppCalling) is
  * a card too: nobody is called until the person presses Call on it. "Who is calling?" and "any missed calls?"
@@ -1103,7 +1103,7 @@ class PanelModel(
 
     /**
      * Put a buddy's text in the app: handed back to the app that gave the selection when it takes it, else through
-     * "Buddy can type for you", with the panel out of the way. When it cannot go in, it is copied and the bubble says
+     * "Buddy can see and use your phone", with the panel out of the way. When it cannot go in, it is copied and the bubble says
      * how to paste it. `again`: a new version of the last text put in, which takes its place while it can be undone.
      * True when it went in.
      */
@@ -1324,7 +1324,7 @@ class PanelModel(
          * Errors whose fix is in Settings, as the Mac's: no key yet, a key that was refused, an account out of credit,
          * a model that cannot be used; signed out, today's free requests used up with own keys allowed but none saved,
          * free mode turned off, a copy of Buddy that cannot sign in; Buddy off (no picture of the screen without it);
-         * "Buddy can type for you" off; the microphone or the contacts not allowed (the app's own Android settings);
+         * "Buddy can see and use your phone" off; the microphone or the contacts not allowed (the app's own Android settings);
          * the call permission not allowed (the same); the call log not allowed (the same); Notification access off;
          * Buddy off in Android's Accessibility settings, so it cannot press WhatsApp's Send. They come with "Open Settings".
          */

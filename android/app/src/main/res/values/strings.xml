@@ -6,9 +6,9 @@
     <string name="bubble_turn_off">Turn off</string>
     <string name="claude_label">Claude Code</string>
     <string name="claude_shortcut_short">Claude</string>
-    <string name="look_service_label">Buddy can type for you</string>
+    <string name="look_service_label">Buddy can see and use your phone</string>
     <string name="notifs_service_label">Buddy can read your notifications</string>
-    <string name="look_service_description">Buddy uses Android\'s Accessibility to see where the box you are typing in is, so that the head can look at it; to read or fill that box when you ask; and to spot @buddy when Fix where I type is on (never in a password box). When \"Use my phone for me\" is on and you ask Buddy to do something, Buddy also reads the screen of the app you are in, takes screenshots, and taps, swipes and types in your apps for you, until the job is done or you stop it. Nothing is read or sent unless you ask. It always asks before sending, paying, deleting or changing settings, and never types passwords or opens password apps. What it reads goes only to your AI, with your request, and nothing is kept.</string>
+    <string name="look_service_description">Buddy uses Android\'s Accessibility to see where the box you are typing in is, so that the head can look at it; to read or fill that box when you ask; and to spot @buddy when Fix where I type is on (never in a password box). When \"Use my phone for me\" is on and you ask Buddy to do something, Buddy also reads the screen of the app you are in, takes screenshots, and taps, swipes and types in your apps for you, until the job is done or you stop it. Nothing is read or sent unless you ask. It asks before sending, paying, deleting or changing settings, and asks before every tap in the banking and payment apps it knows. It never types into a password box and does not read or open the password manager apps it knows. You can stop it any time with the head, the notification, or by saying stop. What it reads goes only to your AI, with your request; it is held in memory for the job, cleared when the job ends, and nothing is kept.</string>
     <string name="agent_working">Buddy is using your phone</string>
     <string name="agent_working_text">Working on it. Tap Stop, or touch the screen, to take over.</string>
     <string name="agent_stop">Stop</string>

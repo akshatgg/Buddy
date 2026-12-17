@@ -52,14 +52,14 @@ private fun Context.open(intent: Intent) {
 fun Context.openFloatSettings() = open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
 
 /**
- * Android's Accessibility settings, where Buddy can type for you is turned on or off: Android lets no app turn its own
+ * Android's Accessibility settings, where Buddy can see and use your phone is turned on or off: Android lets no app turn its own
  * service on or off, nor open its page there directly.
  */
 fun Context.openAccessibilitySettings() = open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
 /**
  * Buddy's App info page in the phone's settings: its ⋮ menu has "Allow restricted settings", which Android asks for
- * before Buddy can type for you can be turned on in an app that did not come from an app store.
+ * before Buddy can see and use your phone can be turned on in an app that did not come from an app store.
  */
 fun Context.openAppInfo() = open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
 

@@ -421,7 +421,7 @@ class PanelModelTest {
         val m = model()
         m.say("fix my English")
         advanceUntilIdle()
-        assertEquals(ChatError(2, "Turn on \"Buddy can type for you\" in Settings to let me read your box.", "no_type", listOf(ChatButton.SETTINGS)), m.last())
+        assertEquals(ChatError(2, "Turn on \"Buddy can see and use your phone\" in Settings to let me read your box.", "no_type", listOf(ChatButton.SETTINGS)), m.last())
         assertEquals(listOf(Mood.THINKING, Mood.IDLE), moods)
         m.press(2, ChatButton.SETTINGS)
         assertEquals(listOf("settings no_type"), log)

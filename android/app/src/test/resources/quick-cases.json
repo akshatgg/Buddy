@@ -4692,6 +4692,352 @@
       "text": "play hold on tight",
       "names": [],
       "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search for lofi",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "lofi"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google best laptops 2026",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "best laptops 2026"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search google for lofi",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "lofi"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google search for cheap flights",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "cheap flights"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "look up python tutorials",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "python tutorials"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search how to tie a tie on google",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "how to tie a tie"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "youtube pe lofi search karo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "lofi",
+        "play": false
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "weather dhundo",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "google",
+        "query": "weather"
+      }
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google kya hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google ka ceo kaun hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google kaise kaam karta hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search engine kaunsa best hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search history delete kaise kare",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search bar kaha hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search kaise karte hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "isme galti dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "is paragraph ki galtiyan dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "is sentence ka matlab dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "iska synonym dhundo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "look up the reviews for it",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "look up more about this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search for more recipes like this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search for a good restaurant near me and book a table",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search karna hai mujhe divorce lawyer",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google karna sikhao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google what is the capital of france",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search who won the match",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "look up why the sky is blue",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search for where to eat",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google ke baare mein batao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search karke batao",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "search kar ke batao weather",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "searches that are questions or about something said before",
+      "text": "google se pucho",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play arijit singh album",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "arijit singh album",
+        "play": true
+      }
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play call me maybe",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "call me maybe",
+        "play": true
+      }
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play stand by me",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "stand by me",
+        "play": true
+      }
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play kesariya",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "kesariya",
+        "play": true
+      }
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play the weeknd",
+      "names": [],
+      "expected": {
+        "kind": "search",
+        "where": "youtube",
+        "query": "the weeknd",
+        "play": true
+      }
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play the role of my interviewer",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play role of a doctor",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play devil's advocate",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play antakshari with me",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play tic tac toe",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play 20 questions",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play along",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play chess with me",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play a game with me",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "plays that are roles, games or company",
+      "text": "play along with me on youtube",
+      "names": [],
+      "expected": null
     }
   ],
   "chains": [

@@ -739,7 +739,71 @@ const EXTRA = {
   },
 };
 
-const FAMILIES = { ...PHRASES, ...BASICS, ...EXTRA };
+// Typed asks that are for the AI, not a search or a song: questions, Hinglish grammar, "it" and "this", roles and games.
+const TIGHT = {
+  'searches that are questions or about something said before': {
+    yes: [
+      ['search for lofi', google('lofi')],
+      ['google best laptops 2026', google('best laptops 2026')],
+      ['search google for lofi', google('lofi')],
+      ['google search for cheap flights', google('cheap flights')],
+      ['look up python tutorials', google('python tutorials')],
+      ['search how to tie a tie on google', google('how to tie a tie')],
+      ['youtube pe lofi search karo', yt('lofi', false)],
+      ['weather dhundo', google('weather')],
+    ],
+    no: [
+      'google kya hai',
+      'google ka ceo kaun hai',
+      'google kaise kaam karta hai',
+      'search engine kaunsa best hai',
+      'search history delete kaise kare',
+      'search bar kaha hai',
+      'search kaise karte hai',
+      'isme galti dhundo',
+      'is paragraph ki galtiyan dhundo',
+      'is sentence ka matlab dhundo',
+      'iska synonym dhundo',
+      'look up the reviews for it',
+      'look up more about this',
+      'search for more recipes like this',
+      'search for a good restaurant near me and book a table',
+      'search karna hai mujhe divorce lawyer',
+      'google karna sikhao',
+      'google what is the capital of france',
+      'search who won the match',
+      'look up why the sky is blue',
+      'search for where to eat',
+      'google ke baare mein batao',
+      'search karke batao',
+      'search kar ke batao weather',
+      'google se pucho',
+    ],
+  },
+  'plays that are roles, games or company': {
+    yes: [
+      ['play arijit singh album', yt('arijit singh album')],
+      ['play call me maybe', yt('call me maybe')],
+      ['play stand by me', yt('stand by me')],
+      ['play kesariya', yt('kesariya')],
+      ['play the weeknd', yt('the weeknd')],
+    ],
+    no: [
+      'play the role of my interviewer',
+      'play role of a doctor',
+      "play devil's advocate",
+      'play antakshari with me',
+      'play tic tac toe',
+      'play 20 questions',
+      'play along',
+      'play chess with me',
+      'play a game with me',
+      'play along with me on youtube',
+    ],
+  },
+};
+
+const FAMILIES = { ...PHRASES, ...BASICS, ...EXTRA, ...TIGHT };
 
 /**
  * Whole requests, for parseCommands: { text, names, expected }, where expected is the list of commands run in order, or

@@ -7,6 +7,9 @@
  *   claude-code -- Claude Code on this computer, signed in to the person's own plan (src/main/claude/run.js).
  * Which one comes from the server's free-mode settings for this person; Claude Code, when it is picked and signed in,
  * counts as an own key in every rule. Nobody uses any route without signing in.
+ * `ask(action, input, { signal, onText })`: with an `onText` function the own-key and Claude Code routes hand over the
+ * answer's text as it is written (each piece, in order) and still answer with the whole thing; the free route answers
+ * whole and never calls `onText`. Without it, every route answers whole, as it always did.
  */
 
 const { BuddyError } = require('../../shared/errors');
@@ -23,6 +26,14 @@ const AI_TIMEOUT_MS = 60_000;
 
 // What the server says when it will not answer for free; the settings are fetched again after each.
 const FREE_REFUSALS = ['free_limit', 'free_off', 'blocked', 'free_no_agent'];
+
+/** The server answers whole: `onText` (for the routes that stream) is not part of what it is given. */
+function withoutText(options) {
+  if (!('onText' in options)) return options;
+  const rest = { ...options };
+  delete rest.onText;
+  return rest;
+}
 
 const signedOut = () => new BuddyError('signed_out', 'Sign in to use Buddy.');
 // With no finder (older callers, and tests of the other routes), Claude Code is simply not there.
@@ -67,18 +78,20 @@ function createAi({
   const maxTokensFor = (action) => (action === 'agent' ? AGENT_MAX_TOKENS : MAX_TOKENS);
 
   /** Claude Code on this computer: one `claude -p` a request (claude/run.js). Every one of its models reads images. */
-  async function askClaude(action, input, { signal } = {}) {
+  async function askClaude(action, input, { signal, onText } = {}) {
     const status = await claudeStatus();
     if (!status.installed) throw claudeError('no_claude');
     if (!status.loggedIn) throw claudeError('claude_signed_out');
     const prompt = promptFor(action, input);
-    return parsed(action, await run.runPrompt({ ...prompt, model: modelFor(CLAUDE_ID), signal }));
+    // `onText` goes along only when the caller wants the answer as it is written.
+    const streaming = typeof onText === 'function' ? { onText } : {};
+    return parsed(action, await run.runPrompt({ ...prompt, model: modelFor(CLAUDE_ID), signal, ...streaming }));
   }
 
   /** The user's own key, straight to their provider (Phase 1's route); or Claude Code, when that is what they picked. */
   async function askOwn(action, input, options = {}) {
     if (usingClaude()) return askClaude(action, input, options);
-    const { signal } = options;
+    const { signal, onText } = options;
     const providerId = store.get('provider');
     const provider = providers.getProvider(providerId);
     const apiKey = secrets.get(providerId);
@@ -88,7 +101,11 @@ function createAi({
     if (prompt.image && !provider.isVisionModel(model)) {
       throw new BuddyError('no_vision', "This model can't read screenshots. Pick another in Settings.");
     }
-    const out = await provider.complete({ apiKey, model, ...prompt, maxTokens: maxTokensFor(action), fetchImpl, signal });
+    const request = { apiKey, model, ...prompt, maxTokens: maxTokensFor(action), fetchImpl, signal };
+    // Streamed when the caller wants the text as it is written and the provider can; else whole, as before.
+    const out = typeof onText === 'function' && typeof provider.stream === 'function'
+      ? await provider.stream({ ...request, onText })
+      : await provider.complete(request);
     return parsed(action, out);
   }
 
@@ -147,7 +164,7 @@ function createAi({
     if (action === 'agent' && !atLeastOk(free.agentRank || 'weak') && free.allowOwnKey && own) return askOwn(action, input, options);
     promptFor(action, input); // input that is not valid is refused here, without a call to the server
     try {
-      return await cloud.ask(action, input, options);
+      return await cloud.ask(action, input, withoutText(options));
     } catch (err) {
       // A chat step whose picture the free AI cannot read goes again with the text only.
       if (action === 'chat' && input.image && err.code === 'free_no_vision') {

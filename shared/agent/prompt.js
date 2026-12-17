@@ -66,8 +66,14 @@ Object.assign(HOW, {
 });
 HOW_GRID.swipe = '{"type": "swipe", "from": {"x": 500, "y": 800}, "to": {"x": 500, "y": 300}} swipes a finger from one point of the last screenshot to another, on the 0-1000 grid (to scroll a feed, flip a page or pull something). Only right after a screenshot.';
 
-const WINDOWS_PAGES = 'appearance, wifi, bluetooth, sound, display, notifications, privacy, battery, network, focus, keyboard, general, desktop, update, apps, mouse, power, date, language';
-const ANDROID_PAGES = 'wifi, bluetooth, sound, display, appearance, notifications, privacy, battery, network, location, apps, airplane, date, language, storage, general';
+// The settings pages open_settings knows on each platform (the Mac's are in HOW.open_settings, which says them the same way).
+const SETTINGS_PAGES = Object.freeze({
+  mac: Object.freeze(['appearance', 'wifi', 'bluetooth', 'sound', 'display', 'notifications', 'privacy', 'battery', 'network', 'focus', 'keyboard', 'general', 'desktop']),
+  windows: Object.freeze(['appearance', 'wifi', 'bluetooth', 'sound', 'display', 'notifications', 'privacy', 'battery', 'network', 'focus', 'keyboard', 'general', 'desktop', 'update', 'apps', 'mouse', 'power', 'date', 'language']),
+  android: Object.freeze(['wifi', 'bluetooth', 'sound', 'display', 'appearance', 'notifications', 'privacy', 'battery', 'network', 'location', 'apps', 'airplane', 'date', 'language', 'storage', 'general']),
+});
+const WINDOWS_PAGES = SETTINGS_PAGES.windows.join(', ');
+const ANDROID_PAGES = SETTINGS_PAGES.android.join(', ');
 // Where a platform says it differently (a string, or { pixels, grid } when the grid changes it). The Mac has no overrides.
 const HOW_BY_PLATFORM = {
   windows: {
@@ -417,4 +423,4 @@ function agentPrompt(input = {}) {
   return { system: SYSTEM_AGENT(input.platform, { format, coords }), user: parts.join('\n\n'), image: image || null };
 }
 
-module.exports = { AGENT_MAX_TOKENS, AGENT_MAX_TOKENS_V2, agentMaxTokens, AGENT_LIMITS, SYSTEM_AGENT, formatScreen, agentPrompt };
+module.exports = { SETTINGS_PAGES, AGENT_MAX_TOKENS, AGENT_MAX_TOKENS_V2, agentMaxTokens, AGENT_LIMITS, SYSTEM_AGENT, formatScreen, agentPrompt };

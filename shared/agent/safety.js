@@ -491,4 +491,17 @@ function riskOf(action, ctx = {}) {
   return r;
 }
 
-module.exports = { PASSWORD_APPS, WINDOWS_PASSWORD_EXES, KEY_NAMES, KEY_MODIFIERS, riskOf, commandRisk, isPasswordApp, RISK_WORDS, COMFORT_WORDS, COMFORT_NAMES, COMFORT_ROLES, READ_ONLY_COMMANDS };
+const asRegExp = (re) => ({ source: re.source, flags: re.flags });
+/** Every list and pattern riskOf reads, as plain data, for a port (the Android app reads them from shared.json). */
+const SAFETY_DATA = Object.freeze({
+  riskWords: RISK_WORDS, comfortWords: COMFORT_WORDS, comfortNames: COMFORT_NAMES, comfortRoles: COMFORT_ROLES, changeRoles: CHANGE_ROLES, buttonRoles: BUTTON_ROLES,
+  messagingTitles: MESSAGING_TITLES, payTitles: PAY_TITLES, lookalikes: LOOKALIKES, questionMax: QUESTION_MAX, safeTypes: SAFE_TYPES, payActs: PAY_ACTS, acting: ACTING,
+  passwordNames: asRegExp(PASSWORD_NAMES), passwordPages: asRegExp(PASSWORD_PAGES), secretPaths: asRegExp(SECRET_PATHS), messagingNames: asRegExp(MESSAGING_NAMES),
+  downloadLinks: asRegExp(DOWNLOAD_LINKS), settingsNever: rules.SETTINGS_NEVER,
+  android: {
+    passwordApps: [...rules.ALL_PASSWORD_APPS], terminalApps: [...rules.ALL_TERMINAL_APPS], messagingApps: [...rules.ALL_MESSAGING_APPS], settingsApps: rules.SETTINGS_APPS.android,
+    installApps: rules.INSTALL_APPS.android, payApps: rules.PAY_APPS.android, safeSchemes: rules.SAFE_SCHEMES.android, installerFiles: asRegExp(rules.INSTALLER_FILES.android),
+  },
+});
+
+module.exports = { SAFETY_DATA, PASSWORD_APPS, WINDOWS_PASSWORD_EXES, KEY_NAMES, KEY_MODIFIERS, riskOf, commandRisk, isPasswordApp, RISK_WORDS, COMFORT_WORDS, COMFORT_NAMES, COMFORT_ROLES, READ_ONLY_COMMANDS };

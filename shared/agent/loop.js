@@ -535,4 +535,7 @@ function createAgentJob({
   return { run, stop, pause, get steps() { return taken().slice(); } };
 }
 
-module.exports = { createAgentJob, goOnHeard, stopHeard, LOOP_LINES, CHANGE_CHECKED, NEEDS_PICTURE };
+// The numbers and words a port needs (the Android loop reads them from shared.json).
+const LOOP_NUMBERS = Object.freeze({ keepLog: KEEP_LOG, maxFails: MAX_FAILS, maxRepeats: MAX_REPEATS, maxBad: MAX_BAD, maxAsks: MAX_ASKS, submitKeys: SUBMIT_KEYS });
+
+module.exports = { createAgentJob, goOnHeard, stopHeard, LOOP_LINES, FEEDBACK, WHY_DROPPED, LOOP_NUMBERS, CHANGE_CHECKED, NEEDS_PICTURE };

@@ -1,6 +1,8 @@
 package com.akshatgg.buddy.voice
 
+import com.akshatgg.buddy.agent.AgentStop
 import com.akshatgg.buddy.core.BuddyError
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -121,5 +123,24 @@ class HandsFreeTest {
         assertEquals(false, handsFree().canAsk())
         handsFree().request(ByteArray(10)) // the wake goes on as a plain request, which gets the busy line
         assertEquals(listOf("I'm still on the last one. Ask me again in a moment."), said)
+    }
+
+    @Test fun theWakePhraseAndStopWhileAJobRunsStopsTheJobAndGoesNoWhereElse() = runTest {
+        val got = mutableListOf<AgentStop.Reason>()
+        AgentStop.jobStarted()
+        val watcher = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch { AgentStop.requests.collect { got += it } }
+        try {
+            handsFree().request(null, "Stop.")
+            assertEquals(listOf(AgentStop.Reason.WAKE_WORD), got)
+            assertEquals(emptyList<String>(), log) // not sent to the chat as a new request
+        } finally {
+            watcher.cancel()
+            AgentStop.jobEnded()
+        }
+    }
+
+    @Test fun stopWithNoJobIsJustWordsForTheChat() = runTest {
+        handsFree().request(null, "stop")
+        assertEquals(listOf("send stop"), log.takeLast(1))
     }
 }

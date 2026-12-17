@@ -104,14 +104,23 @@ class ServiceHands(
         }
     }
 
-    /** The service is going away: give the nodes back. */
+    @Volatile
+    private var closed = false
+
+    override val on: Boolean get() = !closed
+
+    private fun off() = BuddyError("no_accessibility", ScreenActResult.NOTES.getValue("no_accessibility"))
+
+    /** The service is going away: give the nodes back, and refuse everything from now on (a job that still holds these hands is told so). */
     fun close() {
+        closed = true
         looks.clear()
     }
 
     // ----- looking -----
 
     override suspend fun tree(maxNodes: Int): AgentTree {
+        if (closed) throw off()
         val plan = withContext(Dispatchers.Main) { prepare() }
         val roots = plan.roots
         val walked = withContext(Dispatchers.Default) { AgentNodes.walk(source, roots.map { WindowRoot(it.node, it.kind, it.title) }, maxNodes) }
@@ -203,6 +212,7 @@ class ServiceHands(
     // ----- acting on an element -----
 
     override suspend fun act(gen: Int, id: String, op: ElementOp, value: String?): ScreenActResult = withContext(Dispatchers.Main) {
+        if (closed) return@withContext ScreenActResult.failed("no_accessibility")
         val node = when (val r = resolve(gen, id)) {
             is Resolved.Stale -> return@withContext ScreenActResult.stale(r.reason)
             is Resolved.Node -> r.node
@@ -361,6 +371,7 @@ class ServiceHands(
     // ----- text -----
 
     override suspend fun insertText(gen: Int?, id: String?, text: String): ScreenInserted = withContext(Dispatchers.Main) {
+        if (closed) return@withContext ScreenActResult.failed("no_accessibility")
         var temp: AccessibilityNodeInfo? = null
         val box: AccessibilityNodeInfo = if (gen != null && id != null) {
             when (val r = resolve(gen, id)) {
@@ -420,6 +431,7 @@ class ServiceHands(
     // ----- scrolling -----
 
     override suspend fun scroll(dir: String, gen: Int?, id: String?): ScreenActResult = withContext(Dispatchers.Main) {
+        if (closed) return@withContext ScreenActResult.failed("no_accessibility")
         var node: AccessibilityNodeInfo? = null
         if (gen != null && id != null) {
             node = when (val r = resolve(gen, id)) {
@@ -512,6 +524,7 @@ class ServiceHands(
     // ----- gestures and global actions -----
 
     override suspend fun gesture(kind: GestureKind, from: ScreenPoint, to: ScreenPoint?): ScreenActResult = withContext(Dispatchers.Main) {
+        if (closed) return@withContext ScreenActResult.failed("no_accessibility")
         val (w, h) = screenSize()
         val plan = GesturePaths.plan(kind, from, to, w, h) ?: return@withContext ScreenActResult.failed("bad_request")
         beginAct()
@@ -602,6 +615,7 @@ class ServiceHands(
     }
 
     override suspend fun global(action: GlobalAction): Boolean = withContext(Dispatchers.Main) {
+        if (closed) return@withContext false
         beginAct()
         try {
             service.performGlobalAction(
@@ -621,6 +635,7 @@ class ServiceHands(
     // ----- screenshots -----
 
     override suspend fun screenshot(maxEdge: Int): ShotResult {
+        if (closed) return ShotResult.None(NoShot.UNAVAILABLE, ScreenActResult.NOTES.getValue("no_accessibility"))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             val legacy = legacyShots
                 ?: return ShotResult.None(NoShot.UNAVAILABLE, "Pictures of the screen need Android 11 or newer. I can still read the screen without.")
@@ -865,6 +880,8 @@ class ServiceHands(
 
 /** The hands when Buddy is not on in Accessibility: nothing works, and the reason is the one the panel already shows. */
 internal object OffHands : ScreenHands {
+    override val on: Boolean get() = false
+
     private fun off() = BuddyError("no_accessibility", ScreenActResult.NOTES.getValue("no_accessibility"))
 
     override suspend fun tree(maxNodes: Int): AgentTree = throw off()

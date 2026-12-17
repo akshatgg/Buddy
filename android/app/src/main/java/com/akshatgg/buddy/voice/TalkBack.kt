@@ -21,6 +21,8 @@ interface TalkBack {
     suspend fun say(text: String)
     /** Starts 300 ms after say() returned, so Buddy never hears itself. NO for anything unclear. */
     suspend fun hear(verb: String): Heard
+    /** Like [hear], with the words made out (null: not known), so that "stop" can be told from "no". */
+    suspend fun hearWords(verb: String): HeardWords = HeardWords(hear(verb), null)
     /** One more request ("Priya Sharma"), written down; null for nothing. */
     suspend fun listen(): String?
     /** Speaking and listening end at once; a hear() then answers NO (until the next say()). */
@@ -87,6 +89,14 @@ class PhoneTalkBack(
             delay(300)
             if (!model.ready()) model.fetchInBackground()
             ears.hear(verb)
+        }
+    }
+
+    override suspend fun hearWords(verb: String): HeardWords = stoppable(HeardWords(Heard.NO, null)) {
+        MicBus.holding {
+            delay(300)
+            if (!model.ready()) model.fetchInBackground()
+            ears.hearWords(verb)
         }
     }
 

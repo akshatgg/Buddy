@@ -190,6 +190,8 @@ class PhoneHands(
     // ---- acting ----
 
     override suspend fun act(action: Action, observation: Observation, options: ActOptions): ActResult {
+        // Even opening an app or a link needs Buddy to be on in Accessibility: it is how the person's stop and the checks are kept.
+        if (!screen.on) throw BuddyError("no_accessibility", ScreenActResult.NOTES.getValue("no_accessibility"))
         if (safety.isPasswordApp(observation.app)) return failed("password_app", "I don't touch password apps.")
         // What is on top at the point decides before anything is asked: a yes must never be spent on a tap that lands on the keyboard or on Buddy.
         covered(action)?.let { return failed("covered", "I didn't tap: ${it.words} is on top there. Look again, or do it another way.") }

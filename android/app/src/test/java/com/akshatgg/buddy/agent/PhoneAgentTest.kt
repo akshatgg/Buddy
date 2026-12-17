@@ -2,6 +2,7 @@ package com.akshatgg.buddy.agent
 
 import com.akshatgg.buddy.core.BuddyError
 import com.akshatgg.buddy.voice.Heard
+import com.akshatgg.buddy.voice.HeardWords
 import com.akshatgg.buddy.voice.Lock
 import com.akshatgg.buddy.voice.TalkBack
 import kotlinx.coroutines.CompletableDeferred
@@ -50,7 +51,9 @@ class PhoneAgentTest {
         val listens = ArrayDeque<String?>()
         var stops = 0
         override suspend fun say(text: String) { said += text }
+        var heardWords: String? = null
         override suspend fun hear(verb: String): Heard { hears += 1; return heard }
+        override suspend fun hearWords(verb: String): HeardWords { hears += 1; return HeardWords(heard, heardWords) }
         override suspend fun listen(): String? = if (listens.isNotEmpty()) listens.removeFirst() else null
         override fun stop() { stops += 1 }
     }
@@ -68,6 +71,7 @@ class PhoneAgentTest {
 
     private inner class FakeHands : Hands {
         val acted = mutableListOf<Pair<Action, ActOptions>>()
+        var afterAct: () -> Unit = {}
         var observes = mutableListOf<Boolean>()
         override suspend fun observe(screenshot: Boolean): Observation {
             observes += screenshot
@@ -77,6 +81,7 @@ class PhoneAgentTest {
         override suspend fun act(action: Action, observation: Observation, options: ActOptions): ActResult {
             acted += action to options
             order += "act"
+            afterAct()
             return ActResult(true, changed = true, ms = 10)
         }
         override suspend fun canonical(action: Action) = action
@@ -325,6 +330,44 @@ class PhoneAgentTest {
         assertEquals("stopped", r!!.end)
     }
 
+    // ---- the job ends when what it needs goes ----
+
+    @Test fun accessibilityGoingOffInTheMiddleOfAJobEndsItWithItsOwnLineBeforeAnotherStep() = runTest {
+        brain = Replies(click, click, click)
+        order.clear()
+        val a = agent()
+        hands.afterAct = { accessibility = false }
+        val r = a.start("do it")
+        assertEquals("stopped", r.end)
+        assertEquals(lines.noAccess, r.line)
+        assertEquals(1, hands.acted.size)
+    }
+
+    @Test fun theSwitchGoingOffInTheMiddleOfAJobEndsItWithItsOwnLine() = runTest {
+        brain = Replies(click, click, click)
+        hands.afterAct = { switch.on = false }
+        val r = agent().start("do it")
+        assertEquals("stopped", r.end)
+        assertEquals(lines.off, r.line)
+        assertEquals(1, hands.acted.size)
+    }
+
+    @Test fun theLockIsCheckedWhenLookingNotOnlyWhenActing() = runTest {
+        brain = Replies(click, click, click)
+        hands.afterAct = { locked = true }
+        val r = agent().start("do it")
+        assertEquals("stopped", r.end)
+        assertEquals(data.loopLines.locked, r.line)
+        assertEquals(1, hands.acted.size)
+        assertEquals(1, hands.observes.size) // the phone was not read again once it was locked
+    }
+
+    @Test fun theAccessibilityServiceClosingStopsTheJobWithTheAccessibilityLine() = runTest {
+        val r = stoppedBy(AgentStop.Reason.ACCESSIBILITY_OFF)
+        assertEquals("stopped", r.end)
+        assertEquals(lines.noAccess, r.line)
+    }
+
     // ---- the gate ----
 
     private val risky = step("Deleting", """{"type":"click","id":"e1"}""", """"risky":true,""")
@@ -380,6 +423,69 @@ class PhoneAgentTest {
         assertTrue(a.reply("the second"))
         job.join()
         assertEquals(listOf("aside", "aside", "aside"), order)
+    }
+
+    @Test fun aSpokenStopToARiskyQuestionStopsTheJobItIsNotJustANo() = runTest {
+        talk.heard = Heard.NO
+        talk.heardWords = "stop"
+        val (_, r) = withRiskyStep(spoken = true) { _, _ -> }
+        assertEquals("stopped", r.end)
+        assertEquals("Stopped.", r.line)
+        assertTrue(hands.acted.isEmpty())
+    }
+
+    @Test fun aSpokenNoToARiskyQuestionIsOnlyANo() = runTest {
+        talk.heard = Heard.NO
+        talk.heardWords = "no"
+        val (_, r) = withRiskyStep(spoken = true) { _, _ -> }
+        assertEquals("done", r.end) // the step was declined, and the AI went on to say done
+        assertTrue(hands.acted.isEmpty())
+    }
+
+    @Test fun withOnlyMyVoiceASpokenYesTypedInTheChatDoesNotCountEitherButATypedYesDoes() = runTest {
+        myVoice = true
+        brain = Replies(risky)
+        val a = agent()
+        val job = launch { a.start("do it") }
+        runCurrent()
+        assertTrue(a.reply("yes", spoken = true)) // taken, but it is not an answer: it needs a tap
+        runCurrent()
+        assertTrue(hands.acted.isEmpty())
+        assertTrue(a.pending() != null)
+        assertTrue(ui.steps.last().contains(lines.tapYes))
+        assertTrue(a.reply("yes")) // typed: the owner's own hand
+        job.join()
+        assertEquals(1, hands.acted.size)
+    }
+
+    @Test fun aSpokenYesCountsWhenOnlyMyVoiceIsOffAndASpokenNoAlwaysDoes() = runTest {
+        brain = Replies(risky)
+        val a = agent()
+        val job = launch { a.start("do it") }
+        runCurrent()
+        assertTrue(a.reply("yes", spoken = true))
+        job.join()
+        assertEquals(1, hands.acted.size)
+        myVoice = true
+        hands.acted.clear()
+        brain = Replies(risky)
+        val b = agent()
+        val job2 = launch { b.start("do it") }
+        runCurrent()
+        assertTrue(b.reply("no", spoken = true)) // a no never needs the owner's voice
+        job2.join()
+        assertTrue(hands.acted.isEmpty())
+    }
+
+    @Test fun aSpokenStopIsAlwaysHeardEvenWithOnlyMyVoice() = runTest {
+        myVoice = true
+        brain.block = CompletableDeferred()
+        val a = agent()
+        val job = launch { a.start("do it") }
+        runCurrent()
+        assertTrue(a.reply("stop", spoken = true))
+        runCurrent()
+        job.join()
     }
 
     @Test fun aNoMeansTheStepIsNotDone() = runTest {

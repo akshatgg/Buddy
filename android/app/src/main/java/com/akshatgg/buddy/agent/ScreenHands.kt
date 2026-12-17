@@ -125,6 +125,12 @@ data class TookOver(val pkg: String, val kind: String, val atMs: Long)
  */
 interface ScreenHands {
     /**
+     * Whether Buddy is on in Accessibility still: false once the service these hands belong to is closed (the person turned it off, or
+     * Android did). Hands that were made for a job are not made again, so this is how a job knows they are dead.
+     */
+    val on: Boolean get() = true
+
+    /**
      * Reads the screen: the app in front, its dialogs and menus, and the notification shade when it is open, within
      * `maxNodes` and a time budget. Gives ids ("e1"…) for the next acts: good with this gen, for the last 8 looks. A
      * password field is there (`secure`) with no value, and what is under it is not read. Throws BuddyError

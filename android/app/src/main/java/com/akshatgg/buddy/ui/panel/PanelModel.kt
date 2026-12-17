@@ -356,7 +356,7 @@ class PanelModel(
 
     private fun sendText(raw: String, spoken: Boolean, followUp: Boolean, fromBox: Boolean) {
         val job = agent
-        if (job != null && job.running) return jobWords(job, raw, fromBox)
+        if (job != null && job.running) return jobWords(job, raw, fromBox, spoken)
         if (busy) return
         val c = chat
         var text = raw.trim()
@@ -387,14 +387,14 @@ class PanelModel(
      * Words typed or said while a job runs: an answer to what it asks, or "stop", go to the job first; any other words wait, with a line
      * saying Buddy is busy. They are shown in the chat, and never sent to the AI.
      */
-    private fun jobWords(job: AgentRunning, raw: String, fromBox: Boolean) {
+    private fun jobWords(job: AgentRunning, raw: String, fromBox: Boolean, spoken: Boolean) {
         val c = chat
         val text = raw.trim()
         if (text.isEmpty()) return
         if (fromBox) draft = ""
         boxError = null
         add(c) { YouSaid(it, text) }
-        if (!job.reply(text)) add(c) { BuddySaid(it, JOB_BUSY, "", emptyList(), emptyList()) }
+        if (!job.reply(text, spoken)) add(c) { BuddySaid(it, JOB_BUSY, "", emptyList(), emptyList()) }
         publish()
     }
 

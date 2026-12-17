@@ -91,6 +91,8 @@ class ScreenHandsContractTest {
 
     @Test fun withBuddyOffInAccessibilityEverythingSaysSoAndNothingIsDone() = runTest {
         val off: ScreenHands = OffHands
+        assertFalse(off.on)
+        assertTrue(FakeHands().on)
         assertEquals("no_accessibility", off.act(1, "e1", ElementOp.PRESS).code)
         assertEquals("no_accessibility", off.insertText(null, null, "hi").code)
         assertFalse(off.global(GlobalAction.HOME))

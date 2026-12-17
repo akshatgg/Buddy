@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTE
 import android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY
 import androidx.core.os.BundleCompat
 import com.akshatgg.buddy.AppGraph
+import com.akshatgg.buddy.agent.AgentStop
 import com.akshatgg.buddy.agent.ServiceHands
 import com.akshatgg.buddy.calls.Confirm
 import com.akshatgg.buddy.calls.WhatsAppCallScreen
@@ -147,6 +148,8 @@ class LookService : AccessibilityService() {
 
     override fun onDestroy() {
         if (running === this) running = null
+        // A phone job cannot read or touch anything without this service: it ends, with its own line.
+        AgentStop.request(AgentStop.Reason.ACCESSIBILITY_OFF)
         hands.close()
         tags?.stop()
         tags = null

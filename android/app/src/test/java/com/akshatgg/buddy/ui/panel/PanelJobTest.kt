@@ -32,6 +32,7 @@ class PanelJobTest {
         override var running = false
         val started = mutableListOf<Pair<String, Boolean>>()
         val replies = mutableListOf<String>()
+        val spokenFlags = mutableListOf<Boolean>()
         val pressed = mutableListOf<String>()
         var stopped = 0
         var chat: AgentChat? = null
@@ -43,7 +44,7 @@ class PanelJobTest {
             running = true
             try { return finish.await() } finally { running = false }
         }
-        override fun reply(text: String): Boolean { replies += text; return takesReply }
+        override fun reply(text: String, spoken: Boolean): Boolean { replies += text; spokenFlags += spoken; return takesReply }
         override fun button(name: String, token: String) { pressed += "$name $token" }
         override fun stop() { stopped += 1 }
     }
@@ -203,6 +204,15 @@ class PanelJobTest {
         m.sendSpoken("what's the weather"); advanceUntilIdle()
         assertEquals(calls, asked.size)
         assertEquals("buddy: I'm busy with a job. Say stop first.", m.texts().last())
+    }
+
+    @Test fun theJobIsToldWhetherTheWordsWereSaidOrTyped() = jobTest {
+        val jobs = jobs()
+        val m = model(this, jobs)
+        m.setDraft("go"); m.send(); advanceUntilIdle()
+        m.setDraft("yes"); m.send(); advanceUntilIdle()
+        m.sendSpoken("yes"); advanceUntilIdle()
+        assertEquals(listOf(false, true), jobs.spokenFlags)
     }
 
     @Test fun aSpokenJobIsStartedSpoken() = jobTest {

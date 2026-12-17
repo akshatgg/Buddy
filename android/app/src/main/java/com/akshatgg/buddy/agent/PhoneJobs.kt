@@ -24,7 +24,7 @@ interface AgentRunning {
     val unavailable: String
     val running: Boolean
     suspend fun start(goal: String, spoken: Boolean, chat: AgentChat): AgentResult
-    fun reply(text: String): Boolean
+    fun reply(text: String, spoken: Boolean = false): Boolean
     fun button(name: String, token: String)
     fun stop()
 }
@@ -105,7 +105,7 @@ class PhoneJobs(
         }
     }
 
-    override fun reply(text: String) = agent.reply(text)
+    override fun reply(text: String, spoken: Boolean) = agent.reply(text, spoken)
     override fun button(name: String, token: String) = agent.button(name, token)
     override fun stop() = agent.stop()
 

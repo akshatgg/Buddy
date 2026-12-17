@@ -115,7 +115,7 @@ class PhoneAgent(
         @Volatile var gateOpen = false
     }
 
-    private class Waiting(val kind: AskKind, val text: String, val token: String) {
+    private class Waiting(val kind: AskKind, val text: String, val token: String, val risky: Boolean = false) {
         val done = CompletableDeferred<String?>()
     }
 
@@ -165,14 +165,22 @@ class PhoneAgent(
         else if (w.kind == AskKind.GO_ON && name == "go-on") w.done.complete("go-on")
     }
 
-    /** Words typed or said in the chat during a job: the answer to what it waits on, or a stop. True when they were taken. */
-    fun reply(text: String): Boolean {
+    /**
+     * Words typed or said in the chat during a job: the answer to what it waits on, or a stop. True when they were taken. `spoken`: they were
+     * said, not typed: with "Only my voice" on, a said yes to a risky question is not an answer (a tap, or a typed yes, is needed).
+     */
+    fun reply(text: String, spoken: Boolean = false): Boolean {
         val words = text.trim()
         if (job != null && words.isNotEmpty() && AgentJob.stopHeard(words)) { stop("person"); return true }
         val w = waiting ?: return false
         if (words.isEmpty()) return false
         when (w.kind) {
-            AskKind.YES_NO -> w.done.complete(if (VoiceWords.heard(words, YES_VERB) == Heard.YES) "yes" else "no")
+            AskKind.YES_NO -> {
+                val yes = VoiceWords.heard(words, YES_VERB) == Heard.YES
+                // With "Only my voice" on, a yes that was said cannot be checked as the owner's: a risky step needs a tap, or a typed yes.
+                if (yes && spoken && w.risky && myVoiceOn()) { ui.step(lines.tapYes); return true }
+                w.done.complete(if (yes) "yes" else "no")
+            }
             AskKind.TYPE -> w.done.complete(words)
             AskKind.GO_ON -> if (AgentJob.goOnHeard(words)) w.done.complete("go-on") else return false
         }
@@ -193,8 +201,8 @@ class PhoneAgent(
         }
     }
 
-    private fun open(kind: AskKind, text: String): Waiting {
-        val w = Waiting(kind, text, newToken())
+    private fun open(kind: AskKind, text: String, risky: Boolean = false): Waiting {
+        val w = Waiting(kind, text, newToken(), risky)
         waiting = w
         ui.ask(kind, text, w.token)
         return w
@@ -217,12 +225,15 @@ class PhoneAgent(
         if (halted() != null) return@gated "no"
         val voiceOk = spoken && !(risky && myVoiceOn())
         val line = if (spoken && !voiceOk) "$question ${lines.tapYes}" else question
-        val w = open(AskKind.YES_NO, line)
+        val w = open(AskKind.YES_NO, line, risky)
         val answer = coroutineScope {
             val listener = if (spoken) launch(start = CoroutineStart.UNDISPATCHED) {
                 talkBack.say(line)
                 if (voiceOk && !w.done.isCompleted && halted() == null) {
-                    w.done.complete(if (talkBack.hear(YES_VERB) == Heard.YES) "yes" else "no")
+                    val heard = talkBack.hearWords(YES_VERB)
+                    // "Stop" is a stop, not just a no: it ends the job.
+                    if (heard.words != null && AgentJob.stopHeard(heard.words)) stop("person")
+                    else w.done.complete(if (heard.heard == Heard.YES) "yes" else "no")
                 }
             } else null
             val r = await(w, waits.ask)
@@ -310,6 +321,7 @@ class PhoneAgent(
                         when (why) {
                             AgentStop.Reason.TOOK_OVER -> tookOver()
                             AgentStop.Reason.SCREEN_OFF -> stop("locked")
+                            AgentStop.Reason.ACCESSIBILITY_OFF -> stop("accessibility")
                             else -> stop("person")
                         }
                     }
@@ -362,12 +374,22 @@ class PhoneAgent(
         asideAfterAnswer() // the request was typed or said on Buddy's own screen: it must be out of the way before the first look
         val coords = info.coords(freeGrid())
         val real = hands()
+        // Every look and every act first checks that the job may still go on: the switch, Accessibility and the lock, as at the start.
+        fun mustEnd(): String? = when {
+            !switch.on -> "off"
+            !lookOn() -> "accessibility"
+            lock.locked() -> "locked"
+            else -> null
+        }
         val guarded = object : Hands {
-            override suspend fun observe(screenshot: Boolean) = real.observe(screenshot)
+            override suspend fun observe(screenshot: Boolean): Observation {
+                mustEnd()?.let { stop(it); return Observation() } // nothing is read; the loop sees the stop and ends
+                return real.observe(screenshot)
+            }
             override suspend fun canonical(action: Action) = real.canonical(action)
             override suspend fun riskContext(action: Action, observation: Observation, risky: Boolean) = real.riskContext(action, observation, risky)
             override suspend fun act(action: Action, observation: Observation, options: ActOptions): ActResult {
-                if (lock.locked()) { stop("locked"); return ActResult(false, "locked", "The screen locked.") }
+                mustEnd()?.let { stop(it); return ActResult(false, "stopped", "The job ended.") }
                 return real.act(action, observation, options)
             }
         }
@@ -388,6 +410,10 @@ class PhoneAgent(
         logTimings(info, r)
         // Accessibility went off in the middle of the job: its own line, with the way to turn it on.
         if (r.end == "error" && (r.error as? BuddyError)?.code == "no_accessibility") return r.copy(line = lines.noAccess)
+        if (r.end == "stopped") when (mine.stopped) {
+            "accessibility" -> return r.copy(line = lines.noAccess)
+            "off" -> return r.copy(line = lines.off)
+        }
         return r
     }
 }

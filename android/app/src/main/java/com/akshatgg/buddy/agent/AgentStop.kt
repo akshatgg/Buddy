@@ -13,12 +13,13 @@ import kotlinx.coroutines.flow.asSharedFlow
  *  - WAKE_WORD: "Hey Buddy, stop" heard by the wake listener;
  *  - NOTIFICATION: the foreground notification's Stop action;
  *  - HEAD: a tap on the floating head, or the bubble's Stop;
- *  - SCREEN_OFF: the screen turned off.
+ *  - SCREEN_OFF: the screen turned off;
+ *  - ACCESSIBILITY_OFF: Buddy's Accessibility service closed (the person turned it off, or Android did): nothing can be read or touched.
  *
  * A request with no job running is ignored, so that none of them needs to know whether a job is on.
  */
 object AgentStop {
-    enum class Reason { TOOK_OVER, WAKE_WORD, NOTIFICATION, HEAD, SCREEN_OFF }
+    enum class Reason { TOOK_OVER, WAKE_WORD, NOTIFICATION, HEAD, SCREEN_OFF, ACCESSIBILITY_OFF }
 
     private val flow = MutableSharedFlow<Reason>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private var jobs = 0

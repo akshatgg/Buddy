@@ -37,6 +37,9 @@ class AnswerTurn(private val verb: String, private val needsServer: Boolean) {
         result(finalText) ?: if (needsServer && voice) Decision.Recording else Decision.Words("")
 }
 
+/** A spoken yes or no and the words it was made of (null when none were made out). */
+data class HeardWords(val heard: Heard, val words: String?)
+
 /** What a request that was listened to came to: its words written down early (no recording then), or the recording. */
 class Spoken(val wav: ByteArray?, val words: String?)
 
@@ -53,7 +56,10 @@ class Ears(
     private companion object { const val CHUNK = 1_600 /* 100 ms */ }
 
     /** Anything unclear, an error included, is a no. */
-    suspend fun hear(verb: String): Heard = withContext(Dispatchers.IO) {
+    suspend fun hear(verb: String): Heard = hearWords(verb).heard
+
+    /** The same, with the words that were made out (null when none were, or an error), so that a "stop" can be told from a "no". */
+    suspend fun hearWords(verb: String): HeardWords = withContext(Dispatchers.IO) {
         val maker = spotters()
         val grammar = VoiceWords.grammar(verb, if (maker != null) VoiceWords.grammar(verb, null).phrases.toSet() - missing() else null)
         val turn = AnswerTurn(verb, needsServer = maker == null || grammar.missing.isNotEmpty())
@@ -62,7 +68,7 @@ class Ears(
         try {
             spotter = maker?.make(grammar.phrases)
             val mic = mic().also { source = it }
-            if (!mic.start()) return@withContext Heard.NO
+            if (!mic.start()) return@withContext HeardWords(Heard.NO, null)
             val chunk = ShortArray(CHUNK)
             val kept = PcmKeeper(10 * Wav.RATE) // what was said, for the server when it must hear it (at most 10 s)
             val end = SpeechEnd(quietMs = 1_500, nothingMs = VoiceWords.ANSWER_MS, maxMs = 10_000)
@@ -86,14 +92,15 @@ class Ears(
                 }
             }
             ensureActive() // after a stop nothing is written down and nothing goes to the server
-            when (val d = decision ?: turn.timeUp("")) {
-                is Decision.Words -> VoiceWords.heard(d.text, verb)
-                Decision.Recording -> VoiceWords.heard(transcribe(Wav.of(kept.all()), "audio/wav"), verb)
+            val said = when (val d = decision ?: turn.timeUp("")) {
+                is Decision.Words -> d.text
+                Decision.Recording -> transcribe(Wav.of(kept.all()), "audio/wav")
             }
+            HeardWords(VoiceWords.heard(said, verb), said.ifBlank { null })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Heard.NO
+            HeardWords(Heard.NO, null)
         } finally {
             runCatching { source?.stop() }
             runCatching { spotter?.close() }

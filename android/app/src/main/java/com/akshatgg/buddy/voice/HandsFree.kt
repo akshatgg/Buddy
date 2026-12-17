@@ -1,5 +1,7 @@
 package com.akshatgg.buddy.voice
 
+import com.akshatgg.buddy.agent.AgentJob
+import com.akshatgg.buddy.agent.AgentStop
 import com.akshatgg.buddy.core.BuddyError
 import kotlinx.coroutines.CancellationException
 
@@ -58,6 +60,8 @@ class HandsFree(
             return
         }
         if (words.isEmpty()) return bubble(VoiceWords.DIDNT_CATCH) // shown, not said: the person just says the wake words again
+        // "Hey Buddy, stop" while a phone job runs stops it, whatever the chat is doing: not a new request.
+        if (AgentJob.stopHeard(words) && AgentStop.request(AgentStop.Reason.WAKE_WORD)) return
         if (!chat.onScreen) { // on screen, the words go into the chat the person is looking at
             chat.open()
             chat.hidden()

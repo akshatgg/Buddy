@@ -37,6 +37,8 @@ class PhoneHandsTest {
         var settled = Settled(true, 321, listOf("events"))
         var globalOk = true
         var cover: (ScreenPoint) -> Cover? = { null }
+        var running = true
+        override val on: Boolean get() = running
         val settles = mutableListOf<Pair<String?, Long>>()
         override suspend fun tree(maxNodes: Int): AgentTree { calls += "tree"; return tree }
         override suspend fun act(gen: Int, id: String, op: ElementOp, value: String?): ScreenActResult { calls += "act $gen $id $op $value"; return actAnswer }
@@ -595,5 +597,19 @@ class PhoneHandsTest {
         val o = hands.observe(false)
         assertEquals("refused", hands.act(Action("click", id = "e1"), o, ActOptions()).code)
         assertTrue(screen.calls.none { it.startsWith("act") })
+    }
+
+    // ---- Accessibility closed in the middle of a job ----
+
+    @Test fun onceTheServiceIsClosedNothingIsDoneNotEvenOpeningAnAppOrALink() = runTest {
+        val o = hands.observe(false)
+        screen.running = false
+        for (a in listOf(Action("open_app", name = "YouTube"), Action("open_url", url = "https://example.com"), Action("open_settings", page = "wifi"), Action("click", id = "e1"), Action("wait", ms = 10))) {
+            val e = try { hands.act(a, o, ActOptions()); null } catch (e: BuddyError) { e }
+            assertEquals(a.type, "no_accessibility", e?.code)
+        }
+        assertTrue(opened.isEmpty())
+        assertTrue(device.urls.isEmpty())
+        assertTrue(device.pages.isEmpty())
     }
 }

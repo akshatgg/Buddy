@@ -371,6 +371,8 @@ class PhoneAgent(
         mine.stopped?.let { loop.stop(it) }
         val r = loop.run()
         logTimings(info, r)
+        // Accessibility went off in the middle of the job: its own line, with the way to turn it on.
+        if (r.end == "error" && (r.error as? BuddyError)?.code == "no_accessibility") return r.copy(line = lines.noAccess)
         return r
     }
 }

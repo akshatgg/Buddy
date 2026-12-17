@@ -113,6 +113,7 @@ private val LABELS = mapOf(
     ChatButton.INSERT to "Insert", ChatButton.REPLACE to "Replace", ChatButton.COPY to "Copy", ChatButton.SHARE to "Share",
     ChatButton.UNDO to "Undo", ChatButton.RETRY to "Try again", ChatButton.SETTINGS to "Open Settings",
     ChatButton.SEND_MESSAGE to "Send", ChatButton.NOT_NOW to "Not now", ChatButton.CALL to "Call",
+    ChatButton.YES to "Yes", ChatButton.NO to "No", ChatButton.GO_ON to "Go on", ChatButton.STOP_JOB to "Stop",
 )
 
 // The Mac's gear (base.css's .glyph-gear), so that both have the same Settings button.

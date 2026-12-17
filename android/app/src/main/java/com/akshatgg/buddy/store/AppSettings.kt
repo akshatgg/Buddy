@@ -69,6 +69,19 @@ class AppSettings(private val kv: KeyValue) {
         get() = flag("tagOn", true)
         set(v) = kv.putString("tagOn", v.toString())
 
+    /**
+     * "Use my phone for me": Buddy may tap, swipe and type in the person's apps for a job they ask for in the chat. Off until the
+     * person turns it on (and it does nothing while Buddy can type for you, the Accessibility service, is off).
+     */
+    var agentOn: Boolean
+        get() = flag("agentOn", false)
+        set(v) = kv.putString("agentOn", v.toString())
+
+    /** The person said yes to the first-job question ("I will tap and type in your apps for you…"): not asked again. */
+    var agentAgreed: Boolean
+        get() = flag("agentAgreed", false)
+        set(v) = kv.putString("agentAgreed", v.toString())
+
     /** Buddy can type for you was asked for (off to Android's Accessibility settings) and is not on yet. */
     var lookAsked: Boolean
         get() = flag("lookAsked", false)

@@ -7,6 +7,9 @@ import com.akshatgg.buddy.ai.AskInput
 import com.akshatgg.buddy.ai.ChatReply
 import com.akshatgg.buddy.ai.ChatTurn
 import com.akshatgg.buddy.ai.providers.AI_TIMEOUT_MS
+import com.akshatgg.buddy.agent.AgentChat
+import com.akshatgg.buddy.agent.AgentRunning
+import com.akshatgg.buddy.agent.AskKind
 import com.akshatgg.buddy.apps.AppOpening
 import com.akshatgg.buddy.apps.Opened
 import com.akshatgg.buddy.quick.QuickResult
@@ -54,7 +57,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
 /** A button on a line of the chat. */
-enum class ChatButton { INSERT, REPLACE, COPY, SHARE, UNDO, RETRY, SETTINGS, SEND_MESSAGE, NOT_NOW, CALL }
+enum class ChatButton {
+    INSERT, REPLACE, COPY, SHARE, UNDO, RETRY, SETTINGS, SEND_MESSAGE, NOT_NOW, CALL,
+
+    /** A phone job's question card: Yes, No, Go on (after a part the person does), and Stop for the whole job. */
+    YES, NO, GO_ON, STOP_JOB,
+}
 
 /** A line of the chat. `id`s go up from 1 in each chat. */
 sealed interface ChatItem {
@@ -110,7 +118,9 @@ private const val RESUME_MS = 5 * 60_000L // a panel only hidden comes back on t
 private const val HISTORY = 6
 private const val COPIED = "Copied — long-press the box and tap Paste"
 internal const val READY = "Your answer is ready. Open me to see it."
-private const val ON_THE_MAC = "I can use apps for you on the Mac for now." // shared/prompts.js ELSEWHERE.do
+private const val ON_THE_MAC = "I can use apps for you on the Mac for now." // shared/prompts.js ELSEWHERE.do: a chat with no phone jobs (the Fix sheet)
+private const val JOB_BUSY = "I'm busy with a job. Say stop first."
+private const val JOB_WORKING = "On it…"
 private const val NO_SEND = "I can't press Send on Android. Press Send yourself."
 private const val NO_TYPE = "Turn on \"Buddy can type for you\" in Settings to let me read your box."
 private const val NO_BOX = "Tap in the box you are writing in, then open me again."
@@ -127,7 +137,7 @@ private const val IN_WHATSAPP = "It's in WhatsApp, ready for you to send."
 private const val MESSAGE_ASK = "Tell me who to message and what, and I'll do it."
 // The same for the answers Buddy acts on by itself (a call, an app to open, their calls or notifications).
 private const val SECOND_ASK = "Ask me that on its own, and I'll do it."
-private val ACTS = setOf("call", "open", "calls", "notifs")
+private val ACTS = setOf("call", "open", "calls", "notifs", "do")
 
 private enum class From { NOTHING, SELECTION, BOX }
 
@@ -182,6 +192,7 @@ class PanelModel(
     private val readyLine: String = READY, // what the bubble says when an answer to put in an app waits
     private val showSpoken: Boolean = false, // the hands-free chat: while off screen, what Buddy says shows in the speech bubble
     private val quick: QuickRunning? = null, // instant commands (open, search, volume, media), tried before the AI
+    private val agent: AgentRunning? = null, // jobs on the phone ("Use my phone for me"): the chat's "do" kind
 ) {
     private class Chat(val app: String, val greeting: String) {
         val items = mutableListOf<ChatItem>()
@@ -196,6 +207,7 @@ class PanelModel(
         val messages = HashMap<Int, Pair<Person, String>>() // a message card's person and text, until it is sent
         val calls = HashMap<Int, CallCard>() // a call card's who, until it is called
         val offRecord = HashSet<Int>() // lines kept out of the chat sent to the AI: who called or wrote
+        val tokens = HashMap<Int, String>() // a job question card's token, until it is answered
         var spoken = false // the last message was said out loud: Buddy answers out loud
         var asking: Int? = null // the card whose question Buddy is asking out loud now
         var followUps = 0 // spoken follow-ups in a row, for a "which one?"
@@ -343,6 +355,8 @@ class PanelModel(
     fun sendSpoken(text: String) = sendText(text, spoken = true, followUp = false, fromBox = false)
 
     private fun sendText(raw: String, spoken: Boolean, followUp: Boolean, fromBox: Boolean) {
+        val job = agent
+        if (job != null && job.running) return jobWords(job, raw, fromBox)
         if (busy) return
         val c = chat
         var text = raw.trim()
@@ -367,6 +381,21 @@ class PanelModel(
         c.followUps = if (followUp) c.followUps + 1 else 0
         val you = add(c) { YouSaid(it, text) }
         talk(c, you.id)
+    }
+
+    /**
+     * Words typed or said while a job runs: an answer to what it asks, or "stop", go to the job first; any other words wait, with a line
+     * saying Buddy is busy. They are shown in the chat, and never sent to the AI.
+     */
+    private fun jobWords(job: AgentRunning, raw: String, fromBox: Boolean) {
+        val c = chat
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        if (fromBox) draft = ""
+        boxError = null
+        add(c) { YouSaid(it, text) }
+        if (!job.reply(text)) add(c) { BuddySaid(it, JOB_BUSY, "", emptyList(), emptyList()) }
+        publish()
     }
 
     /** The person pressed the 🎤: Buddy stops asking and listening first, and an answer that comes late presses nothing. */
@@ -620,6 +649,7 @@ class PanelModel(
             canCall = true, // this app can call: by phone and on WhatsApp
             canSeeCalls = true, // this app can tell who is calling, and the missed calls
             canReadNotifs = true, // this app can read the phone's notifications
+            canDo = if (agent != null) true else null, // this app can use the phone for them (when the switch is on: else the answer says what to turn on)
         )
         val sent = c.selection
         val selection = sent.ifEmpty { null }
@@ -694,10 +724,7 @@ class PanelModel(
 
     /** The final answer: what it shows, and what Buddy does in the app. */
     private suspend fun finish(c: Chat, reply: ChatReply, from: From, sent: String): Outcome {
-        if (reply.kind == "do") { // a job on a computer: the phone does not run jobs (yet)
-            add(c) { BuddySaid(it, ON_THE_MAC, "", emptyList(), emptyList()) }
-            return Outcome.ANSWERED
-        }
+        if (reply.kind == "do") return job(c, reply)
         if (reply.kind == "message") return message(c, reply)
         if (reply.kind == "open") return openApp(c, reply)
         if (reply.kind == "call" && reply.how == "phone") return phoneCall(c, reply)
@@ -732,6 +759,91 @@ class PanelModel(
             return Outcome.ANSWERED
         }
         return if (putInApp(c, item.id, reply.again)) Outcome.PUT else Outcome.ANSWERED
+    }
+
+    /**
+     * "Open Settings and turn on Bluetooth": a job on the phone, when "Use my phone for me" and Accessibility are on. It runs apart from
+     * this message (the panel may close: the job goes on, with its lines in the chat, the speech bubble and the notification, and a
+     * Stop on each). Off, the chat says what to turn on, and where: nothing is done.
+     */
+    private fun job(c: Chat, reply: ChatReply): Outcome {
+        val runner = agent
+        if (runner == null) {
+            add(c) { BuddySaid(it, ON_THE_MAC, "", emptyList(), emptyList()) }
+            return Outcome.ANSWERED
+        }
+        if (!runner.ready) {
+            val line = runner.unavailable
+            add(c) { ChatError(it, line, "no_agent", listOf(ChatButton.SETTINGS)) }
+            return Outcome.STOPPED
+        }
+        if (runner.running) {
+            add(c) { BuddySaid(it, JOB_BUSY, "", emptyList(), emptyList()) }
+            return Outcome.ANSWERED
+        }
+        if (reply.say.isNotBlank()) add(c) { BuddySaid(it, reply.say, "", emptyList(), emptyList()) }
+        val spoken = c.spoken
+        val goal = reply.text
+        scope.launch { runJob(runner, c, goal, spoken) } // in the app's scope, not this message's: closing the panel does not end it
+        return Outcome.ANSWERED
+    }
+
+    private fun publishIf(c: Chat) {
+        if (c === chat) publish()
+    }
+
+    private suspend fun runJob(runner: AgentRunning, c: Chat, goal: String, spoken: Boolean) {
+        val progress = add(c) { ChatEvent(it, JOB_WORKING, listOf(ChatButton.STOP_JOB)) }
+        c.tokens[progress.id] = ""
+        publishIf(c)
+        var aside = false
+        val ui = object : AgentChat {
+            override fun step(text: String) {
+                replaceItem(c, ChatEvent(progress.id, "🤖 $text", listOf(ChatButton.STOP_JOB)))
+                publishIf(c)
+                // Out of the way at the first step (the questions before it, and the screenshot agreement, are asked here).
+                if (!aside) { aside = true; scope.launch { hands.stepAside() } }
+            }
+
+            override fun ask(kind: AskKind, text: String, token: String) {
+                val buttons = when (kind) {
+                    AskKind.YES_NO -> listOf(ChatButton.YES, ChatButton.NO, ChatButton.STOP_JOB)
+                    AskKind.GO_ON -> listOf(ChatButton.GO_ON, ChatButton.STOP_JOB)
+                    AskKind.TYPE -> listOf(ChatButton.STOP_JOB)
+                }
+                val card = add(c) { BuddySaid(it, "", text, emptyList(), buttons) }
+                c.tokens[card.id] = token
+                publishIf(c)
+            }
+
+            override fun answered(token: String) {
+                for ((id, t) in c.tokens.entries.toList()) {
+                    if (t == token) {
+                        c.tokens.remove(id)
+                        setButtons(c, id, emptyList())
+                    }
+                }
+                publishIf(c)
+            }
+        }
+        val result = try {
+            runner.start(goal, spoken, ui)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Buddy", "job: unexpected ${e.javaClass.simpleName}")
+            null
+        }
+        for (id in c.tokens.keys.toList()) { c.tokens.remove(id); setButtons(c, id, emptyList()) }
+        val line = result?.line ?: "Something went wrong. Try again."
+        val ok = result?.end == "done"
+        replaceItem(c, ChatEvent(progress.id, if (ok) "✅ Done" else "⏹ Stopped"))
+        if (result?.end == "off" && line.contains("Accessibility")) add(c) { ChatError(it, line, "no_agent", listOf(ChatButton.SETTINGS)) }
+        else add(c) { BuddySaid(it, "", line, emptyList(), emptyList()) }
+        publishIf(c)
+        if (c === chat) mood(if (ok) Mood.HAPPY else Mood.IDLE)
+        say(line.take(100))
+        if (spoken && c === chat) sayAloud(c, line)
     }
 
     /**
@@ -1175,6 +1287,11 @@ class PanelModel(
                 publish()
                 if (spoken) scope.launch { sayAloud(c, if (call) VoiceWords.NOT_NOW else VoiceWords.NOT_SENT) }
             }
+            ChatButton.YES, ChatButton.NO, ChatButton.GO_ON -> {
+                val token = c.tokens[id] ?: return
+                agent?.button(if (button == ChatButton.YES) "yes" else if (button == ChatButton.NO) "no" else "go-on", token)
+            }
+            ChatButton.STOP_JOB -> agent?.stop()
             ChatButton.RETRY -> {
                 if (busy) return
                 val you = c.youOf[id] ?: return
@@ -1210,7 +1327,7 @@ class PanelModel(
         val SETTINGS_ERRORS = setOf(
             "no_key", "bad_key", "no_credit", "bad_model", "no_vision", "signed_out", "need_key", "free_off", "not_set_up",
             "buddy_off", "no_type", "no_microphone", "no_contacts", "no_accessibility", "no_calls", "no_call_log",
-            "no_notifs",
+            "no_notifs", "no_agent",
         )
     }
 }

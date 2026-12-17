@@ -8,6 +8,22 @@ import com.akshatgg.buddy.account.Account
 import com.akshatgg.buddy.account.CredentialManagerGoogle
 import com.akshatgg.buddy.account.FirebaseAuthApi
 import com.akshatgg.buddy.account.GoogleIdTokens
+import com.akshatgg.buddy.agent.AgentBridge
+import com.akshatgg.buddy.agent.AgentPrompt
+import com.akshatgg.buddy.agent.AgentSwitch
+import com.akshatgg.buddy.agent.AndroidPhoneDevice
+import com.akshatgg.buddy.agent.PhoneAgent
+import com.akshatgg.buddy.agent.PhoneHands
+import com.akshatgg.buddy.agent.PhoneJobs
+import com.akshatgg.buddy.agent.RouterBrain
+import com.akshatgg.buddy.agent.RunnerLines
+import com.akshatgg.buddy.agent.ScreenHands
+import com.akshatgg.buddy.agent.ServiceHands
+import com.akshatgg.buddy.bubble.Mood
+import com.akshatgg.buddy.capture.JobPicture
+import com.akshatgg.buddy.capture.ProjectionShots
+import com.akshatgg.buddy.capture.ScreenCapture
+import android.util.Log
 import com.akshatgg.buddy.ai.Action
 import com.akshatgg.buddy.ai.Answer
 import com.akshatgg.buddy.ai.AskInput
@@ -110,6 +126,54 @@ class AppGraph(
     val account = Account(kv, secrets, BuildConfig.FIREBASE_API_KEY.ifEmpty { null }?.let { FirebaseAuthApi(http, it) })
     val cloud = CloudClient(http, BuildConfig.SERVER_URL, account, settings)
 
+    /** What the phone's jobs show: the chat that started one, the head's speech bubble and thinking, and the notification (Stop, Yes / No). */
+    val agentBridge = AgentBridge(
+        say = BubbleBus::say,
+        thinking = { BubbleBus.mood(if (it) Mood.THINKING else Mood.IDLE) },
+        sayQuestion = { BubbleBus.say(it, onTap = { BubbleBus.openChat() }) },
+    )
+
+    /** The screenshot agreement of one job on Android 8 to 10 (capture/JobPicture.kt): asked by the panel that is on screen. */
+    val jobPicture = JobPicture()
+
+    /**
+     * Use my phone for me (agent/PhoneAgent.kt): one job at a time, the chat's "do" kind. The hands are LookService's, and below Android
+     * 11 its pictures come from MediaProjection (agreed once per job). The AI is the router's (the server's free AI, or the person's key).
+     */
+    val phoneAgent: PhoneAgent by lazy {
+        val legacy = ProjectionShots(ScreenCapture(appContext)) { jobPicture.consent }
+        PhoneAgent(
+            data = shared.agent,
+            switch = object : AgentSwitch {
+                override val on: Boolean get() = settings.agentOn
+                override var agreed: Boolean
+                    get() = settings.agentAgreed
+                    set(v) { settings.agentAgreed = v }
+            },
+            lookOn = lookEnabled,
+            brainInfo = router::brainInfo,
+            brain = { _, jobId ->
+                RouterBrain(router::agentStep, AgentPrompt(shared.agent), jobId, ::firstName, { facts.facts().map { it.text } })
+            },
+            hands = {
+                val screen = ScreenHands.current()
+                (screen as? ServiceHands)?.legacyShots = legacy
+                PhoneHands(screen, shared.agent, AppOpener(launcher), AndroidPhoneDevice(appContext))
+            },
+            ui = agentBridge,
+            lock = lock,
+            talkBack = talkBack,
+            myVoiceOn = { settings.myVoiceOn },
+            freeGrid = { cloud.free.value?.agentGrid == true },
+            projection = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) ({ jobPicture.ask() }) else null,
+            projectionDone = jobPicture::release,
+            log = { Log.i("Buddy", it) },
+        )
+    }
+
+    /** The phone's jobs as the chat sees them. */
+    val phoneJobs: PhoneJobs by lazy { PhoneJobs(phoneAgent, agentBridge, { settings.agentOn }, lookEnabled, RunnerLines(shared.agent), { settings.buddyOn }) }
+
     /** "Update now" (update/Updater.kt): the newest Android release on GitHub, downloaded and installed over this one. */
     val updater: Updater by lazy {
         Updater(
@@ -122,7 +186,7 @@ class AppGraph(
     }
     /** Buddy's ears (voice/VoiceModel.kt): the Vosk model, downloaded from Buddy's release the first time it is needed. */
     val voiceModel: VoiceModel by lazy { VoiceModel(File(appContext.filesDir, "voice-model"), shared.voiceModel, ApkInstaller::download, scope) }
-    val router = Router(account, cloud, settings, secrets, providers, prompts)
+    val router = Router(account, cloud, settings, secrets, providers, prompts, shared.agent)
     val keySaver = KeySaver(settings, secrets, providers)
     val memory = Memory(kv, MemorySync(shared))
 
@@ -216,6 +280,7 @@ class AppGraph(
             readyLine = "Open me and ask again, and I'll write it.",
             showSpoken = true,
             quick = quick,
+            agent = phoneJobs,
         )
         model
     }

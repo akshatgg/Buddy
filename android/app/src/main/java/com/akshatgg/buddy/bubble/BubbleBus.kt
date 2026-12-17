@@ -24,6 +24,9 @@ sealed interface BubbleEvent {
     /** Look back to the front: the box lost the focus, or another window came up. */
     data object LookAway : BubbleEvent
 
+    /** Open the panel (the chat): a tap on the words of a question a phone job asks. */
+    data object OpenChat : BubbleEvent
+
     /** A hands-free answer (or its question) in the speech bubble, held until SpeechDone; null holds what is up. A tap opens that chat. */
     data class Speech(val text: String?) : BubbleEvent
 
@@ -113,6 +116,9 @@ object BubbleBus {
     fun lookAt(x: Float, y: Float) = send(BubbleEvent.LookAt(x, y))
 
     fun lookAway() = send(BubbleEvent.LookAway)
+
+    /** The panel opens on the chat (from the buddy's service, which owns the activities it starts). */
+    fun openChat() = send(BubbleEvent.OpenChat)
 
     /** Never waits: a buddy that is slow to take an event must not hold up whoever sent it. */
     fun send(event: BubbleEvent) {

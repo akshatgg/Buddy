@@ -111,7 +111,29 @@ class ChatViewModel : ViewModel() {
         maxMessage = graph.shared.limitInstruction,
         maxSelection = graph.shared.limitText,
         quick = graph.quick,
+        agent = graph.phoneJobs,
     )
+
+    private val consentAsker: suspend () -> Pair<Int, Intent>? = { jobConsent() }
+
+    init {
+        // Pictures of the screen for a phone job on Android 8 to 10: asked here, on the panel, before the job steps aside.
+        graph.jobPicture.asker = consentAsker
+    }
+
+    /**
+     * Android's own "Start recording or casting?" for the pictures of a phone job: the agreement and what comes with it, or null when
+     * the person said no or there is no panel on screen to ask on (the hands-free chat has none).
+     */
+    private suspend fun jobConsent(): Pair<Int, Intent>? {
+        val asking = host ?: return null
+        val answer = CompletableDeferred<ActivityResult>()
+        picture = answer
+        askForPicture(asking.activity, asking.consent)
+        val result = try { answer.await() } finally { picture = null }
+        val data = result.data
+        return if (result.resultCode == Activity.RESULT_OK && data != null) result.resultCode to data else null
+    }
 
     /** Android's answer to "Start recording or casting?", from the activity that asked (or the one made after a turn). */
     fun pictureAnswered(result: ActivityResult) {
@@ -195,7 +217,10 @@ class ChatViewModel : ViewModel() {
      * other permission question) ends as a no (nobody is left to answer it). Not when only the activity goes, on a turn
      * of the phone: Android gives the answer to the next one then.
      */
-    override fun onCleared() = closeForGood(model::close, contactsAnswer, permissionAnswer)
+    override fun onCleared() {
+        if (graph.jobPicture.asker === consentAsker) graph.jobPicture.asker = null // this panel is gone: no one is left to ask on
+        closeForGood(model::close, contactsAnswer, permissionAnswer)
+    }
 }
 
 /**

@@ -228,6 +228,8 @@ fun SettingsScreen(model: SettingsModel, ai: AiFormModel, section: SectionReques
                     Hairline()
                     TagRow(state, onChange = model::setTagOn)
                     Hairline()
+                    AgentRow(state, onChange = model::setAgentOn)
+                    Hairline()
                     WakeRow(
                         state,
                         onChange = { wanted ->
@@ -442,6 +444,38 @@ private fun TagRow(state: SettingsState, onChange: (Boolean) -> Unit) {
         Switch(
             checked = state.tagOn,
             onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.accentFg),
+        )
+    }
+}
+
+/**
+ * Use my phone for me: Buddy taps, swipes and types in the person's apps for a job they ask for in the chat. Off until the person turns
+ * it on, and it cannot be turned on until Buddy can type for you (Accessibility) is. The first job asks once more, in the chat.
+ */
+@Composable
+private fun AgentRow(state: SettingsState, onChange: (Boolean) -> Unit) {
+    val colors = Buddy.colors
+    Row(Modifier.rowPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Use my phone for me")
+            Text(
+                "Ask Buddy to do something on your phone (\"open Settings and turn on Bluetooth\") and it taps, swipes and types in your apps until it is done. It always asks before sending, paying, deleting or changing settings, never touches passwords, and stops when you say stop, tap the head or touch the screen.",
+                color = colors.muted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (!state.lookOn) {
+                Text(
+                    if (state.agentOn) "It needs Buddy can type for you, above, which is off now." else "Turn on Buddy can type for you, above, first.",
+                    color = colors.muted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        Switch(
+            checked = state.agentOn,
+            onCheckedChange = onChange,
+            enabled = state.lookOn || state.agentOn,
             colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.accentFg),
         )
     }

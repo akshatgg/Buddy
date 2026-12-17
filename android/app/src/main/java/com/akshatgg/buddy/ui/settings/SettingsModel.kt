@@ -120,6 +120,8 @@ data class SettingsState(
     val lookMayBeBlocked: Boolean = false,
     /** Fix where I type (@buddy). */
     val tagOn: Boolean = true,
+    /** Use my phone for me: the switch (it does nothing while `lookOn` is off). */
+    val agentOn: Boolean = false,
     val signingIn: Boolean = false,
     /** Learn about me from chats. */
     val learning: Boolean = true,
@@ -217,6 +219,7 @@ class SettingsModel(
             lookBlocked = !lookOn && lookMayBeBlocked && settings.lookAsked,
             lookMayBeBlocked = lookMayBeBlocked,
             tagOn = settings.tagOn,
+            agentOn = settings.agentOn,
             learning = memory.learning,
             wakeOn = settings.wakeOn,
             wakeNameHeard = WakeRules.nameHeard(settings.buddyName, modelMissing()),
@@ -339,6 +342,14 @@ class SettingsModel(
     fun setTagOn(on: Boolean) {
         settings.tagOn = on
         current.update { it.copy(tagOn = on) }
+        say(Line.BUDDY, Status("Saved ✓", Tone.GOOD))
+    }
+
+    /** Use my phone for me: Buddy may tap and type in the person's apps for a job they ask for. Only while Buddy can type for you is on. */
+    fun setAgentOn(on: Boolean) {
+        if (on && !lookEnabled()) return // the Accessibility service first (the switch shows that)
+        settings.agentOn = on
+        current.update { it.copy(agentOn = on) }
         say(Line.BUDDY, Status("Saved ✓", Tone.GOOD))
     }
 

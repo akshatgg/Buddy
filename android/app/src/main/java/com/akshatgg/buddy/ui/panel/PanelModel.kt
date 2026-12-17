@@ -9,6 +9,8 @@ import com.akshatgg.buddy.ai.ChatTurn
 import com.akshatgg.buddy.ai.providers.AI_TIMEOUT_MS
 import com.akshatgg.buddy.apps.AppOpening
 import com.akshatgg.buddy.apps.Opened
+import com.akshatgg.buddy.quick.QuickResult
+import com.akshatgg.buddy.quick.QuickRunning
 import com.akshatgg.buddy.bubble.BubbleEvent
 import com.akshatgg.buddy.bubble.Mood
 import com.akshatgg.buddy.calls.CALL_UNSURE
@@ -179,6 +181,7 @@ class PanelModel(
     private val lock: Lock = Lock.OPEN,
     private val readyLine: String = READY, // what the bubble says when an answer to put in an app waits
     private val showSpoken: Boolean = false, // the hands-free chat: while off screen, what Buddy says shows in the speech bubble
+    private val quick: QuickRunning? = null, // instant commands (open, search, volume, media), tried before the AI
 ) {
     private class Chat(val app: String, val greeting: String) {
         val items = mutableListOf<ChatItem>()
@@ -587,6 +590,25 @@ class PanelModel(
      */
     private suspend fun answer(c: Chat, youId: Int): Outcome {
         val you = c.items.first { it.id == youId } as YouSaid
+        // An instant command ("open instagram", "volume 40", "play kesariya on youtube") is done at once, with no AI; a message
+        // with a selection is always for the AI. What the phone cannot do by itself goes on to the AI as before.
+        if (quick != null) {
+            if (c.selection.isNotBlank()) quick.forget()
+            else when (val done = quick.run(you.text)) {
+                is QuickResult.Done -> {
+                    if (c !== chat) return Outcome.GONE
+                    done.lines.forEach { line -> add(c) { ChatEvent(it, line) } }
+                    return Outcome.ANSWERED
+                }
+                is QuickResult.Say -> {
+                    if (c !== chat) return Outcome.GONE
+                    done.done.forEach { line -> add(c) { ChatEvent(it, line) } }
+                    add(c) { BuddySaid(it, "", done.line, emptyList(), emptyList()) }
+                    return Outcome.ANSWERED
+                }
+                QuickResult.Pass -> if (c !== chat) return Outcome.GONE
+            }
+        }
         val base = AskInput(
             message = you.text,
             history = historyBefore(c, youId),

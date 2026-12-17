@@ -110,6 +110,7 @@ class ChatViewModel : ViewModel() {
         firstName = graph::firstName,
         maxMessage = graph.shared.limitInstruction,
         maxSelection = graph.shared.limitText,
+        quick = graph.quick,
     )
 
     /** Android's answer to "Start recording or casting?", from the activity that asked (or the one made after a turn). */

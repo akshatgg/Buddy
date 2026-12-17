@@ -64,6 +64,8 @@ import com.akshatgg.buddy.ui.panel.PanelModel
 import com.akshatgg.buddy.voice.HandsFree
 import com.akshatgg.buddy.voice.SpokenChat
 import com.akshatgg.buddy.voice.WakeRules
+import com.akshatgg.buddy.quick.PhoneQuickDevice
+import com.akshatgg.buddy.quick.QuickRunner
 import com.akshatgg.buddy.voice.AudioRecordSource
 import com.akshatgg.buddy.voice.Ears
 import com.akshatgg.buddy.voice.KeyguardLock
@@ -144,6 +146,9 @@ class AppGraph(
     /** The Fix sheet's and Claude mode's 🎤: no early writing down (what is said goes to Claude, or a box to edit). */
     val voiceFactory: (Context) -> Voice = { newVoice(early = false) }
 
+    /** Instant commands (quick/QuickRun.kt): open, search, volume, media; tried before the AI by the panel and the hands-free chat. */
+    val quick: QuickRunner by lazy { QuickRunner(PhoneQuickDevice(appContext), AppOpener(launcher), { listOf(settings.buddyName) }) }
+
     /** The panel's 🎤: also writes down early while the person pauses (voice/VoiceEarly.kt). */
     val panelVoiceFactory: (Context) -> Voice = { newVoice(early = true) }
 
@@ -210,6 +215,7 @@ class AppGraph(
             maxSelection = shared.limitText,
             readyLine = "Open me and ask again, and I'll write it.",
             showSpoken = true,
+            quick = quick,
         )
         model
     }

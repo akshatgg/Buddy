@@ -3,7 +3,7 @@
 
 const $ = (id) => document.getElementById(id);
 const SECTIONS = ['buddy', 'shortcut', 'ai', 'claude', 'memory', 'permissions', 'general'];
-// Windows asks for no permissions, and writes its shortcuts with Ctrl, Alt and Shift (shortcut-keys.js).
+// Windows asks for no permissions (its Permissions section has only "Use my PC for me"), and writes its shortcuts with Ctrl, Alt and Shift (shortcut-keys.js).
 const onWindows = () => snap?.platform === 'win32';
 const shortcutKeys = () => ShortcutKeys.forPlatform(snap?.platform);
 // Under the Shortcut box while the shortcut is a key tapped on its own: how to press it, and what macOS also does with
@@ -228,7 +228,7 @@ $('claude-share-switch').addEventListener('change', async () => {
 
 function showSection(name) {
   if (loadFailed) return; // there is no section to show
-  const section = SECTIONS.includes(name) && !(name === 'permissions' && onWindows()) ? name : 'buddy';
+  const section = SECTIONS.includes(name) ? name : 'buddy';
   if (recording && section !== 'shortcut') stopRecording();
   if (section !== 'memory') closeForgetAll(); // "Forget all N things?" is not left waiting in a section out of sight
   for (const s of SECTIONS) {
@@ -371,7 +371,11 @@ function render({ fields = true } = {}) {
   $('update-auto').checked = snap.settings.checkForUpdates !== false;
   $('listen-on-open').checked = snap.settings.listenOnOpen !== false;
   $('agent-on').checked = snap.settings.agentOn !== false;
-  $('agent-row').hidden = onWindows(); // Windows gets it in its own plan
+  // Use my PC for me: the same switch on Windows, which has nothing else to allow, so its Permissions section is just this row.
+  const device = onWindows() ? 'PC' : 'Mac';
+  $('agent-title').textContent = `Use my ${device} for me`;
+  $('agent-on').setAttribute('aria-label', `Use my ${device} for me`);
+  for (const row of document.querySelectorAll('#section-permissions [data-mac-only]')) row.hidden = onWindows();
   $('tag-on').checked = snap.settings.tagOn !== false;
   renderHold();
   renderWake();
@@ -386,34 +390,34 @@ function render({ fields = true } = {}) {
   $('shortcut-hint').textContent = canTap
     ? 'Click the box, then press the keys you want, or tap one key like ⌘ or fn on its own. Esc cancels.'
     : 'Click the box, then press the keys you want. Esc cancels.';
-  // Windows asks for no permissions: its sidebar has no Permissions, and a window opened on that section shows Buddy.
-  document.querySelector('.nav-item[data-section="permissions"]').hidden = onWindows();
-  if (onWindows() && !$('section-permissions').hidden) showSection('buddy');
   renderShortcutNote();
 }
 
 /** Save a change and say next to its field how it went. Then show what is saved, so a refused change puts the field back. */
-// "Hold to talk": the Mac only. The keys it can use, as their key caps show them (the same as the tap shortcut's), the first
-// being the default. Saved with its switch; a key that is also the tap shortcut is refused by main, with the line it shows.
-const HOLD_KEYS = [['RightOption', 'Right ⌥'], ['RightCommand', 'Right ⌘'], ['RightControl', 'Right ⌃'], ['Fn', 'fn']];
+// "Hold to talk". The keys it can use, as their key caps show them (the same as the tap shortcut's), the first being the
+// default: the Mac's, or Windows' (the right-hand Ctrl, Shift and Alt). Saved with its switch; a key that is also the tap
+// shortcut is refused by main, with the line it shows (there is no tap shortcut on Windows).
+const HOLD_KEYS_MAC = [['RightOption', 'Right ⌥'], ['RightCommand', 'Right ⌘'], ['RightControl', 'Right ⌃'], ['Fn', 'fn']];
+const HOLD_KEYS_WINDOWS = [['RightControl', 'Right Ctrl'], ['RightShift', 'Right Shift'], ['RightAlt', 'Right Alt']];
+const ALTGR_LINE = ' AltGr types letters on some keyboards, so Right Alt may not start a hold there.';
 function renderHold() {
-  $('hold-row').hidden = onWindows();
-  if ($('hold-row').hidden) return;
-  if (!$('hold-key').options.length) {
-    for (const [value, cap] of HOLD_KEYS) $('hold-key').append(new Option(cap, value));
+  $('hold-row').hidden = false; // the row starts hidden in the page; both systems have hold to talk
+  const keys = onWindows() ? HOLD_KEYS_WINDOWS : HOLD_KEYS_MAC;
+  if ($('hold-key').options.length !== keys.length || $('hold-key').options[0].value !== keys[0][0]) {
+    $('hold-key').replaceChildren(...keys.map(([value, cap]) => new Option(cap, value)));
   }
-  const key = HOLD_KEYS.some(([value]) => value === snap.settings.holdKey) ? snap.settings.holdKey : HOLD_KEYS[0][0];
-  const cap = HOLD_KEYS.find(([value]) => value === key)[1];
+  const key = keys.some(([value]) => value === snap.settings.holdKey) ? snap.settings.holdKey : keys[0][0];
+  const cap = keys.find(([value]) => value === key)[1];
   $('hold-on').checked = snap.settings.holdToTalkOn === true;
   $('hold-key').value = key;
-  $('hold-line').textContent = `Hold ${cap} and talk; let go and Buddy sends it at once. It opens the panel and listens while the key is down.`;
+  $('hold-line').textContent = `Hold ${cap} and talk; let go and Buddy sends it at once. It opens the panel and listens while the key is down.${onWindows() && key === 'RightAlt' ? ALTGR_LINE : ''}`;
 }
 
-// "Listen for Hey <name>": the Mac only. The lines come worded in the snapshot (the name is the buddy's).
+// "Listen for Hey <name>". The lines come worded in the snapshot (the name is the buddy's).
 let wakeReason = ''; // the line under the row that render put there (so that a saved or error line is not wiped by a render)
 let wakeHeardCount = 0;
 function renderWake({ force = false } = {}) {
-  $('wake-row').hidden = onWindows() || !snap.wake;
+  $('wake-row').hidden = !snap.wake;
   if ($('wake-row').hidden) return;
   const wake = snap.wake;
   $('wake-title').textContent = wake.label;
@@ -433,7 +437,7 @@ function renderWake({ force = false } = {}) {
 let myVoiceBusy = false; // a setup is running: its lines are on the row, and a render leaves them alone
 function renderMyVoice() {
   const mv = snap.myVoice;
-  $('myvoice-row').hidden = onWindows() || !mv || snap.settings.wakeOn !== true || $('wake-row').hidden;
+  $('myvoice-row').hidden = !mv || snap.settings.wakeOn !== true || $('wake-row').hidden;
   if ($('myvoice-row').hidden) return;
   $('myvoice-title').textContent = mv.label;
   $('myvoice-line').textContent = mv.about;

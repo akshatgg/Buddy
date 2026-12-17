@@ -224,9 +224,13 @@ test('the Mac package must hold the voice check engine outside the asar', () => 
   assert.deepStrictEqual(missingUnpacked(dir), []);
 });
 
-test('the build config unpacks the engine on the Mac and leaves it out on Windows', () => {
+test('the build config unpacks the voice check engine on the Mac and on Windows (the PC has "only my voice" too)', () => {
   const config = require('../electron-builder.config');
   assert.ok(config.asarUnpack.includes('node_modules/sherpa-onnx-darwin-arm64/**'));
+  assert.ok(config.asarUnpack.includes('node_modules/sherpa-onnx-win-x64/**'));
   assert.ok(config.asarUnpack.includes('node_modules/sherpa-onnx-node/**'));
-  assert.ok(config.win.files.includes('!node_modules/sherpa-onnx-*/**'));
+  assert.ok(!(config.win.files || []).some((f) => /sherpa/.test(f)), 'the Windows build keeps the engine');
+  const pkg = require('../package.json');
+  assert.strictEqual(pkg.optionalDependencies['sherpa-onnx-win-x64'], '1.13.8');
+  assert.strictEqual(pkg.overrides['sherpa-onnx-win-x64'], '1.13.8');
 });

@@ -47,6 +47,10 @@ const { createQuick } = require('./quick');
 const { createMail } = require('./mail');
 const { createApps, appDirs, ownBundle, createSpotlight } = require('./apps');
 const { createMacHands } = require('./agent/mac-hands');
+const { createWindowsHands } = require('./agent/windows-hands');
+const { createWindowsApps } = require('./windows-apps');
+const { createWindowsSystem } = require('./windows-system');
+const { createShield } = require('./shield');
 const { createAgentRunner } = require('./agent/runner');
 const { sendKeyFor, undoKey } = require('./send-keys');
 const { createTray, updateMenuState } = require('./tray');
@@ -81,6 +85,21 @@ function helperPath() {
   return app.isPackaged
     ? path.join(process.resourcesPath, 'bin', helperFile)
     : path.join(__dirname, '..', '..', 'bin', helperFile);
+}
+
+/**
+ * Whether this PC's build can run "only my voice": the voice check's engine (sherpa-onnx, a native addon with its own
+ * Windows package). Without it the row is hidden and the wake still works. The Mac's is always packed.
+ */
+function voiceEngineThere() {
+  if (process.platform !== 'win32') return true;
+  try {
+    require.resolve('sherpa-onnx-node/package.json');
+    require.resolve('sherpa-onnx-win-x64/package.json');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** A window's handle as a number (on Windows, its HWND), or null when there is no window. */
@@ -171,34 +190,36 @@ async function start(options = {}) {
   quit.onQuit(() => ai.close?.());
   ai.warm?.();
   const lock = createLock({ powerMonitor });
-  // Spoken chats are on the Mac only (Windows keeps its cards). The server writes down an answer the model cannot hear;
+  // Spoken chats (the ear page is web technology only: speechSynthesis and the vosk WASM model, on the Mac and Windows). The
+  // server writes down an answer the model cannot hear;
   // `actions` is read lazily, as it is made below. The end-to-end test passes `talkBack: null`, so that it never opens an ear or speaks (only an undefined option builds the real one).
   const rawTalkBack = options.talkBack !== undefined ? options.talkBack
-    : process.platform === 'darwin' && ear
+    : ear
       ? createTalkBack({ ear, model: voiceModel, voiceName: () => store.get('voiceName'), transcribe: (audio, mime) => actions.transcribe(audio, mime).then((r) => r.text) })
       : null;
   // "Hey <name>" (wake.js): the ear listens for it while the switch is on. A spoken turn of Buddy's own (say, hear, listen)
-  // pauses it, and it goes on a moment after, so that Buddy's voice is never heard as the phrase. Without an ear (Windows,
-  // the end-to-end test) there is none.
+  // pauses it, and it goes on a moment after, so that Buddy's voice is never heard as the phrase. Without an ear (the
+  // end-to-end test) there is none.
   const wakeWanted = Boolean(rawTalkBack && ear && options.wake !== null);
   // "Only my voice" (my-voice.js): after a wake, the phrase's own audio is checked against the owner's voice, in a process of
   // its own (voice-check.js), before anything is written down or sent. It is made where the wake is, and gets the wake
   // (to collect the setup's takes) through a late binding, as the wake gets it.
-  const speakerModel = wakeWanted ? createSpeakerModel({ dir: path.join(userData, 'voice-model') }) : null;
-  const voiceCheck = wakeWanted
+  const voiceCheckWanted = wakeWanted && (options.voiceEngine !== undefined ? options.voiceEngine : voiceEngineThere());
+  const speakerModel = voiceCheckWanted ? createSpeakerModel({ dir: path.join(userData, 'voice-model') }) : null;
+  const voiceCheck = voiceCheckWanted
     ? createVoiceCheck({
       fork: (p, args) => utilityProcess.fork(p, args, { serviceName: 'Buddy voice check' }),
       modelPath: () => (speakerModel.ready() ? speakerModel.path() : null),
     })
     : null;
-  const myVoice = wakeWanted
+  const myVoice = voiceCheckWanted
     ? createMyVoice({
       store, file: path.join(userData, 'my-voice.json'), model: speakerModel, check: voiceCheck,
       wake: { clips: (phrase, fn) => wake.clips(phrase, fn) },
       onChange: () => settingsIpc?.myVoiceChanged(), // the download's percent shows live
     })
     : null;
-  let agentRunner = null; // the computer agent (agent/runner.js), made once ui exists; Mac only
+  let agentRunner = null; // the computer agent (agent/runner.js), made once ui exists; Mac and Windows
   const wake = wakeWanted
     ? createWake({
       store, ear, model: voiceModel, lock, microphone, power: { isOn: () => power.isOn() }, account, cloud, powerMonitor, myVoice,
@@ -316,12 +337,28 @@ async function start(options = {}) {
   const macHands = process.platform === 'darwin' && !options.noAgent
     ? createMacHands({ helper, apps: macApps, shell, spawn, home: app.getPath('home') })
     : null;
-  agentRunner = process.platform === 'darwin' && !options.noAgent
+  // The PC: the Start menu's apps (read through the helper, kept in the background), the same hands for the agent, and what
+  // instant commands do that the Mac does with AppleScript (windows-system.js). Buddy's own windows are shielded from
+  // the pictures a job takes (shield.js): the helper cannot do that from outside.
+  const onPc = process.platform === 'win32';
+  const windowsApps = onPc ? createWindowsApps({ helper }) : null;
+  // The shell takes a second or more to list the apps, and the helper does one command at a time: not in the first moments of Buddy's start.
+  const warmApps = () => setTimeout(() => windowsApps.warm(), 5000).unref?.();
+  if (windowsApps) warmApps();
+  if (windowsApps) helper.on('started', warmApps); // a new helper has a list of its own to read
+  const windowsHands = onPc && !options.noAgent
+    ? createWindowsHands({ helper, apps: windowsApps, shell, spawn, home: app.getPath('home') })
+    : null;
+  const windowsSystem = onPc ? createWindowsSystem({ helper, execFile: promisify(options.execFile || execFile), spawn }) : null;
+  const shield = createShield({ app, BrowserWindow });
+  if (onPc) ui.shield = (on) => shield.set(on);
+  const hands = macHands || windowsHands; // what the agent, the quick commands and "what is this?" use
+  agentRunner = hands
     ? createAgentRunner({
       ai, helper, talkBack, ui, store, memory, myVoice,
       lock, // lock.js: locked() before each act, and onLocked (powerMonitor 'lock-screen') stops a running job at once
       freeGrid: () => cloud.last()?.agentGrid === true, // the free AI is Gemini: jobs point on its 0-1000 grid
-      hands: macHands,
+      hands, // its `platform` says which: 'mac' or 'windows'
       userName: () => (account.user()?.name || '').trim().split(/\s+/)[0],
       onChange: () => tray?.refresh(),
     })
@@ -334,7 +371,8 @@ async function start(options = {}) {
   // A new mail, ready to send: Gmail in the browser when a browser opens mail links, else the Mac's mail app.
   const mail = createMail({ openUrl: (u) => shell.openExternal(u), handler: () => app.getApplicationNameForProtocol('mailto:') });
   const quick = createQuick({
-    apps: macApps,
+    apps: macApps || windowsApps,
+    windows: windowsSystem,
     openUrl: (u) => shell.openExternal(u),
     osascript: (args) => runOsascript('osascript', args, { timeout: 5000 }),
     execFile: (file, args) => runOsascript(file, args, { timeout: 5000 }),
@@ -352,11 +390,12 @@ async function start(options = {}) {
     system: process.platform,
     buddyName: () => String(store.get('buddyName') ?? ''),
     // Scroll, keys, typing and a click at the pointer in the app in front (spec §10): through the agent's hands and risk checks.
-    hands: macHands,
+    hands,
     click: (args) => helper.call('click', args),
     hitTest: (args) => helper.call('hitTest', args),
     scroll: (args) => helper.call('scroll', args),
-    pointer: () => screen.getCursorScreenPoint(),
+    // The helper's points are the whole desktop's pixels; Windows' pointer comes in scaled ones (Electron's DIP).
+    pointer: () => (onPc ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : screen.getCursorScreenPoint()),
   });
   const actions = createActions({
     helper,
@@ -385,11 +424,11 @@ async function start(options = {}) {
     lock, // whether the Mac is locked, for a send or call that waits for the unlock
     jobs, // Claude Code jobs in the person's projects
     // "Open Safari": the Mac's apps, opened as the Finder would. Windows has none (yet).
-    apps: macApps,
+    apps: macApps || windowsApps,
     quick,
     mail,
     agent: agentRunner,
-    eyes: macHands, // "what is this?" sees the whole screen and reads its text (null on Windows)
+    eyes: hands, // "what is this?" sees the whole screen and reads its text
   });
   // The chat's own moods win over Claude Code's: chatBusy says a chat answer is in flight. While Buddy is off the
   // switch is only saved (active), and power's onChange starts the watcher when Buddy is turned on.

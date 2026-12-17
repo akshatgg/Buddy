@@ -9,7 +9,7 @@ const { SIZES } = require('../geometry');
 const { guarded } = require('./result');
 const { aiSection } = require('../free-state');
 const { isTap, tapKeys } = require('../../renderer/common/shortcut-keys');
-const { HOLD_KEYS } = require('../modifier-tap');
+const { holdKeysFor } = require('../modifier-tap');
 const { cleanFact } = require('../../../shared/memory-rules');
 const { WAKE_LINES } = require('../../../shared/voice-words');
 const { MY_VOICE_LINES, setupPhrase } = require('../../../shared/my-voice');
@@ -18,7 +18,7 @@ const { rankVoices, bestVoice, voiceLabel, shortName } = require('../voices');
 const { PROVIDER_ID: CLAUDE_ID, MODELS: CLAUDE_MODELS, MODEL_LABELS, GET_URL } = require('../claude/find');
 
 const SETTABLE = ['buddyId', 'buddyName', 'size', 'shortcut', 'provider', 'models', 'listenOnOpen', 'tagOn', 'agentOn', 'wakeOn', 'home', 'notchLook', 'voiceName', 'holdToTalkOn', 'holdKey'];
-// How the keys hold to talk can use are named to the person (the Mac's key caps).
+// How the keys hold to talk can use are named to the person (the Mac's key caps; Windows' are in the Settings page).
 const HOLD_KEY_NAMES = { RightOption: 'Right ⌥', RightCommand: 'Right ⌘', RightControl: 'Right ⌃', Fn: 'fn' };
 const HOMES = ['notch', 'floating']; // where Buddy lives (src/main/home.js)
 const { LOOKS } = require('../notch-window'); // how Buddy shows in the notch
@@ -69,7 +69,7 @@ function checkPermission(which) {
 
 function registerSettingsIpc({
   ipcMain, windows, store, secrets, ai, characters, helper, buddy, power, shortcut, keyWatch, onFinishOnboarding, shell,
-  // Hold to talk (hold-to-talk.js): told when its switch or key changes; null where there is none (Windows).
+  // Hold to talk (hold-to-talk.js): told when its switch or key changes.
   holdToTalk = null,
   account, cloud, canSignIn, version,
   // What Buddy knows about the person (memory.js), for Settings → Memory, and its sync with the account (memory-sync.js).
@@ -158,9 +158,9 @@ function registerSettingsIpc({
     };
   }
 
-  /** The "Only my voice" row under the wake row: its words and where it stands. Null where there is none (Windows). */
+  /** The "Only my voice" row under the wake row: its words and where it stands. Null where there is none (a PC whose build could not load its engine). */
   function myVoiceSection() {
-    if (!myVoice || platform === 'win32') return null;
+    if (!myVoice) return null;
     const state = myVoice.state();
     return {
       label: MY_VOICE_LINES.label,
@@ -245,11 +245,8 @@ function registerSettingsIpc({
     if (Object.hasOwn(changes, 'holdToTalkOn') && typeof changes.holdToTalkOn !== 'boolean') {
       throw new BuddyError('bad_request', 'Hold to talk must be on or off.');
     }
-    if (Object.hasOwn(changes, 'holdKey') && !HOLD_KEYS.includes(changes.holdKey)) {
+    if (Object.hasOwn(changes, 'holdKey') && !holdKeysFor(platform).includes(changes.holdKey)) {
       throw new BuddyError('bad_request', 'That key cannot be held to talk.');
-    }
-    if (changes.holdToTalkOn === true && platform === 'win32') {
-      throw new BuddyError('bad_request', 'Hold to talk is on the Mac only.');
     }
     // One key is never both: the key held to talk is not the key tapped to open the panel.
     {
@@ -313,7 +310,7 @@ function registerSettingsIpc({
   // "Only my voice": learns the voice from takes of the wake phrase (five), keeping it on this device. Each line goes to the
   // page as it comes; the answer is the last one. Only while the wake is on and listening, since the takes come from it.
   handleSettings('settings:my-voice-setup', async () => {
-    if (!myVoice || platform === 'win32') return { ok: false, line: '' };
+    if (!myVoice) return { ok: false, line: '' };
     const buddyName = store.get('buddyName');
     const listening = wake?.state();
     if (store.get('wakeOn') !== true || !listening?.on) {

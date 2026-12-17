@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { createHoldToTalk } = require('../src/main/hold-to-talk');
 
-function setup({ on = true, buddyOn = true, key, visible = false, accepts = true, canOpen = true } = {}) {
+function setup({ on = true, buddyOn = true, key, visible = false, accepts = true, canOpen = true, platform = 'darwin' } = {}) {
   const data = { holdToTalkOn: on, ...(key ? { holdKey: key } : {}) };
   const log = [];
   let hold = null;
@@ -23,7 +23,7 @@ function setup({ on = true, buddyOn = true, key, visible = false, accepts = true
   const actions = { canOpen: () => canOpen, open: async () => { log.push(['open:begin']); await openGate; state.visible = true; log.push(['open:end']); } };
   const panel = { isVisible: () => state.visible, send: (channel, phase) => log.push([channel, phase]) };
   const monitor = new (require('node:events').EventEmitter)();
-  const h = createHoldToTalk({ store: { get: (k) => data[k] }, keyWatch, power: { isOn: () => state.buddyOn }, actions, panel, powerMonitor: monitor });
+  const h = createHoldToTalk({ store: { get: (k) => data[k] }, keyWatch, power: { isOn: () => state.buddyOn }, actions, panel, powerMonitor: monitor, platform });
   const tick = () => new Promise((resolve) => setImmediate(resolve));
   return { h, log, data, state, keyWatch, monitor, hold: () => hold, tick, gate: (p) => { openGate = p; } };
 }
@@ -44,6 +44,18 @@ test('on: Right Option unless another key is chosen; a key that is not one of th
   const c = setup({ key: 'Space' });
   c.h.refresh();
   assert.deepStrictEqual(c.log, [['setHold', 'RightOption']]);
+});
+
+test('on Windows: Right Ctrl unless another of its keys is chosen; a Mac key is the default', () => {
+  const a = setup({ platform: 'win32' });
+  assert.strictEqual(a.h.refresh(), true);
+  assert.deepStrictEqual(a.log, [['setHold', 'RightControl']]);
+  const b = setup({ platform: 'win32', key: 'RightAlt' });
+  b.h.refresh();
+  assert.deepStrictEqual(b.log, [['setHold', 'RightAlt']]);
+  const c = setup({ platform: 'win32', key: 'RightOption' });
+  c.h.refresh();
+  assert.deepStrictEqual(c.log, [['setHold', 'RightControl']]);
 });
 
 test('Buddy off: nothing is listened for; and a key the watch refuses leaves it off', () => {

@@ -154,6 +154,7 @@ class BubbleService : LifecycleService() {
                     is BubbleEvent.SetMood -> mood(event.mood)
                     is BubbleEvent.Say -> say(event.text, event.onTap)
                     is BubbleEvent.HideFor -> hideFor(event.ms)
+                    is BubbleEvent.HideForShot -> hideForShot(event.hidden)
                     is BubbleEvent.LookAt -> lookAt(LookPoint(event.x, event.y))
                     BubbleEvent.LookAway -> lookAway()
                     is BubbleEvent.Speech -> speak(event.text)
@@ -570,6 +571,14 @@ class BubbleService : LifecycleService() {
         bubble.say(text, headBounds(), area(), ::openHandsFreeChat, stay = true)
     }
 
+    private var shotHidden = false // the agent is taking a picture of the screen (BubbleBus.hideForShot)
+
+    private fun hideForShot(hidden: Boolean) {
+        shotHidden = hidden
+        if (hidden) speech?.hide()
+        showOrHide()
+    }
+
     private fun hideFor(ms: Long) {
         speech?.hide()
         hideTimer?.cancel()
@@ -586,7 +595,7 @@ class BubbleService : LifecycleService() {
      * screen is being taken. Hidden, it does not draw; its mood still changes, and shows when it comes back.
      */
     private fun showOrHide() {
-        val hidden = screenOff || BubbleBus.sheetOpen.value || hideTimer?.isActive == true
+        val hidden = screenOff || BubbleBus.sheetOpen.value || hideTimer?.isActive == true || shotHidden
         head?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
     }
 

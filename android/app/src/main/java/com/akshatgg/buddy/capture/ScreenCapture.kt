@@ -20,6 +20,8 @@ import android.util.Log
 import android.view.WindowManager
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import com.akshatgg.buddy.agent.Shot
+import com.akshatgg.buddy.agent.ShotEncode
 import com.akshatgg.buddy.bubble.BubbleService
 import com.akshatgg.buddy.core.BuddyError
 import kotlinx.coroutines.Dispatchers
@@ -51,14 +53,30 @@ class ScreenCapture(private val context: Context) {
     private val projections = context.getSystemService(MediaProjectionManager::class.java)
 
     /** The picture as base64 JPEG (q80, long edge at most 1568 px), and a small copy of it to show in the panel. */
-    suspend fun captureOnce(resultCode: Int, data: Intent): Pair<String, Bitmap> {
+    suspend fun captureOnce(resultCode: Int, data: Intent): Pair<String, Bitmap> =
+        withFrame(resultCode, data) { screen -> withContext(Dispatchers.Default) { encode(screen) } }
+
+    /**
+     * One picture for the agent on Android 10 and older, which has no takeScreenshot (LookService): the same projection,
+     * the screen scaled to `maxEdge` as the agent's pictures are, or `blank` when it came out black all over (a protected
+     * screen). The person's agreement (`resultCode`, `data`) is the one asked for once per job.
+     */
+    suspend fun captureShot(resultCode: Int, data: Intent, maxEdge: Int): Pair<Shot, Boolean> =
+        withFrame(resultCode, data) { screen ->
+            withContext(Dispatchers.Default) {
+                val blank = ShotEncode.blank(screen)
+                ShotEncode.encode(screen, maxEdge).also { screen.recycle() } to blank
+            }
+        }
+
+    private suspend fun <T> withFrame(resultCode: Int, data: Intent, use: suspend (Bitmap) -> T): T {
         tellBuddy(done = false)
         var projection: MediaProjection? = null
         try {
             delay(SETTLE_MS)
             projection = projection(resultCode, data)
             val screen = firstFrame(projection)
-            return withContext(Dispatchers.Default) { encode(screen) }
+            return use(screen)
         } finally {
             projection?.stop()
             tellBuddy(done = true)

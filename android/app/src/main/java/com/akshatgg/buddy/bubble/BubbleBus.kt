@@ -15,6 +15,9 @@ sealed interface BubbleEvent {
     data class Say(val text: String, val onTap: (() -> Unit)? = null) : BubbleEvent
     data class HideFor(val ms: Long) : BubbleEvent
 
+    /** Hide (or show again) the head and its words for a picture of the screen the agent takes. */
+    data class HideForShot(val hidden: Boolean) : BubbleEvent
+
     /** Look at this place on the screen (pixels): where the person types, from LookService. */
     data class LookAt(val x: Float, val y: Float) : BubbleEvent
 
@@ -96,6 +99,12 @@ object BubbleBus {
 
     /** Hide the head for `ms`, so that it is not in a picture of the screen. */
     fun hideFor(ms: Long) = send(BubbleEvent.HideFor(ms))
+
+    /**
+     * Hide the head and its words while a picture of the screen is taken for the agent (`true`), and show them again
+     * after (`false`). Unlike hideFor it has no timer: whoever hides it shows it again. No buddy on screen: nothing to do.
+     */
+    fun hideForShot(hidden: Boolean) = send(BubbleEvent.HideForShot(hidden))
 
     /**
      * Look where the person types, at (x, y) on the screen in pixels. It only turns the head: a head hidden for a

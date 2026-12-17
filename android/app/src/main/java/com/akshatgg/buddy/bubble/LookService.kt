@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTE
 import android.view.accessibility.AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY
 import androidx.core.os.BundleCompat
 import com.akshatgg.buddy.AppGraph
+import com.akshatgg.buddy.agent.ServiceHands
 import com.akshatgg.buddy.calls.Confirm
 import com.akshatgg.buddy.calls.WhatsAppCallScreen
 import com.akshatgg.buddy.message.ChatState
@@ -34,8 +35,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
 /**
- * Buddy can type for you: Android's Accessibility, turned on by the person in Android's settings after Settings'
- * disclosure (optional). It does four things, and nothing else:
+ * Buddy's one Accessibility service, turned on by the person in Android's settings after Settings' disclosure
+ * (optional, and only they can turn it on or off). It has two kinds of job, and nothing else.
+ *
+ * **Typing help**, which works without anyone asking it to do anything for them:
  *
  *  - Look where I type: tells the floating head where the text box the person types in is, so that it turns toward it
  *    (Look.kt, BubbleService). For that it reads only where things are, never the text.
@@ -47,13 +50,27 @@ import kotlinx.coroutines.cancel
  *    types in it, only to see whether it has "@buddy" (or the buddy's name) in it. When it does and they pause, it
  *    reads that box, sends the AI only the paragraph the tag ends (and what they wrote after the tag), and sets the box
  *    to the AI's text in its place; a tap on "Fixed ✅" puts the old text back.
+ *  - It presses WhatsApp's Send and Call, when the chat or a call asks and the screen still shows what was asked for.
  *
- * A password box is never kept, read, looked at or written. It logs nothing and keeps no text: what it reads goes to
- * the chat or to TagFlow in this process, and from there only with the person's question, or the tagged paragraph, to
- * the AI.
+ * **The agent's hands** (`hands`, agent/ServiceHands.kt, behind the `ScreenHands` interface), only while "Use my phone for
+ * me" is on and the person has asked Buddy to do something, until the job is done or they stop it: it reads the whole
+ * screen of the app in front (its dialogs, menus and the notification shade) as a list of things with names, takes
+ * pictures of the screen, and taps, swipes, scrolls, presses the system buttons and types in other apps, as the person
+ * would. Asking first before sending, paying, deleting or changing settings, and never opening a password app, is the agent
+ * loop's job (agent/), checked there; every one of these runs because that loop called it, and this service reads and
+ * does nothing of its own accord. To settle after an act and to guess that the person took over, it keeps the
+ * kind, app and time of the latest events in memory (never what they say); it never writes them down.
+ *
+ * A password box is never kept, read, looked at or written, by either job. It logs nothing and keeps no text: what it
+ * reads goes to the chat, to TagFlow or to the agent loop in this process, and from there only with the person's
+ * question, the tagged paragraph or their task, to their AI. look_service.xml and the disclosure say so in the same words
+ * (`look_service_description`); the three must always agree.
  */
 class LookService : AccessibilityService() {
     private val target by lazy { TypingTarget(packageName, ::recycle, ::copy) }
+
+    /** The agent's hands on the phone (ScreenHands): what the loop calls, only while it has a job. */
+    val hands: ServiceHands by lazy { ServiceHands(this, packageName) }
     private var scope: CoroutineScope? = null
     private var tags: TagFlow? = null
 
@@ -77,10 +94,18 @@ class LookService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val from = event.packageName?.toString()
         val fromBuddy = from == packageName
-        val fromKeyboard = from != null && from == keyboardPackage()
+        val keyboard = keyboardPackage()
+        val fromKeyboard = from != null && from == keyboard
         val type = event.eventType
+        hands.onEvent(event, keyboard) // the kind, app and time only: for settling and the took-over guess
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) target.onWindow(from, fromKeyboard)
         if (fromBuddy || fromKeyboard) return // LookFilter says NONE, and TypingTarget keeps nothing of theirs
+        // Only the agent's hands want these (settling, took over): the head and the tag have nothing to do with them.
+        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED || type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED ||
+            type == AccessibilityEvent.TYPE_VIEW_SCROLLED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        ) {
+            return
+        }
         if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             contentChanged(event, from)
             return
@@ -122,6 +147,7 @@ class LookService : AccessibilityService() {
 
     override fun onDestroy() {
         if (running === this) running = null
+        hands.close()
         tags?.stop()
         tags = null
         scope?.cancel()

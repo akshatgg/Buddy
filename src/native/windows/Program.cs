@@ -10,7 +10,8 @@
 //            {"event": "esc"} and {"event": "took_over"}   (while watchStop is on: the person stops the agent, InputWatch.cs)
 //            {"event": "keys", "kind": "flags" | "other", ...}   (while watchKeys is on: a modifier key, InputWatch.cs)
 //
-// Commands run one at a time on a worker thread (settle, which waits for an app to go quiet, has threads of its own),
+// Commands run one at a time on a worker thread (settle, which waits for an app to go quiet, and apps and openApp, which
+// wait for the shell, have threads of their own),
 // and lines go out through a writer thread. The main thread only
 // runs the message loop: it receives the events that say which app is in front, and it owns the window that
 // Buddy's clipboard writes belong to, so both are answered at once even while a command waits or a large reply
@@ -110,9 +111,10 @@ namespace BuddyHelper
                     // A line that is not JSON is skipped, as on the Mac.
                 }
                 if (request == null) continue;
-                // settle waits for an app to go quiet (up to seconds), so it has a thread of its own: a command sent
-                // meanwhile is not held up.
-                if ("settle".Equals(Get(request, "cmd")))
+                // settle waits for an app to go quiet (up to seconds), and apps and openApp wait for the shell to list the
+                // apps: they have threads of their own, so that a command sent meanwhile is not held up.
+                object command = Get(request, "cmd");
+                if ("settle".Equals(command) || "apps".Equals(command) || "openApp".Equals(command))
                 {
                     Dictionary<string, object> waiting = request;
                     ThreadPool.QueueUserWorkItem(delegate { Handle(waiting); });

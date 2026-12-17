@@ -274,14 +274,14 @@ test('the quiet, nothing and longest times can be given; the defaults are unchan
   assert.strictEqual(createVoiceTiming().feed(QUIET, NOTHING_MS - 100), 'listen');
 });
 
-test('heardAny: a short voice counts for a listening the person ended themselves, a whole word is needed for one that ended by itself', () => {
+test('heardAny: a listening the person ended themselves needs a whole 300 ms of voice too: less is a click, and Whisper writes words for noise', () => {
   const timing = createVoiceTiming();
   run(timing, 100, 500, QUIET);
   assert.strictEqual(timing.heardAny(), false);
   timing.feed(LOUD, 600);
   timing.feed(LOUD, 700);
-  assert.strictEqual(timing.heardAny(), true, '200 ms of voice');
-  assert.strictEqual(timing.heardVoice(), false, 'but not 300 ms');
+  assert.strictEqual(timing.heardAny(), false, '200 ms of voice');
   timing.feed(LOUD, 800);
+  assert.strictEqual(timing.heardAny(), true);
   assert.strictEqual(timing.heardVoice(), true);
 });

@@ -18,7 +18,7 @@ const VoiceTiming = (() => {
   const FLOOR_MIN = 0.001; // a silent microphone never pulls the floor below this
   const QUIET_MS = 1500; // quiet this long after speaking: they have said it
   const MIN_SPEECH_MS = 300; // less sound than this in all is noise (a click, a cough), not a voice
-  const SOME_SPEECH_MS = 100; // the person tapped 🎤 or let go of the key: this much voice is enough to send (a quick "yes")
+  const SOME_SPEECH_MS = 300; // the person tapped 🎤 or let go of the key: this much voice is needed to send (less is a click or a cough, and Whisper writes words for those)
   const NOTHING_MS = 8000; // nothing said by then: stop
   const MAX_MS = 60000; // the longest it listens
   // A level stands for the sound since the one before it, but for no more than this: a long gap with no levels (the
@@ -33,7 +33,7 @@ const VoiceTiming = (() => {
    * One listening's timing. Feed it each level with the time it was measured (ms since listening began); each feed
    * answers 'listen' (go on), 'done' (they have said it), 'nothing' (nothing was said) or 'too-long' (60 s). Once it
    * has ended, it stays so. `heardVoice()` says whether a voice was heard at all: only then is the recording sent (when it ended by itself);
-   * `heardAny()`, for a listening the person ended themselves, whether even a short voice (100 ms) was heard.
+   * `heardAny()`, for a listening the person ended themselves, whether a voice of 300 ms was heard.
    * The three times are the defaults above unless given (the ear window's short answers wait less).
    */
   function createVoiceTiming({ quietMs = QUIET_MS, nothingMs = NOTHING_MS, maxMs = MAX_MS } = {}) {

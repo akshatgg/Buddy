@@ -112,7 +112,9 @@ test("Groq gets the recording as a multipart form: the file, Whisper turbo, JSON
 });
 
 test('the prompt is a short line in English and Hinglish, so that Hinglish comes back in English letters', () => {
-  assert.strictEqual(PROMPT, 'Please write a mail to my boss. Namaste, kal mujhe chutti chahiye.');
+  assert.strictEqual(PROMPT, 'Hey Buddy, open Chrome. YouTube pe Arijit Singh ke gaane chalao. Volume kam karo. Please write a mail to my boss. Namaste, kal mujhe chutti chahiye.');
+  assert.ok(PROMPT.length < 200, 'Whisper reads only the last 224 tokens');
+  for (const word of ['Hey Buddy', 'open Chrome', 'YouTube', 'Volume kam karo']) assert.ok(PROMPT.includes(word), word);
 });
 
 test('English and Hindi as detected are kept: one call, and no language is forced', async () => {

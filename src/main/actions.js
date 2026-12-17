@@ -465,9 +465,11 @@ function createActions({
       if (go) {
         const r = await go();
         if (c !== chat) return false;
-        if (r.ok) add(c, { type: 'event', text: r.event, buttons: [] });
-        else add(c, { type: 'buddy', say: '', text: r.line, notes: [], buttons: [] });
-        return r.ok;
+        if (!r.fallthrough) { // fallthrough: the instant command did nothing (it needs a yes, or not a browser): the AI takes it
+          if (r.ok) add(c, { type: 'event', text: r.event, buttons: [] });
+          else add(c, { type: 'buddy', say: '', text: r.line, notes: [], buttons: [] });
+          return r.ok;
+        }
       }
     }
     const asked = { message: you.text, history: historyBefore(c, you), facts: memory.facts(), appName: c.app?.name || '', userName: firstName() };

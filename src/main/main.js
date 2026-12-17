@@ -345,6 +345,10 @@ async function start(options = {}) {
     },
     system: process.platform,
     buddyName: () => String(store.get('buddyName') ?? ''),
+    // Scroll, keys, typing and a click at the pointer in the app in front (spec §10): through the agent's hands and risk checks.
+    hands: macHands,
+    click: (args) => helper.call('click', args),
+    pointer: () => screen.getCursorScreenPoint(),
   });
   const actions = createActions({
     helper,

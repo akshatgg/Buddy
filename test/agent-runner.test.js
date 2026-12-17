@@ -15,6 +15,7 @@ function setup({
   replies = [], info = { route: 'own', provider: 'anthropic', model: 'claude-sonnet-5-5', label: 'Claude', rank: 'best', vision: true },
   settings = { agentOn: true, agentAgreed: true }, perms = { accessibility: true, screenRecording: true }, heard = [], talk = true,
   locked = false, lock = null, waits = null, onAsk = () => {}, myVoice = null, hearSilent = 0, onPerms = () => {}, listened = [], failWatchOn = 0,
+  extra = {}, askOpts = [],
 } = {}) {
   const log = [];
   let tokens = 0;
@@ -27,6 +28,7 @@ function setup({
       log.push(['signal', opts.signal instanceof AbortSignal]);
       log.push(['ask', action, { step: input.step, jobId: input.jobId, platform: input.platform, screen: input.screen.split('\n')[0] }]);
       onAsk(input);
+      askOpts.push(opts);
       const next = queue.shift() || { say: '', action: { type: 'stuck', reason: 'none' } };
       return { text: JSON.stringify(next), model: 'm' };
     },
@@ -49,6 +51,7 @@ function setup({
     lock: lock || { locked: () => locked, onLocked: () => () => {} },
     memory: { facts: () => [] }, userName: () => 'Akshat', randomId: () => 'job-12345678', newToken: () => { tokens += 1; return `tok-${tokens}`; }, myVoice,
     ...(waits ? { waits: { ...RUNNER_WAITS, ...waits } } : {}),
+    ...extra,
   });
   return { runner, log, hands, settings, helper };
 }
@@ -396,4 +399,98 @@ test('after Yes or No the greyed row is replaced by a bubble with just Stop', as
   await running;
   const after = s.log.filter((l) => l[0] === 'speech').slice(asked);
   assert.deepStrictEqual([after[0][1], after[0][2]], ['Move "a.pdf" in a to the Trash?', ['stop']]);
+});
+
+// ---- the fast agent: format and coords, the timing line, the first look (spec §6, §8, §11, §14) ----
+
+const GEMINI_OWN = { route: 'own', provider: 'gemini', model: 'gemini-2.5-pro', label: 'Gemini', rank: 'best', vision: true };
+const FREE = { route: 'free', provider: 'free', model: '', label: "Buddy's free AI", rank: 'best', vision: true };
+
+async function coordsOf(info, extra = {}) {
+  const seen = [];
+  const s = setup({ info, replies: [DONE], onAsk: (i) => seen.push(i), extra });
+  await s.runner.start({ goal: 'x' });
+  return seen[0];
+}
+
+test('jobs use format 2; Gemini on its own key points on the grid, the free route only when the server says agentGrid, the rest in pixels', async () => {
+  const own = await coordsOf(GEMINI_OWN);
+  assert.deepStrictEqual([own.format, own.coords], [2, 'grid']);
+  assert.deepStrictEqual([(await coordsOf(FREE, { freeGrid: () => true })).coords], ['grid']);
+  assert.deepStrictEqual([(await coordsOf(FREE, { freeGrid: () => false })).coords], ['pixels']);
+  assert.deepStrictEqual([(await coordsOf(FREE)).coords], ['pixels']);
+  const claude = await coordsOf({ route: 'claude-code', provider: 'claude-code', model: 'sonnet', label: 'Claude Code', rank: 'best', vision: true });
+  assert.deepStrictEqual([claude.format, claude.coords], [2, 'pixels']);
+  const anthropic = await coordsOf({ route: 'own', provider: 'anthropic', model: 'm', label: 'Claude', rank: 'best', vision: true });
+  assert.strictEqual(anthropic.coords, 'pixels');
+  assert.strictEqual((await coordsOf({ ...GEMINI_OWN, route: 'own', provider: 'anthropic' }, { freeGrid: () => true })).coords, 'pixels', 'the free flag counts only on the free route');
+});
+
+test('the screen sent is the version 2 list', async () => {
+  const seen = [];
+  const s = setup({ info: GEMINI_OWN, replies: [DONE], onAsk: (i) => seen.push(i) });
+  await s.runner.start({ goal: 'x' });
+  assert.match(seen[0].screen, /^App: Finder\nWindow: .*\nFocused: .*\nDialog: \(none\)\nControls:/);
+});
+
+test('the AI is asked with onText, so a streaming route can hand over the reply as it comes', async () => {
+  const opts = [];
+  const s = setup({ replies: [DONE], askOpts: opts });
+  await s.runner.start({ goal: 'x' });
+  assert.strictEqual(typeof opts[0].onText, 'function');
+});
+
+test('a job ends with one timing line: route, rank, counts and times, nothing from the job or the screen', async () => {
+  const lines = [];
+  const s = setup({ replies: [{ say: 'Secret goal words', action: { type: 'scroll', dir: 'down' } }, DONE], extra: { log: (l) => lines.push(l) } });
+  await s.runner.start({ goal: 'Pay Priya 5000 for the SECRET thing' });
+  assert.strictEqual(lines.length, 1);
+  assert.match(lines[0], /^\[buddy\] agent job: route=own rank=best end=done turns=2 acts=1 dropped=0 totalMs=\d+ firstLineMs=\[\d+,\d+\] replyMs=\[\d+,\d+\] actMs=\d+ settleMs=\d+$/);
+  assert.ok(!/SECRET|Priya|Secret|a\.pdf|Finder/.test(lines[0]));
+});
+
+test('a job that ends in an error still writes its line; one that never started writes none', async () => {
+  const lines = [];
+  const s = setup({ replies: [DONE], extra: { log: (l) => lines.push(l) } });
+  s.hands.observe = async () => { throw new Error('boom'); };
+  await assert.rejects(s.runner.start({ goal: 'x' }));
+  assert.strictEqual(lines.length, 1);
+  assert.match(lines[0], /end=error/);
+  const off = [];
+  await setup({ settings: { agentOn: false }, extra: { log: (l) => off.push(l) } }).runner.start({ goal: 'x' });
+  assert.deepStrictEqual(off, []);
+});
+
+function firstLookOf(app = { name: 'Finder', id: 'com.apple.finder', pid: 7 }, ageMs = 1000) {
+  return { observation: { app, window: { title: 'Early' }, focused: null, elements: ['early.pdf', 'x', 'y', 'z', 'w'].map((n, i) => el(`e${i + 1}`, 'row', n)), treeQuality: 'good', dialog: '' }, at: 10_000 - ageMs };
+}
+
+test('first look: its elements reach the AI; a stale one, another app in front and a password app are not used', async () => {
+  const texts = async (look, { front = { pid: 7 } } = {}) => {
+    const got = [];
+    const s = setup({ replies: [DONE], onAsk: (i) => got.push(i.screen), extra: { now: () => 10_000 } });
+    s.helper.lastApp = front;
+    await s.runner.start({ goal: 'x', firstLook: look });
+    return { screen: got[0], reads: s.hands.looks.length };
+  };
+  const used = await texts(firstLookOf());
+  assert.match(used.screen, /early\.pdf/);
+  assert.strictEqual(used.reads, 0, 'the screen was not read again');
+  for (const [name, look, opts] of [
+    ['too old', firstLookOf(undefined, 5000), {}],
+    ['another app', firstLookOf(), { front: { pid: 99 } }],
+    ['password app', firstLookOf({ name: '1Password', id: 'com.1password.1password', pid: 7 }), {}],
+  ]) {
+    const r = await texts(look, opts);
+    assert.ok(!/early\.pdf/.test(r.screen), name);
+    assert.ok(r.reads >= 1, `${name}: the screen was read`);
+  }
+});
+
+test('a first look is used once: a second job reads the screen', async () => {
+  const s = setup({ replies: [DONE, DONE], extra: { now: () => 10_000 } });
+  await s.runner.start({ goal: 'x', firstLook: firstLookOf() });
+  const reads = s.hands.looks.length;
+  await s.runner.start({ goal: 'x' });
+  assert.ok(s.hands.looks.length > reads);
 });

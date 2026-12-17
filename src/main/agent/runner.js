@@ -16,6 +16,7 @@ const { formatScreen } = require('../../../shared/agent/prompt');
 const { limitsFor, warningFor } = require('../../../shared/agent/limits');
 const { MAC_ABILITIES } = require('../../../shared/agent/actions');
 const { heardAnswer } = require('../../../shared/voice-words');
+const { isPasswordApp } = require('../../../shared/agent/safety');
 
 // How long Buddy waits for the person (spec §3, §7.3): a yes or no, an answer to the AI's question, a part they do
 // themselves, and "go on" after they took over by themselves.
@@ -39,11 +40,15 @@ const RUNNER_LINES = {
   },
   noRouteElse: 'I have no AI to use right now. Check Settings.',
 };
+const FIRST_LOOK_MS = 5000; // a look taken while the AI decided what was asked (spec §11) is used only this soon after
 const rest = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 function createAgentRunner({
   ai, hands, helper, talkBack = null, ui, lock, store, memory, myVoice = null, userName = () => '', randomId = () => crypto.randomUUID(), newToken = () => crypto.randomUUID(),
   onChange = () => {}, waits = RUNNER_WAITS,
+  freeGrid = () => false, // the free AI is Gemini (the server's agentGrid): it clicks on the 0-1000 grid
+  log = (line) => console.log(line), // Buddy's main log: one timing line when a job ends (spec §14)
+  now = Date.now,
 }) {
   let job = null; // { loop, gateOpen, stopped }
   let waiting = null; // what the job waits on from the person: { kind: 'ask'|'askUser'|'handover', done(value) }
@@ -213,17 +218,38 @@ function createAgentRunner({
     });
   }
 
-  function agentInput(input, jobId) {
+  /** Where the AI points: Gemini (its own key, or the free route when the server's AI is Gemini) clicks on a 0-1000 grid. */
+  function coordsFor(info) {
+    if (info.route === 'own' && info.provider === 'gemini') return 'grid';
+    if (info.route === 'free' && freeGrid() === true) return 'grid';
+    return 'pixels';
+  }
+
+  /** The timing line (spec §14): the route, the rank and the loop's counts and times. Never the goal, the screen or a reply. */
+  function logTimings(info, result) {
+    const t = result?.timings;
+    if (!t) return;
+    const list = (a) => `[${(a || []).join(',')}]`;
+    try {
+      log(`[buddy] agent job: route=${info.route} rank=${info.rank} end=${t.end} turns=${t.turns} acts=${t.acts} dropped=${t.dropped} totalMs=${t.totalMs} firstLineMs=${list(t.firstLineMs)} replyMs=${list(t.replyMs)} actMs=${t.actMs} settleMs=${t.settleMs}`);
+    } catch { /* a log that fails never ends a job */ }
+  }
+
+  function agentInput(input, jobId, coords) {
     const shot = input.observation.screen;
     return {
       goal: input.goal, log: input.log, lastOutput: input.lastOutput, note: input.note, step: input.step, maxSteps: input.maxSteps,
-      jobId, platform: 'mac', screen: formatScreen(input.observation),
+      jobId, platform: 'mac', format: 2, coords, screen: formatScreen(input.observation, undefined, { version: 2, coords }),
       ...(shot ? { image: shot.image, imageSize: { width: shot.width, height: shot.height } } : {}),
       userName: userName(), facts: memory.facts(),
     };
   }
 
-  async function start({ goal, spoken = false }) {
+  /**
+   * `firstLook`: { observation, at } read while the AI decided what was asked (spec §11): elements only, never from a
+   * password app. The job's first look uses it once, if it is under 5 s old and the same app is still in front.
+   */
+  async function start({ goal, spoken = false, firstLook = null }) {
     if (job) throw new BuddyError('bad_request', RUNNER_LINES.busy);
     job = { loop: null, gateOpen: false, stopped: null };
     onChange();
@@ -264,14 +290,27 @@ function createAgentRunner({
       ui.mood('thinking');
       await helper.call('watchStop', { on: true }).then(() => { watching = true; }, () => {});
       if (halted()) return stoppedEnd();
+      const coords = coordsFor(info);
       const brain = {
-        step: async (input, { signal }) => {
-          // ai.ask adds its own timeout to the job's signal
-          return (await ai.ask('agent', agentInput(input, jobId), { signal })).text;
-        },
+        // ai.ask adds its own timeout to the job's signal; `onText` hands over the reply as it arrives (own key, Claude Code)
+        step: async (input, { signal, onText }) => (await ai.ask('agent', agentInput(input, jobId, coords), { signal, onText })).text,
+      };
+      let early = firstLook;
+      const usableFirstLook = (look) => {
+        const seen = look?.observation;
+        if (!seen || !(now() - look.at < FIRST_LOOK_MS) || isPasswordApp(seen.app)) return false;
+        const front = helper.lastApp?.pid; // the same app must still be in front
+        return !front || front === seen.app?.pid;
       };
       const guarded = {
-        observe: (o) => hands.observe(o),
+        observe: (o) => {
+          if (early && !o?.screenshot) { // the job's first look, once
+            const look = early;
+            early = null;
+            if (usableFirstLook(look)) return Promise.resolve({ ...look.observation, screen: undefined }); // elements only
+          }
+          return hands.observe(o);
+        },
         canonical: (a) => hands.canonical(a),
         riskContext: (a, o, opts) => hands.riskContext(a, o, opts),
         exists: (p, o) => hands.exists(p, o),
@@ -291,11 +330,12 @@ function createAgentRunner({
       };
       const loop = createAgentJob({
         goal, brain, hands: guarded, gate, show: (e) => { if (e.kind === 'step') ui.speech(e.text, ['stop']); },
-        limits: limitsFor(info.rank), vision, abilities: MAC_ABILITIES,
+        limits: limitsFor(info.rank), vision, abilities: MAC_ABILITIES, format: 2, coords,
       });
       job.loop = loop;
       if (job.stopped) loop.stop(job.stopped);
       const result = await loop.run();
+      logTimings(info, result);
       if (result.end === 'error') throw result.error;
       return result;
     } finally {

@@ -37,6 +37,7 @@ const ASK_INPUTS = [
   'canDo', // the app can run jobs on this computer (the chat's "do" kind)
   // An agent step (shared/agent/prompt.js agentPrompt): the job and where it is.
   'goal', 'log', 'lastOutput', 'note', 'screen', 'imageSize', 'maxSteps', 'jobId', 'platform',
+  'format', 'coords', // the fast agent: several steps per reply (2), and a 0-1000 grid for Gemini ('grid')
 ];
 
 const serverProblem = () => new BuddyError('server', "Buddy's server had a problem. Try again.");
@@ -61,6 +62,7 @@ function readSettings(j) {
     voiceOn: j?.voiceOn === true, // the server can write down what is said (it has a Groq key)
     clawdLook: j?.clawdLook === 'face' ? 'face' : 'head', // where Clawd walks with the buddy (the admin's choice)
     agentVision: j?.agentVision === true, // the free AI reads screenshots for jobs
+    agentGrid: j?.agentGrid === true, // the free AI is Gemini, which clicks on its own 0-1000 grid (fast-agent spec §8)
     agentRank: ['best', 'hard', 'ok', 'weak'].includes(j?.agentRank) ? j.agentRank : 'weak', // the free AI's rank for jobs
   };
 }

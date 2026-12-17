@@ -316,6 +316,7 @@ async function start(options = {}) {
     ? createAgentRunner({
       ai, helper, talkBack, ui, store, memory, myVoice,
       lock, // lock.js: locked() before each act, and onLocked (powerMonitor 'lock-screen') stops a running job at once
+      freeGrid: () => cloud.last()?.agentGrid === true, // the free AI is Gemini: jobs point on its 0-1000 grid
       hands: macHands,
       userName: () => (account.user()?.name || '').trim().split(/\s+/)[0],
       onChange: () => tray?.refresh(),

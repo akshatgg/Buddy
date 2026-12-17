@@ -7,7 +7,7 @@ const { STATUS } = require('../web/lib/handlers');
 
 const CONFIG = { serverUrl: 'https://buddy.example', firebaseApiKey: 'k', googleClientId: 'c', googleClientSecret: 's' };
 const SETTINGS = {
-  freeOn: true, limitMode: 'daily', limit: 30, usedToday: 2, allowOwnKey: false, blocked: false, isAdmin: false, voiceOn: true, clawdLook: 'head', agentRank: 'weak', agentVision: false,
+  freeOn: true, limitMode: 'daily', limit: 30, usedToday: 2, allowOwnKey: false, blocked: false, isAdmin: false, voiceOn: true, clawdLook: 'head', agentRank: 'weak', agentVision: false, agentGrid: false,
 };
 const ok = (body) => ({ status: 200, body });
 const SERVER_PROBLEM = { code: 'server', message: "Buddy's server had a problem. Try again." };
@@ -65,7 +65,7 @@ test('settings: fetched with the ID token, kept in the store in a tidy shape, an
 });
 
 test('readSettings: anything missing or odd reads as off', () => {
-  const off = { freeOn: false, limitMode: 'daily', limit: null, usedToday: 0, allowOwnKey: false, blocked: false, isAdmin: false, voiceOn: false, clawdLook: 'head', agentRank: 'weak', agentVision: false };
+  const off = { freeOn: false, limitMode: 'daily', limit: null, usedToday: 0, allowOwnKey: false, blocked: false, isAdmin: false, voiceOn: false, clawdLook: 'head', agentRank: 'weak', agentVision: false, agentGrid: false };
   assert.deepStrictEqual(readSettings(null), off);
   assert.deepStrictEqual(readSettings({ freeOn: 'yes', limitMode: 'unlimited', isAdmin: 1, voiceOn: 'true' }), { ...off, limitMode: 'unlimited' });
   assert.strictEqual(readSettings({ voiceOn: true }).voiceOn, true);
@@ -77,6 +77,8 @@ test('readSettings: the free AI\'s rank for jobs, weak unless the server says on
   assert.strictEqual(readSettings({ agentRank: 'best' }).agentRank, 'best');
   assert.strictEqual(readSettings({ agentRank: 'ok' }).agentRank, 'ok');
   assert.strictEqual(readSettings({ agentRank: 'super' }).agentRank, 'weak');
+  assert.strictEqual(readSettings({ agentGrid: true }).agentGrid, true);
+  assert.strictEqual(readSettings({ agentGrid: 'yes' }).agentGrid, false);
   assert.strictEqual(readSettings({ agentVision: true }).agentVision, true);
   assert.strictEqual(readSettings({}).agentVision, false);
   assert.ok(SERVER_CODES.includes('free_no_agent'));
@@ -215,6 +217,12 @@ test('ask: posts the action with only the inputs it has, under the deadline it i
   assert.deepStrictEqual([req.url, req.method, req.body], ['https://buddy.example/api/ask', 'POST', { action: 'check', image: 'IMG', instruction: 'ok?' }]);
   assert.strictEqual(req.headers['content-type'], 'application/json');
   assert.strictEqual(req.signal, signal);
+});
+
+test('ask: an agent step carries its format and coords to the server (the fast agent)', async () => {
+  const s = setup({ answers: [ok({ text: '{}', model: 'm' })] });
+  await s.cloud.ask('agent', { goal: 'g', screen: 's', format: 2, coords: 'grid', onText: () => {} });
+  assert.deepStrictEqual(s.requests[0].body, { action: 'agent', goal: 'g', screen: 's', format: 2, coords: 'grid' });
 });
 
 test("ask: a Check answer is read here, from its text, as on the own-key route: the server's reading never reaches the panel", async () => {

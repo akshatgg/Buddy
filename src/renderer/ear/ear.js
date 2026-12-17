@@ -1,5 +1,5 @@
 'use strict';
-/* global Vosk, VoiceTiming, EarCore, Wav */
+/* global Vosk, VoiceTiming, VoiceEarly, EarCore, Wav */
 
 /*
  * Buddy's ear page: hidden, it speaks (speechSynthesis), opens the microphone only while a command runs, and
@@ -194,28 +194,52 @@ function hear({ grammar, needsServer, decisive }) {
   });
 }
 
-function listen({ quietMs, nothingMs, maxMs, settleMs = 0 }) {
+/**
+ * Early writing down for a recording of 16 kHz samples in `keeper` (from `fromSample`): after a short pause what was said
+ * so far goes to main (ear:early, through its checks) to be written down, and at the end its words are the answer when only
+ * quiet came after them (voice-early.js). The recording is PCM here, wrapped as WAV, so what is written down early is
+ * exactly the start of what would be sent at the end.
+ */
+function earlyOf(keeper, fromSample, phrase) {
+  return VoiceEarly.createEarly({
+    snapshot: async () => ({ audio: Wav.base64(keeper.from(fromSample)), mime: 'audio/wav' }),
+    transcribe: (audio) => window.ear.early(audio, phrase),
+  });
+}
+
+function listen({ quietMs, nothingMs, maxMs, settleMs = 0, early = false }) {
   let h = null; // this command's own microphone
+  let early1 = null;
   return command(async (finish, over) => {
     const timing = VoiceTiming.createVoiceTiming({ quietMs, nothingMs, maxMs });
     const keeper = new EarCore.PcmKeeper(Math.ceil((maxMs / 1000 + 1) * RATE));
+    early1 = early ? earlyOf(keeper, 0, null) : null;
     let samples = 0;
+    let ending = false;
     try {
       if (settleMs > 0) await pause(settleMs); // the tail of Buddy's own "Yes?" is never part of the request
       if (over()) return;
       h = await openMic();
       if (over()) { h.close(); return; }
       h.onChunk = (chunk) => {
-        if (over()) return;
+        if (over() || ending) return;
         samples += chunk.length;
         keeper.add(EarCore.toPcm16(chunk));
-        if (timing.feed(VoiceTiming.levelOf(chunk), samples / 16) === 'listen') return;
-        finish(timing.heardVoice() ? { audio: Wav.base64(keeper.all()) } : {});
+        const level = VoiceTiming.levelOf(chunk);
+        if (early1) early1.feed(level, samples / 16);
+        if (timing.feed(level, samples / 16) === 'listen') return;
+        if (!timing.heardVoice()) return finish({});
+        // Quiet after what was written down early: its words are the request, and the recording is not sent at all.
+        ending = true;
+        (early1 ? early1.take() : Promise.resolve(null)).then((e) => {
+          finish(e ? { text: e.text } : { audio: Wav.base64(keeper.all()) });
+        });
       };
     } catch {
       finish({});
     }
   }).then((result) => {
+    if (early1) early1.cancel(); // a stop or a failure: what was written down early is never used
     if (h) h.close();
     return result;
   });
@@ -246,6 +270,7 @@ function stopWake({ finishRequest = false } = {}) {
   const run = wakeRun;
   wakeRun = null;
   const audio = finishRequest && run.request ? EarCore.finishRequest(run.request, () => Wav.base64(run.keeper.from(run.request.fromSample))) : null;
+  if (run.request) run.request.early.cancel(); // the recording itself is sent, or dropped, as it always was
   run.stop();
   if (finishRequest && run.request) window.ear.request(audio, run.request.phrase); // null audio is "heard the name, nothing after"
 }
@@ -295,12 +320,13 @@ function startWake(args) {
         window.ear.woke({ phrase, asks });
         if (args.testOnly || asks) { fresh(); return; }
         const timing = VoiceTiming.createVoiceTiming(args.request);
-        request = { fromSample: woke.fromSample, timing, phrase };
+        request = { fromSample: woke.fromSample, timing, phrase, early: earlyOf(keeper, woke.fromSample, phrase) };
         run.request = request;
         if (woke.follows) {
           // Only up to the last word Vosk heard counts as voice; the kept sound after that gets its real loudness.
           const spokenMs = (woke.spokenToSample - woke.fromSample) / 16;
           for (let t = 0; t <= spokenMs; t += 100) {
+            request.early.feed(1, t);
             if (timing.feed(1, t) !== 'listen') { sendRequest(); return; }
           }
           if (woke.spokenToSample < keeper.total) {
@@ -308,6 +334,7 @@ function startWake(args) {
             const levels = EarCore.levelsOf(tail);
             for (let i = 0; i < levels.length; i++) {
               const endSample = woke.spokenToSample + Math.min((i + 1) * 1600, tail.length);
+              request.early.feed(levels[i], (endSample - woke.fromSample) / 16);
               if (timing.feed(levels[i], (endSample - woke.fromSample) / 16) !== 'listen') { sendRequest(); return; }
             }
           }
@@ -318,12 +345,17 @@ function startWake(args) {
     };
     const startOf = new WeakMap();
     sendRequest = () => {
-      const audio = request.timing.heardVoice() ? Wav.base64(keeper.from(request.fromSample)) : null;
-      const phrase = request.phrase;
+      const req = request;
+      const heard = req.timing.heardVoice();
       request = null;
       run.request = null;
       fresh();
-      window.ear.request(audio, phrase);
+      // What was written down early is the request when only quiet came after it: then no recording is sent at all. A late
+      // or failed early run, or one dropped because they went on talking, sends the whole recording as always.
+      (heard ? req.early.take() : Promise.resolve(null)).then((e) => {
+        if (e) return window.ear.request(null, req.phrase, e.text);
+        window.ear.request(heard ? Wav.base64(keeper.from(req.fromSample)) : null, req.phrase);
+      });
     };
     fresh();
     mic.onChunk = (chunk) => {
@@ -334,7 +366,9 @@ function startWake(args) {
         return;
       }
       const ms = (keeper.total - request.fromSample) / 16;
-      if (request.timing.feed(VoiceTiming.levelOf(chunk), ms) === 'listen') return;
+      const level = VoiceTiming.levelOf(chunk);
+      request.early.feed(level, ms);
+      if (request.timing.feed(level, ms) === 'listen') return;
       sendRequest();
     };
   })().catch(() => { if (wakeRun === run) stopWake(); });

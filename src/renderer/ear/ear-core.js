@@ -81,10 +81,15 @@ const EarCore = (() => {
     };
   }
 
+  // Copies of voice-words.js WAKE_LEADING_UNK / WAKE_LEADING_UNK_SEC (a test checks them): a breath or noise before the phrase.
+  const WAKE_LEADING_UNK = 2;
+  const WAKE_LEADING_UNK_SEC = 0.6;
+
   /**
    * A copy of voice-words.js wakeFrom(): whether Vosk's final result starts with one of the phrases, its words first and in
-   * order, each at least `floor` sure; the longest phrase that matches wins. `startSec` is when the first phrase word began; `endSec` is when the last phrase word ended;
-   * `follows` whether more was said after it.
+   * order, each at least `floor` sure (a short [unk] or two, a breath, may come first); the longest phrase that matches wins.
+   * `startSec` is when the first phrase word began; `endSec` is when the last phrase word ended; `follows` whether more was
+   * said after it.
    */
   function wakeFrom(result, phrases, floor) {
     const got = result && Array.isArray(result.result) ? result.result : [];
@@ -92,10 +97,17 @@ const EarCore = (() => {
       .map((p) => String(p || '').split(' ').filter(Boolean))
       .filter((w) => w.length)
       .sort((a, b) => b.length - a.length);
+    let k = 0; // leading [unk]
+    let leadSec = 0;
+    while (k < got.length && got[k].word === '[unk]') {
+      leadSec += Math.max(0, (got[k].end ?? 0) - (got[k].start ?? 0));
+      k += 1;
+    }
+    if (k > WAKE_LEADING_UNK || leadSec > WAKE_LEADING_UNK_SEC + 1e-9) return null;
     for (const want of list) {
-      if (got.length < want.length) continue;
-      if (want.every((w, i) => got[i].word === w && got[i].conf >= floor)) {
-        return { startSec: got[0].start, endSec: got[want.length - 1].end, follows: got.length > want.length, phrase: want.join(' ') };
+      if (got.length < k + want.length) continue;
+      if (want.every((w, i) => got[k + i].word === w && got[k + i].conf >= floor)) {
+        return { startSec: got[k].start, endSec: got[k + want.length - 1].end, follows: got.length > k + want.length, phrase: want.join(' ') };
       }
     }
     return null;
@@ -247,7 +259,7 @@ const EarCore = (() => {
     return request && request.timing.heardVoice() ? audioOf() : null;
   }
 
-  return { isDecisive, createAnswerTurn, createWakeTurn, MY_VOICE_COPY, phraseSpan, pcmBase64, toPcm16, levelsOf, PcmKeeper, createMicPool, finishRequest };
+  return { isDecisive, createAnswerTurn, createWakeTurn, wakeFrom, WAKE_LEADING_UNK, WAKE_LEADING_UNK_SEC, MY_VOICE_COPY, phraseSpan, pcmBase64, toPcm16, levelsOf, PcmKeeper, createMicPool, finishRequest };
 })();
 
 if (typeof module !== 'undefined') module.exports = EarCore;

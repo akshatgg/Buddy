@@ -213,6 +213,16 @@
           </div>
           <input id="listen-on-open" class="switch" type="checkbox" role="switch" aria-label="Listen when the panel opens">
         </div>
+        <!-- Hold to talk (src/main/hold-to-talk.js): the Mac only; hold the key, speak, let go to send. -->
+        <div id="hold-row" class="group-row" hidden>
+          <div class="grow">
+            <p class="row-title">Hold to talk</p>
+            <p id="hold-line" class="muted small">Hold the key and talk; let go and Buddy sends it at once.</p>
+            <p id="hold-status" class="status muted small" aria-live="polite"></p>
+          </div>
+          <select id="hold-key" aria-label="Key to hold to talk"></select>
+          <input id="hold-on" class="switch" type="checkbox" role="switch" aria-label="Hold to talk">
+        </div>
         <div id="wake-row" class="group-row">
           <div class="grow">
             <p id="wake-title" class="row-title">Listen for "Hey Buddy"</p>

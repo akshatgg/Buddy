@@ -129,6 +129,8 @@ function callingLine(name) {
 
 // The wake phrase ("Hey <name>"): see docs/superpowers/specs for the design. The device listens for it all the time.
 const WAKE_FLOOR = 0.6; // each word of the phrase must be at least this sure
+const WAKE_LEADING_UNK = 2; // a breath or noise before the phrase may be this many [unk] ...
+const WAKE_LEADING_UNK_SEC = 0.6; // ... this long in all (more is talk, and the phrase in the middle of it is no wake)
 const REQUEST = { quietMs: 1200, nothingMs: 8000, maxMs: 20000 }; // listening for the request after the wake
 const trimmed = (name) => String(name ?? '').trim();
 // What the person can say: "Hey Buddy" always, and "Hey <name>" when the model can hear the name (`heard`).
@@ -198,9 +200,11 @@ function wakeNameHeard(name, missing = VOICE_MODEL.missing) {
 
 /**
  * Whether Vosk's final result starts with one of the phrases (a list; one string is a list of one): its words first, in
- * order, each at least `floor` sure. The longest phrase that matches wins. `startSec` is when the first phrase word began;
- * `endSec` is when the
- * last phrase word ended; `follows` whether more was said after it (the request in the same breath); `phrase` the one heard.
+ * order, each at least `floor` sure. A breath or a noise before the phrase comes out as a short `[unk]` first, so up to
+ * WAKE_LEADING_UNK of them, WAKE_LEADING_UNK_SEC long in all, may come before it; a real word or a longer stretch of
+ * talk before it is not a wake (the name said in the middle of a sentence). The longest phrase that matches wins.
+ * `startSec` is when the first phrase word began (not the breath); `endSec` is when the last phrase word ended;
+ * `follows` whether more was said after it (the request in the same breath); `phrase` the one heard.
  */
 function wakeFrom(result, phrases, floor) {
   const got = result && Array.isArray(result.result) ? result.result : [];
@@ -208,10 +212,17 @@ function wakeFrom(result, phrases, floor) {
     .map((p) => String(p || '').split(' ').filter(Boolean))
     .filter((w) => w.length)
     .sort((a, b) => b.length - a.length);
+  let k = 0; // how many leading [unk] come before the phrase
+  let leadSec = 0;
+  while (k < got.length && got[k].word === '[unk]') {
+    leadSec += Math.max(0, (got[k].end ?? 0) - (got[k].start ?? 0));
+    k += 1;
+  }
+  if (k > WAKE_LEADING_UNK || leadSec > WAKE_LEADING_UNK_SEC + 1e-9) return null;
   for (const want of list) {
-    if (got.length < want.length) continue;
-    if (want.every((w, i) => got[i].word === w && got[i].conf >= floor)) {
-      return { startSec: got[0].start, endSec: got[want.length - 1].end, follows: got.length > want.length, phrase: want.join(' ') };
+    if (got.length < k + want.length) continue;
+    if (want.every((w, i) => got[k + i].word === w && got[k + i].conf >= floor)) {
+      return { startSec: got[k].start, endSec: got[k + want.length - 1].end, follows: got.length > k + want.length, phrase: want.join(' ') };
     }
   }
   return null;
@@ -245,5 +256,5 @@ function bubbleText(items) {
 module.exports = {
   YES_WORDS, NO_WORDS, VERBS, FILLERS, BHEJ, SPOKEN_MAX, BUBBLE_MAX, BUBBLE_HIDE_MS, ANSWER_MS, UNLOCK_WAIT_MS, MAX_FOLLOW_UPS, VOICE_LINES,
   heardWords, heardAnswer, wantsServer, answerGrammar, GRAMMAR_FILLERS, spokenQuestion, spokenLines, bubbleLine, bubbleText, asksBack, unlockLine, callingLine,
-  WAKE_FLOOR, REQUEST, WAKE_LINES, wakePhrase, wakeMissing, wakePhrases, wakeNameHeard, wakeFrom,
+  WAKE_FLOOR, WAKE_LEADING_UNK, WAKE_LEADING_UNK_SEC, REQUEST, WAKE_LINES, wakePhrase, wakeMissing, wakePhrases, wakeNameHeard, wakeFrom,
 };

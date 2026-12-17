@@ -34,6 +34,7 @@ const { createEarWindow } = require('./ear-window');
 const { createLock } = require('./lock');
 const { createTalkBack } = require('./talk-back');
 const { createWake } = require('./wake');
+const { createHoldToTalk } = require('./hold-to-talk');
 const { createQuitGuard, silenceOnQuit } = require('./quit');
 const { createVoiceModel } = require('./voice-model');
 const { createSpeakerModel } = require('./speaker-model');
@@ -447,6 +448,8 @@ async function start(options = {}) {
   // tapped on its own ("Tap:RightOption") is heard through the helper; any other shortcut is registered with the system.
   const keyWatch = createKeyWatch({ helper, onPress: onCall });
   const shortcut = createShortcut({ globalShortcut, keyWatch, onPress: onCall });
+  // Hold to talk (hold-to-talk.js): a key held on its own listens in the panel, and sends when it is let go; off until Settings turns it on.
+  const holdToTalk = createHoldToTalk({ store, keyWatch, power: { isOn: () => power.isOn() }, actions, panel });
   function takeShortcut() {
     const accelerator = store.get('shortcut');
     if (!shortcut.register(accelerator)) console.warn(`[buddy] could not register the shortcut ${accelerator}`);
@@ -459,11 +462,13 @@ async function start(options = {}) {
     onChange(on) {
       if (on) {
         takeShortcut();
+        holdToTalk.refresh();
         buddy.show();
         feelings.mood('wave'); // a use, like every mood: a buddy that fell asleep while it was off wakes up to wave
         startWatch();
       } else {
         shortcut.unregister();
+        holdToTalk.refresh(); // Buddy is off: no key is listened for
         // Through actions, as closing the panel does: the chat ends, and an answer still on its way does nothing.
         actions.dismiss().catch((err) => console.error('[buddy] could not close the panel', err));
         watch.stop(); // the buddy goes idle if Claude Code had moved it
@@ -547,7 +552,7 @@ async function start(options = {}) {
     ipcMain, panel, actions, openSettings, microphone, ui, shell, askAccessibility: () => helper.call('requestAccessibility'), claudeMode,
   });
   const settingsIpc = registerSettingsIpc({
-    ipcMain, windows, store, secrets, ai, characters, helper, buddy, power, shortcut, keyWatch, tagWatch, wake, myVoice, talkBack,
+    ipcMain, windows, store, secrets, ai, characters, helper, buddy, power, shortcut, keyWatch, holdToTalk, tagWatch, wake, myVoice, talkBack,
     account, cloud, memory, memorySync, microphone, canSignIn: Boolean(cloudConfig),
     home: buddy, // Settings → Buddy → Where Buddy lives: whether there is a notch, and moving Buddy when it changes
     find, // Claude Code on this computer: the fifth AI choice, with no key

@@ -22,7 +22,9 @@ const TIMEOUT_MS = 30_000;
 // Hinglish back in English letters, the way people type it, rather than in Devanagari. The English comes first so
 // that it leans to English. It is first left to detect the language itself (Hindi, English, Hinglish); a recording it
 // takes for any other language (accented English is sometimes taken for Urdu or Nepali) is written down again as English.
-const PROMPT = 'Please write a mail to my boss. Namaste, kal mujhe chutti chahiye.';
+// It also holds a few words of what people say to Buddy (its name, an app, a song and a volume command, in Hinglish), so that
+// Whisper writes them right. Kept short: Whisper reads only the last 224 tokens of a prompt.
+const PROMPT = 'Hey Buddy, open Chrome. YouTube pe Arijit Singh ke gaane chalao. Volume kam karo. Please write a mail to my boss. Namaste, kal mujhe chutti chahiye.';
 const KEEP_LANGUAGES = ['english', 'hindi'];
 // About 2 MB of recording, as base64 (the app stops recording at 2 MB).
 const AUDIO_MAX_CHARS = 2_800_000;

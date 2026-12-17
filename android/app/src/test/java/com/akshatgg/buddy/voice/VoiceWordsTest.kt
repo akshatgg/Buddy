@@ -96,6 +96,9 @@ class VoiceWordsTest {
             assertEquals(c.str("name"), c.str("nameHeard").toBoolean(), VoiceWords.wakeNameHeard(c.str("name"), lacks))
         }
         assertEquals(wake.getValue("floor").jsonPrimitive.content.toFloat(), VoiceWords.WAKE_FLOOR)
+        val lead = wake.getValue("leadingUnk").jsonObject
+        assertEquals(lead.str("max").toInt(), VoiceWords.WAKE_LEADING_UNK)
+        assertEquals(lead.str("maxSec").toFloat(), VoiceWords.WAKE_LEADING_UNK_SEC)
         val request = wake.getValue("request").jsonObject
         assertEquals(request.str("quietMs").toLong(), VoiceWords.REQUEST_QUIET_MS)
         assertEquals(request.str("nothingMs").toLong(), VoiceWords.REQUEST_NOTHING_MS)

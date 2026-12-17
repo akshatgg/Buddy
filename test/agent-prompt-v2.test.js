@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { agentPrompt, formatScreen, SYSTEM_AGENT, AGENT_MAX_TOKENS, AGENT_MAX_TOKENS_V2, agentMaxTokens } = require('../shared/agent/prompt');
-const { ACTION_TYPES } = require('../shared/agent/actions');
+const { MAC_ABILITIES } = require('../shared/agent/actions');
 
 const GRID_SENTENCE = 'Points are on a 0-1000 grid over the picture: x from 0 (left) to 1000 (right), y from 0 (top) to 1000 (bottom).';
 const ok = { goal: 'Open YouTube', screen: 'App: A', step: 1, maxSteps: 10, jobId: 'job-12345678', platform: 'mac' };
@@ -18,7 +18,7 @@ test('version 2 system prompt: 1 to 5 lines, the rules, zoom; version 1 stays ex
   assert.strictEqual(SYSTEM_AGENT('mac', { format: 1 }), v1);
   assert.doesNotMatch(v1, /zoom/);
   const v2 = SYSTEM_AGENT('mac', { format: 2 });
-  for (const type of Object.keys(ACTION_TYPES)) assert.match(v2, new RegExp(`\\b${type}\\b`), type);
+  for (const type of MAC_ABILITIES) assert.match(v2, new RegExp(`\\b${type}\\b`), type);
   assert.match(v2, /1 to 5 lines/);
   assert.match(v2, /Start with the most useful step at once; speed matters\./);
   assert.match(v2, /at most 5, then stop/);

@@ -464,3 +464,21 @@ test("other pages still have no microphone, even at the ear page's address; the 
   assert.strictEqual(r.request(PANEL, 'media', { isMainFrame: true, requestingUrl: EAR_URL, mediaTypes: ['audio'] }), false);
   assert.strictEqual(r.request(PANEL, 'media', microphone()), true);
 });
+
+test('Buddy closing the panel tells the page first (a listening there is cancelled); a click somewhere else says nothing (what was said is sent)', async () => {
+  const panel = createPanelWindow({ BrowserWindow: FakeWindow, session: fakeSession() });
+  await panel.show({}, BESIDE);
+  const w = panel.window();
+  const cancelled = () => w.webContents.sent.filter(([c]) => c === 'panel:cancel-listening').length;
+  w.webContents.sent.length = 0;
+  w.events.blur(); // a click somewhere else
+  assert.strictEqual(w.visible, false);
+  assert.strictEqual(cancelled(), 0, 'the page is not told: it cannot know it was on purpose, and sends what was said');
+  await panel.show({}, BESIDE);
+  w.webContents.sent.length = 0;
+  panel.hide(); // the shortcut, a click on the buddy, Buddy turned off
+  assert.strictEqual(cancelled(), 1);
+  assert.strictEqual(w.visible, false);
+  const sent = w.webContents.sent.map(([c]) => c);
+  assert.deepStrictEqual(sent, ['panel:cancel-listening'], 'before it hides, and only that');
+});

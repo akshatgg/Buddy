@@ -276,14 +276,17 @@ async function start(options = {}) {
     showPanel: (state) => panel.show(state, buddy.panelAt()),
     panelState: (state) => panel.send('panel:state', state),
     hidePanel() {
-      panel.hide();
+      panel.hide(); // on purpose: a listening there is cancelled, not sent (panel-window.js)
       ui.listening(false); // a listening ends with the panel (the page says so too, a moment later)
     },
     isPanelVisible: () => panel.isVisible(),
     panelJustClosed: () => panel.justClosed(),
     panelHiddenAt: () => panel.hiddenAt(),
     panelWindowHandle: () => windowHandle(panel.window()), // for the helper on Windows (actions.js)
-    openSettings,
+    openSettings: (section) => {
+      panel.send('panel:cancel-listening'); // Settings takes the focus, which hides the panel: what was said is not sent
+      openSettings(section);
+    },
     bubble: (text) => buddy.say(text),
     // A hands-free answer while the panel is hidden (actions.js quiet chat): its words in the speech bubble, held while
     // Buddy speaks (null keeps what is up), and gone a few seconds after.
@@ -375,6 +378,7 @@ async function start(options = {}) {
     }),
     // The panel greets the person by their first name, and the AI knows it.
     userName: () => (account.user()?.name || '').trim().split(/\s+/)[0],
+    powerOn: () => power.isOn(), // read lazily: power is made after the actions
     ui,
     talkBack, // Buddy's voice for a spoken chat (null on Windows)
     lock, // whether the Mac is locked, for a send or call that waits for the unlock
@@ -449,7 +453,7 @@ async function start(options = {}) {
   const keyWatch = createKeyWatch({ helper, onPress: onCall });
   const shortcut = createShortcut({ globalShortcut, keyWatch, onPress: onCall });
   // Hold to talk (hold-to-talk.js): a key held on its own listens in the panel, and sends when it is let go; off until Settings turns it on.
-  const holdToTalk = createHoldToTalk({ store, keyWatch, power: { isOn: () => power.isOn() }, actions, panel });
+  const holdToTalk = createHoldToTalk({ store, keyWatch, power: { isOn: () => power.isOn() }, actions, panel, powerMonitor });
   function takeShortcut() {
     const accelerator = store.get('shortcut');
     if (!shortcut.register(accelerator)) console.warn(`[buddy] could not register the shortcut ${accelerator}`);

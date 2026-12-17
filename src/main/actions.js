@@ -136,6 +136,7 @@ function createActions({
   mail = null,
   lock = { locked: () => false, unlocked: async () => true },
   userName = () => '',
+  powerOn = () => true, // whether Buddy is on: a message is not taken, and nothing is acted on, while it is off
   now = Date.now,
   helperMovesFocus = platform.helperMovesFocus,
   newline = platform.newline,
@@ -688,6 +689,7 @@ function createActions({
 
   /** The person's message. An empty one with text selected means "fix this". One at a time: the next waits. */
   async function send(message, { spoken = false, followUp = false } = {}) {
+    if (!powerOn()) throw new BuddyError('bad_request', 'Buddy is off.');
     const c = chat;
     // A job is running (the computer agent): words now answer what it waits on (a yes or no, the AI's question, "go
     // on"), and the panel steps aside again so the job goes on in the app. Anything else waits for the job.
@@ -1477,7 +1479,10 @@ function createActions({
     hush(chat);
   }
 
-  return { open, mood: (name) => ui.mood(name), toggle, dismiss, send, voice: sayToBuddy, act, dropSelection, transcribe, hushVoice, stopJob: () => agent?.stop?.('person'), state: () => stateOf(chat) };
+  /** Whether the panel may be opened now: not while Buddy steps aside to work in the person's app, nor while a job runs. */
+  const canOpen = () => aside === 0 && !agent?.running();
+
+  return { open, canOpen, mood: (name) => ui.mood(name), toggle, dismiss, send, voice: sayToBuddy, act, dropSelection, transcribe, hushVoice, stopJob: () => agent?.stop?.('person'), state: () => stateOf(chat) };
 }
 
 module.exports = { createActions, sectionFor, COPIED };

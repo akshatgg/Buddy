@@ -6,8 +6,8 @@
 // It waits until the app has changed and then stayed quiet for quietMs (changed: true), or until timeoutMs passes with
 // nothing changed (changed: false). What counts as a change: anything that differs from the state recorded right before
 // the act (RecordBefore: the windows, the one in front, the focused element, the title, a small grey picture of the
-// window), and then anything seen while waiting: UI Automation's events for the app (focus, windows, menus, structure,
-// values and names changing) and a 64 x 40 grey picture of its window every 80 ms. "signals" says which of the two were
+// window), and then anything seen while waiting: Windows' own events for the app's process (focus, windows, menus,
+// selection, names and values changing) and a 64 x 40 grey picture of its window every 80 ms. "signals" says which of the two were
 // really watching ("ax", "pixels"): with none, changed:false means nothing.
 //
 // It runs on a thread of its own (Program.cs), so no other command waits for it. The pictures stay in memory only for
@@ -16,9 +16,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Automation;
 
@@ -93,7 +90,7 @@ namespace BuddyHelper
             var found = new List<long>();
             Native.EnumWindows(delegate(IntPtr window, IntPtr unused)
             {
-                if (Front.PidOf(window) == pid && Native.IsWindowVisible(window) && !Native.IsIconic(window)) found.Add(window.ToInt64());
+                if (Native.IsWindowVisible(window) && Front.AppPidOf(window) == pid && !Native.IsIconic(window)) found.Add(window.ToInt64());
                 return true;
             }, IntPtr.Zero);
             return found;
@@ -173,36 +170,28 @@ namespace BuddyHelper
 
         // ---- Pictures
 
-        /// A grey picture of a window, 64 x 40 with a byte a pixel; null when it cannot be taken.
+        /// A grey picture of a window, 64 x 40 with a byte a pixel, shrunk by Windows as it is copied; null when it cannot be
+        /// taken. The windows of a password manager are black in it, as they are in every picture, and Buddy's own grey.
         static byte[] GreyPicture(IntPtr window)
         {
             try
             {
                 Rectangle area = Rectangle.Intersect(Screens.WindowRect(window), Screens.Virtual());
                 if (area.Width < 8 || area.Height < 8 || !Native.IsWindowVisible(window) || Native.IsIconic(window)) return null;
-                using (Bitmap whole = Screens.Capture(area))
-                using (var small = new Bitmap(64, 40, PixelFormat.Format32bppRgb))
+                byte[] raw = Gdi.Shrink(area, 64, 40);
+                if (raw == null) return null;
+                var grey = new byte[64 * 40];
+                for (int i = 0; i < grey.Length; i++) grey[i] = (byte)((raw[i * 4 + 2] * 30 + raw[i * 4 + 1] * 59 + raw[i * 4] * 11) / 100);
+                foreach (KeyValuePair<Rectangle, bool> mask in Screens.Masks(area, null))
                 {
-                    using (Graphics canvas = Graphics.FromImage(small))
-                    {
-                        canvas.InterpolationMode = InterpolationMode.HighQualityBilinear;
-                        canvas.DrawImage(whole, new Rectangle(0, 0, 64, 40), 0, 0, whole.Width, whole.Height, GraphicsUnit.Pixel);
-                    }
-                    BitmapData data = small.LockBits(new Rectangle(0, 0, 64, 40), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
-                    var raw = new byte[data.Stride * 40];
-                    Marshal.Copy(data.Scan0, raw, 0, raw.Length);
-                    small.UnlockBits(data);
-                    var grey = new byte[64 * 40];
-                    for (int y = 0; y < 40; y++)
-                    {
-                        for (int x = 0; x < 64; x++)
-                        {
-                            int i = y * data.Stride + x * 4;
-                            grey[y * 64 + x] = (byte)((raw[i + 2] * 30 + raw[i + 1] * 59 + raw[i] * 11) / 100);
-                        }
-                    }
-                    return grey;
+                    Rectangle r = Rectangle.Intersect(mask.Key, area);
+                    int x0 = Math.Max(0, (r.Left - area.Left) * 64 / area.Width);
+                    int x1 = Math.Min(64, ((r.Right - area.Left) * 64 + area.Width - 1) / area.Width);
+                    int y0 = Math.Max(0, (r.Top - area.Top) * 40 / area.Height);
+                    int y1 = Math.Min(40, ((r.Bottom - area.Top) * 40 + area.Height - 1) / area.Height);
+                    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) grey[y * 64 + x] = mask.Value ? (byte)0 : (byte)128;
                 }
+                return grey;
             }
             catch (Exception)
             {
@@ -304,8 +293,8 @@ namespace BuddyHelper
                 watcher.Start();
             }
 
-            // UI Automation's events, started on a thread of their own with a short wait: an app that is slow to
-            // register them is heard later, and one that does not answer at all is busy, which is a change.
+            // The app's events, started on a thread of their own with a short wait: an app that is slow to give them is
+            // heard later, and one that does not answer at all is busy, which is a change.
             var events = new Events(pid, window, box);
             events.Start(150);
             // What differs from before the act already happened.
@@ -339,162 +328,86 @@ namespace BuddyHelper
             return Program.Obj("changed", changed, "ms", (int)(DateTime.UtcNow - started).TotalMilliseconds, "signals", signals);
         }
 
-        /// UI Automation's events for one app, while settle waits.
+        /// What Windows says an app does, while settle waits: its windows and menus opening and closing, the focus and the
+        /// selection moving, names and values changing. One hook for the app's process (SetWinEventHook with its pid),
+        /// not a handler for every window on the desktop, which a call of settle for each act would make slow for every
+        /// app that runs. The hook is on a thread of its own, whose message loop delivers the events.
         sealed class Events
         {
+            const uint SystemFirst = 0x0003; // foreground, menus, dialogs, capture
+            const uint SystemLast = 0x0011;
+            const uint ObjectFirst = 0x8000; // created, destroyed, shown, hidden, focus, selection, state, name, value
+            const uint ObjectLast = 0x800E;
+            const int ObjectCursor = -9; // the mouse pointer moving is not the app changing
+
             readonly int pid;
-            readonly IntPtr window;
             readonly SettleBox box;
+            readonly ManualResetEvent ready = new ManualResetEvent(false);
             readonly object gate = new object();
-            readonly List<Action> undo = new List<Action>();
-            bool stopped;
+            Native.WinEventProc onEvent; // kept here, so that the garbage collector leaves the hook's callback alone
+            uint threadId;
             bool listening;
 
             public Events(int pid, IntPtr window, SettleBox box)
             {
                 this.pid = pid;
-                this.window = window;
                 this.box = box;
             }
 
-            /// True once UI Automation's events for the app are being listened to.
+            /// True once the app's events are being listened to.
             public bool Listening
             {
                 get { lock (gate) return listening; }
             }
 
-            /// Registers the handlers on a thread of its own, and waits `milliseconds` for it. False when the app took longer.
+            /// Starts the hook on its thread, and waits `milliseconds` for it to be on. False when it was not yet.
             public bool Start(int milliseconds)
             {
-                var thread = new Thread(delegate()
+                onEvent = delegate(IntPtr hook, uint kind, IntPtr window, int idObject, int idChild, uint eventThread, uint time)
                 {
-                    try
-                    {
-                        Register();
-                    }
-                    catch (Exception e)
-                    {
-                        Program.Log("could not listen to the app for settle: " + Program.Describe(e));
-                    }
-                });
+                    if (idObject != ObjectCursor) box.Touch();
+                };
+                var thread = new Thread(Loop);
                 thread.IsBackground = true;
                 thread.Start();
-                return thread.Join(milliseconds);
+                return ready.WaitOne(milliseconds);
             }
 
-            bool FromApp(object sender)
+            void Loop()
             {
+                IntPtr system = IntPtr.Zero;
+                IntPtr objects = IntPtr.Zero;
                 try
                 {
-                    var element = sender as AutomationElement;
-                    return element == null || element.Current.ProcessId == pid;
-                }
-                catch (Exception)
-                {
-                    return true; // gone already, or too busy to ask: either is a change
-                }
-            }
-
-            /// Adds one handler, and remembers how to remove it. When settle is over already (the app was slow), it is removed at once.
-            void Hold(Action add, Action remove)
-            {
-                lock (gate)
-                {
-                    if (stopped) return;
-                }
-                add();
-                bool late;
-                lock (gate)
-                {
-                    undo.Add(remove);
-                    late = stopped;
-                }
-                if (late) Quietly(remove);
-            }
-
-            static void Quietly(Action action)
-            {
-                try
-                {
-                    action();
-                }
-                catch (Exception)
-                {
-                    // Gone with the element.
-                }
-            }
-
-            void Register()
-            {
-                SettleBox changes = box;
-                AutomationFocusChangedEventHandler onFocus = delegate(object sender, AutomationFocusChangedEventArgs e)
-                {
-                    if (FromApp(sender)) changes.Touch();
-                };
-                AutomationEventHandler onWindow = delegate(object sender, AutomationEventArgs e)
-                {
-                    if (FromApp(sender)) changes.Touch();
-                };
-                StructureChangedEventHandler onStructure = delegate(object sender, StructureChangedEventArgs e)
-                {
-                    changes.Touch();
-                };
-                AutomationPropertyChangedEventHandler onProperty = delegate(object sender, AutomationPropertyChangedEventArgs e)
-                {
-                    changes.Touch();
-                };
-
-                Hold(delegate() { Automation.AddAutomationFocusChangedEventHandler(onFocus); },
-                    delegate() { Automation.RemoveAutomationFocusChangedEventHandler(onFocus); });
-                lock (gate) listening = true;
-
-                // Windows and menus open and close anywhere on the desktop: the ones of this app are the ones that count.
-                AutomationElement desktop = AutomationElement.RootElement;
-                AutomationEvent[] global = new AutomationEvent[]
-                {
-                    WindowPattern.WindowOpenedEvent, WindowPattern.WindowClosedEvent,
-                    AutomationElement.MenuOpenedEvent, AutomationElement.MenuClosedEvent,
-                };
-                foreach (AutomationEvent kind in global)
-                {
-                    AutomationEvent which = kind;
-                    Hold(delegate() { Automation.AddAutomationEventHandler(which, desktop, TreeScope.Subtree, onWindow); },
-                        delegate() { Automation.RemoveAutomationEventHandler(which, desktop, onWindow); });
-                }
-
-                // What changes inside the app's window.
-                AutomationElement root = window == IntPtr.Zero ? null : Uia.OfWindow(window);
-                if (root != null)
-                {
-                    Hold(delegate() { Automation.AddStructureChangedEventHandler(root, TreeScope.Subtree, onStructure); },
-                        delegate() { Automation.RemoveStructureChangedEventHandler(root, onStructure); });
-                    Hold(delegate()
+                    lock (gate) threadId = Native.GetCurrentThreadId();
+                    system = Native.SetWinEventHook(SystemFirst, SystemLast, IntPtr.Zero, onEvent, (uint)pid, 0, Native.WINEVENT_OUTOFCONTEXT);
+                    objects = Native.SetWinEventHook(ObjectFirst, ObjectLast, IntPtr.Zero, onEvent, (uint)pid, 0, Native.WINEVENT_OUTOFCONTEXT);
+                    lock (gate) listening = system != IntPtr.Zero || objects != IntPtr.Zero;
+                    ready.Set();
+                    // The events are delivered inside GetMessage; nothing else comes to this thread but the WM_QUIT of StopLater.
+                    Native.MSG message;
+                    while (Native.GetMessage(out message, IntPtr.Zero, 0, 0) > 0)
                     {
-                        Automation.AddAutomationPropertyChangedEventHandler(root, TreeScope.Subtree, onProperty,
-                            AutomationElement.NameProperty, ValuePattern.ValueProperty, TogglePattern.ToggleStateProperty,
-                            ExpandCollapsePattern.ExpandCollapseStateProperty, SelectionItemPattern.IsSelectedProperty,
-                            AutomationElement.IsEnabledProperty);
-                    }, delegate() { Automation.RemoveAutomationPropertyChangedEventHandler(root, onProperty); });
+                    }
+                }
+                catch (Exception e)
+                {
+                    Program.Log("could not listen to the app for settle: " + Program.Describe(e));
+                }
+                finally
+                {
+                    if (objects != IntPtr.Zero) Native.UnhookWinEvent(objects);
+                    if (system != IntPtr.Zero) Native.UnhookWinEvent(system);
+                    ready.Set();
                 }
             }
 
-            /// Takes the handlers away, on a thread of its own: removing them can take a while, and settle is done.
+            /// Ends the hook's thread, which takes its hooks away.
             public void StopLater()
             {
-                List<Action> remove;
-                lock (gate)
-                {
-                    stopped = true;
-                    remove = new List<Action>(undo);
-                    undo.Clear();
-                }
-                if (remove.Count == 0) return;
-                var thread = new Thread(delegate()
-                {
-                    foreach (Action action in remove) Quietly(action);
-                });
-                thread.IsBackground = true;
-                thread.Start();
+                uint id;
+                lock (gate) id = threadId;
+                if (id != 0) Native.PostThreadMessage(id, Native.WM_QUIT, UIntPtr.Zero, IntPtr.Zero);
             }
         }
     }

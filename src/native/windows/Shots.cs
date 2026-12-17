@@ -1,7 +1,7 @@
 // screenshotScreen and screenshotRegion: a picture of the screen, as the Mac helper's (src/native/BuddyHelper.swift).
 //
-//   screenshotScreen  {"pid"?, "maxEdge"?: 1280, "excludeBundles"?}
-//   screenshotRegion  {"x", "y", "w", "h", "maxEdge"?: 1024, "pid"?, "excludeBundles"?}
+//   screenshotScreen  {"pid"?, "maxEdge"?: 1280, "excludeExes"?: ["keepass.exe"]}
+//   screenshotRegion  {"x", "y", "w", "h", "maxEdge"?: 1024, "pid"?, "excludeExes"?}
 //   reply             {"image": "<JPEG, base64>", "width": 1280, "height": 720, "origin": {"x", "y"}, "pointsPerPixel": 1.5}
 //   errors            bad_request (a region that is not on the screen), no_window, capture_failed
 //
@@ -12,8 +12,8 @@
 // long edge at most maxEdge. screenshotRegion is just that part, blown up to at most 4 times, again with its long edge
 // at most maxEdge. The mouse pointer is not in the picture, and neither are Buddy's own windows: one that leaves
 // pictures of itself out (Electron's content protection) is not captured, and any other is painted over in grey.
-// `excludeBundles` (apps whose windows must not show) is taken for the Mac's habit and not used: this one only knows the
-// apps by their program, and the agent never looks at a password app (src/main/agent).
+// Every visible window of a password manager is painted over in black, wherever it is on the screen: the built-in list
+// (Screens.cs) and the program file names of `excludeExes` (the Mac's `excludeBundles`, which is not used here).
 
 using System;
 using System.Collections.Generic;
@@ -32,7 +32,7 @@ namespace BuddyHelper
         public static Dictionary<string, object> Screen(Dictionary<string, object> args)
         {
             int maxEdge = Args.Clamp(Args.Int(args, "maxEdge", 1280), 320, 1568);
-            return Take(Args.OptionalPid(args), maxEdge, null);
+            return Take(Args.OptionalPid(args), maxEdge, null, Screens.ExcludedFrom(args));
         }
 
         public static Dictionary<string, object> Region(Dictionary<string, object> args)
@@ -49,10 +49,10 @@ namespace BuddyHelper
             int top = (int)Math.Floor(Math.Max(-1000000, Math.Min(1000000, y)));
             int right = (int)Math.Ceiling(Math.Max(-1000000, Math.Min(1000000, x + w)));
             int bottom = (int)Math.Ceiling(Math.Max(-1000000, Math.Min(1000000, y + h)));
-            return Take(Args.OptionalPid(args), maxEdge, Rectangle.FromLTRB(left, top, right, bottom));
+            return Take(Args.OptionalPid(args), maxEdge, Rectangle.FromLTRB(left, top, right, bottom), Screens.ExcludedFrom(args));
         }
 
-        static Dictionary<string, object> Take(int pid, int maxEdge, Rectangle? region)
+        static Dictionary<string, object> Take(int pid, int maxEdge, Rectangle? region, HashSet<string> excluded)
         {
             Display display;
             Rectangle shown;
@@ -92,7 +92,7 @@ namespace BuddyHelper
 
             try
             {
-                using (Bitmap whole = Screens.Capture(shown))
+                using (Bitmap whole = Screens.Capture(shown, excluded))
                 using (var picture = new Bitmap(width, height, PixelFormat.Format24bppRgb))
                 {
                     using (Graphics canvas = Graphics.FromImage(picture))

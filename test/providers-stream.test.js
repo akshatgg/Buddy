@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const { streamFetch, offlineFetch } = require('./helpers/fake-fetch');
 const { BuddyError } = require('../shared/errors');
 const { PROVIDER_IDS, getProvider } = require('../shared/providers');
-const { createSseParser } = require('../shared/providers/http');
+const { createSseParser, GRACE_MS } = require('../shared/providers/http');
 
 const ASK = { apiKey: 'k-123', system: 'SYS', user: 'USER', image: null, maxTokens: 1024 };
 const sse = (obj, event) => `${event ? `event: ${event}\n` : ''}data: ${typeof obj === 'string' ? obj : JSON.stringify(obj)}\n\n`;
@@ -89,7 +89,7 @@ test('stream requests ask for streaming, and carry the same prompt, key and cap 
 });
 
 test('CRLF line ends, comments, an event split in the middle of a field, and a missing final blank line all read', async () => {
-  const body = ': keep-alive\r\n\r\nevent: message_stop\r\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}\r\n\r\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":" there"}}';
+  const body = ': keep-alive\r\n\r\nevent: message_stop\r\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}\r\n\r\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":" there"}}\r\n\r\ndata: {"type":"message_stop"}';
   const got = [];
   const out = await getProvider('anthropic').stream({ ...ASK, model: 'm', fetchImpl: streamFetch(slices(body, 5)), onText: (t) => got.push(t) });
   assert.deepStrictEqual(got, ['hi', ' there']);
@@ -97,7 +97,7 @@ test('CRLF line ends, comments, an event split in the middle of a field, and a m
 });
 
 test('a multi-byte character cut between two chunks is not broken', async () => {
-  const bytes = new TextEncoder().encode(sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'नमस्ते 🙂' } }));
+  const bytes = new TextEncoder().encode(sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'नमस्ते 🙂' } }) + sse({ type: 'message_stop' }));
   const fetchImpl = async () => ({
     ok: true,
     status: 200,
@@ -127,7 +127,105 @@ test('openai: nothing is read after [DONE]', async () => {
   const out = await getProvider('openai').stream({ ...ASK, model: 'm', fetchImpl, onText: (t) => got.push(t) });
   assert.deepStrictEqual(got, ['a']);
   assert.strictEqual(out.text, 'a');
-  assert.strictEqual(fetchImpl.state.cancelled, true, 'the connection is closed');
+  assert.strictEqual(fetchImpl.state.sent, 3, 'the body is still read to its end, so the connection can be kept');
+  assert.strictEqual(fetchImpl.state.cancelled, false, 'and not thrown away');
+});
+
+test('after the end event the body is read to its end, unheard; a body that never ends is let go after a short grace', async () => {
+  const hanging = streamFetch([sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'x' } }), sse({ type: 'message_stop' })], { hangAfter: true });
+  const t0 = Date.now();
+  const out = await getProvider('anthropic').stream({ ...ASK, model: 'm', fetchImpl: hanging });
+  assert.strictEqual(out.text, 'x');
+  assert.ok(Date.now() - t0 >= GRACE_MS - 20 && Date.now() - t0 < GRACE_MS + 400, `waited ${Date.now() - t0} ms`);
+  assert.strictEqual(hanging.state.cancelled, true, 'cancelled once the grace is over');
+});
+
+test('an abort during the grace ends it at once, and the whole answer is still returned', async () => {
+  const hanging = streamFetch([sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'x' } }), sse({ type: 'message_stop' })], { hangAfter: true });
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 20);
+  const t0 = Date.now();
+  const out = await getProvider('anthropic').stream({ ...ASK, model: 'm', fetchImpl: hanging, signal: controller.signal });
+  assert.strictEqual(out.text, 'x');
+  assert.ok(Date.now() - t0 < GRACE_MS - 50);
+  assert.strictEqual(hanging.state.cancelled, true);
+});
+
+test('a stream that ends without its end event is a network error, not a short answer', async () => {
+  const delta = sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'half an ans' } });
+  const got = [];
+  await assert.rejects(
+    getProvider('anthropic').stream({ ...ASK, model: 'm', fetchImpl: streamFetch([delta]), onText: (t) => got.push(t) }),
+    { code: 'network', message: "Couldn't reach Claude. Check your internet." },
+  );
+  assert.deepStrictEqual(got, ['half an ans']);
+  await assert.rejects(
+    getProvider('openai').stream({ ...ASK, model: 'm', fetchImpl: streamFetch([sse({ choices: [{ delta: { content: 'half' } }] })]) }),
+    { code: 'network' },
+  );
+  await assert.rejects(
+    getProvider('gemini').stream({ ...ASK, model: 'm', fetchImpl: streamFetch([sse({ candidates: [{ content: { parts: [{ text: 'half' }] } }] })]) }),
+    { code: 'network' },
+  );
+  // Gemini's last candidate has a finishReason: that is its end event, and nothing else follows it.
+  const ok = await getProvider('gemini').stream({ ...ASK, model: 'm', fetchImpl: streamFetch([sse({ candidates: [{ content: { parts: [{ text: 'whole' }] }, finishReason: 'STOP' }] })]) });
+  assert.strictEqual(ok.text, 'whole');
+});
+
+test('openai: a 400 about streaming (organization not verified) is asked again whole, once, and remembered', async () => {
+  const refusal = { error: { message: 'Your organization must be verified to stream this model.', type: 'invalid_request_error' } };
+  const whole = { model: 'o3', choices: [{ message: { content: 'whole answer' } }], usage: { prompt_tokens: 3, completion_tokens: 4 } };
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    const answer = body.stream ? { ok: false, status: 400, text: JSON.stringify(refusal) } : { ok: true, status: 200, text: JSON.stringify(whole) };
+    return { ok: answer.ok, status: answer.status, text: async () => answer.text, json: async () => JSON.parse(answer.text) };
+  };
+  const got = [];
+  for (const id of ['openai', 'groq']) {
+    calls.length = 0;
+    const model = `${id}-model-1`;
+    const out = await getProvider(id).stream({ ...ASK, model, fetchImpl, onText: (t) => got.push(t) });
+    assert.deepStrictEqual(out, { text: 'whole answer', model: 'o3', usage: { inputTokens: 3, outputTokens: 4 } });
+    assert.deepStrictEqual(calls.map((b) => Boolean(b.stream)), [true, false]);
+    await getProvider(id).stream({ ...ASK, model, fetchImpl });
+    assert.deepStrictEqual(calls.map((b) => Boolean(b.stream)), [true, false, false], 'not asked to stream again for that model');
+    await getProvider(id).stream({ ...ASK, model: `${id}-model-2`, fetchImpl });
+    assert.strictEqual(calls.at(-2).stream, true, 'another model is tried');
+  }
+  assert.deepStrictEqual(got, [], 'no text pieces for a whole answer');
+});
+
+test('openai: other 400s are not about streaming, and are errors as in complete', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const fetchImpl = streamFetch({ error: { message: 'max_completion_tokens is too large', type: 'invalid_request_error' } }, { status: 400 });
+  await assert.rejects(getProvider('openai').stream({ ...ASK, model: 'm', fetchImpl }), { code: 'upstream' });
+  assert.strictEqual(fetchImpl.calls.length, 1);
+});
+
+test('an error event keeps its kind: rate limits, keys, permissions, missing models, credit', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const cases = [
+    ['anthropic', { type: 'error', error: { type: 'rate_limit_error', message: 'x' } }, 'rate_limited'],
+    ['anthropic', { type: 'error', error: { type: 'authentication_error', message: 'x' } }, 'bad_key'],
+    ['anthropic', { type: 'error', error: { type: 'permission_error', message: 'x' } }, 'bad_key'],
+    ['anthropic', { type: 'error', error: { type: 'not_found_error', message: 'x' } }, 'bad_model'],
+    ['anthropic', { type: 'error', error: { type: 'overloaded_error', message: 'x' } }, 'upstream'],
+    ['anthropic', { type: 'error', error: { type: 'api_error', message: 'x' } }, 'upstream'],
+    ['openai', { error: { code: 'rate_limit_exceeded', type: 'requests', message: 'x' } }, 'rate_limited'],
+    ['openai', { error: { code: 'invalid_api_key', type: 'invalid_request_error', message: 'x' } }, 'bad_key'],
+    ['openai', { error: { code: 'model_not_found', type: 'invalid_request_error', message: 'x' } }, 'bad_model'],
+    ['openai', { error: { code: 'insufficient_quota', type: 'insufficient_quota', message: 'x' } }, 'no_credit'],
+    ['openai', { error: { code: 'server_error', type: 'server_error', message: 'x' } }, 'upstream'],
+    ['gemini', { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'x' } }, 'rate_limited'],
+    ['gemini', { error: { status: 'RESOURCE_EXHAUSTED', message: 'x' } }, 'rate_limited'],
+    ['gemini', { error: { status: 'PERMISSION_DENIED', message: 'x' } }, 'bad_key'],
+    ['gemini', { error: { status: 'NOT_FOUND', message: 'x' } }, 'bad_model'],
+  ];
+  for (const [id, event, code] of cases) {
+    await assert.rejects(getProvider(id).stream({ ...ASK, model: 'm', fetchImpl: streamFetch([sse(event)]) }), { code }, `${id} ${JSON.stringify(event)}`);
+  }
 });
 
 test('an HTTP error before streaming maps like complete', async (t) => {

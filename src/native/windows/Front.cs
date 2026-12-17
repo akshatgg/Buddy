@@ -157,6 +157,15 @@ namespace BuddyHelper
             return Elevated(pid) != false;
         }
 
+        /// Does `pid` surely run as administrator while Buddy does not? Unlike RunsAboveUs, an app that cannot be asked
+        /// (an app of the Store, say) is not taken for one: the computer agent goes on, and a key that Windows drops is
+        /// then told by SendInput (Inject.Send).
+        public static bool SurelyRunsAboveUs(int pid)
+        {
+            if (Elevated(OwnPid) == true) return false;
+            return Elevated(pid) == true;
+        }
+
         /// SetForegroundWindow, which Windows allows the program that sent the last input event: so one is sent
         /// first, an input event that does nothing. Then, if needed, the same while sharing the input of the thread in
         /// front. Nothing here waits on another app's window, so an app that hangs cannot hang the helper.
@@ -237,7 +246,18 @@ namespace BuddyHelper
             return Native.GetClassName(window, name, name.Capacity) > 0 ? name.ToString() : "";
         }
 
-        static string TitleOf(IntPtr window)
+        // For the computer agent's commands (Uia.cs, Screens.cs).
+        public static string ClassName(IntPtr window)
+        {
+            return ClassOf(window);
+        }
+
+        public static bool IsShellWindow(IntPtr window)
+        {
+            return ShellClasses.Contains(ClassOf(window));
+        }
+
+        public static string TitleOf(IntPtr window)
         {
             var title = new StringBuilder(512);
             return Native.GetWindowText(window, title, title.Capacity) > 0 ? title.ToString().Trim() : "";

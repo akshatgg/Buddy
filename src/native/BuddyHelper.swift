@@ -1303,15 +1303,45 @@ func handle(_ msg: [String: Any]) {
 
 let buddyEventMark: Int64 = 0x42554459 // "BUDY"
 let axTreeLock = NSLock()
-var axTreeGen = 0
+// Looks are numbered from the time, so that after the helper restarts an id of the old helper is never a new look's.
+var axTreeGen = Int(Date().timeIntervalSince1970 * 1000)
 
 /// What an element was when it was read: enough to tell, right before acting, that the id still names the same thing.
-/// The name is the title, description or placeholder, never the value, so that typing does not make a field stale.
+/// The name is the title, description or placeholder, never the value of a text field, so that typing does not make a
+/// field stale. `owner` is the process the element lives in (AXUIElementGetPid), which for a sandboxed Open panel or
+/// web content is not the app asked about. `extra` tells a recycled row from the one that was read: the value of
+/// anything that is not a text field, and a short digest of the text inside a row, cell or group (nil: not recorded).
 struct AXSnap {
     let role: String
     let name: String
     let frame: CGRect?
-    let pid: pid_t
+    let owner: pid_t
+    var extra: String?
+}
+
+let axDigestRoles: Set<String> = ["AXRow", "AXCell", "AXGroup"]
+
+/// The first words of the text inside `e`, a few levels down and a few elements wide: cheap.
+func axDigest(_ e: AXUIElement) -> String {
+    var parts: [String] = []
+    var seen = 0
+    func visit(_ n: AXUIElement, _ depth: Int) {
+        if seen >= 12 || depth > 3 || parts.count >= 6 { return }
+        seen += 1
+        let text = [axString(n, kAXTitleAttribute), axString(n, kAXDescriptionAttribute), axRawString(n, kAXValueAttribute) ?? ""]
+            .first { !$0.isEmpty }
+        if let text { parts.append(String(text.prefix(30))) }
+        for kid in axKids(n) { visit(kid, depth + 1) }
+    }
+    for kid in axKids(e) { visit(kid, 1) }
+    return parts.joined(separator: "|")
+}
+
+/// The `extra` of a snapshot (see AXSnap): nil for a text field (typing must not make it stale) and for a password field.
+func axExtra(_ e: AXUIElement, role: String, value: String?, digest: Bool) -> String? {
+    if axTextRoles.contains(role) || role == "AXSecureTextField" { return nil }
+    if axDigestRoles.contains(role) { return digest ? axDigest(e) : nil }
+    return String((value ?? "").prefix(200))
 }
 
 /// One look (one axTree call): the elements by id, and what each one was.
@@ -1485,6 +1515,7 @@ func axTree(_ args: [String: Any]) throws -> [String: Any] {
     var snaps: [String: AXSnap] = [:]
     var nodes: [[String: Any]] = []
     var focusedId: String?
+    var digestsLeft = 150 // rows, cells and groups whose text is digested, so that a big list stays cheap
     func walk(_ e: AXUIElement, _ depth: Int) {
         if nodes.count >= maxNodes || depth > maxDepth || truncated { return }
         if Date() > deadline { truncated = true; return }
@@ -1503,11 +1534,17 @@ func axTree(_ args: [String: Any]) throws -> [String: Any] {
         if !role.isEmpty && !(name.isEmpty && flattenRoles.contains(role)) {
             let id = "e\(nodes.count + 1)"
             refs[id] = e
-            snaps[id] = AXSnap(role: role, name: [title, description, placeholder].first { !$0.isEmpty } ?? "", frame: frame, pid: pid)
             let secure = axIsSecure(e)
+            let valueText = secure ? nil : axValueText(e)
+            var owner: pid_t = pid
+            AXUIElementGetPid(e, &owner)
+            let digest = digestsLeft > 0 && axDigestRoles.contains(role)
+            if digest { digestsLeft -= 1 }
+            snaps[id] = AXSnap(role: role, name: [title, description, placeholder].first { !$0.isEmpty } ?? "", frame: frame, owner: owner,
+                               extra: axExtra(e, role: role, value: valueText, digest: digest))
             var node: [String: Any] = ["id": id, "role": role, "subrole": axString(e, kAXSubroleAttribute),
                                        "name": String(name.prefix(200)), "depth": depth]
-            if secure { node["secure"] = true } else if let value = axValueText(e) { node["value"] = String(value.prefix(300)) }
+            if secure { node["secure"] = true } else if let value = valueText { node["value"] = String(value.prefix(300)) }
             if let enabled = axAttr(e, kAXEnabledAttribute) as? Bool, !enabled { node["disabled"] = true }
             if let selected = axAttr(e, kAXSelectedAttribute) as? Bool, selected { node["selected"] = true }
             if let f = frame { node["frame"] = ["x": f.minX, "y": f.minY, "width": f.width, "height": f.height] }
@@ -1539,19 +1576,22 @@ func staleId(_ reason: String) -> HelperError {
     HelperError(code: "stale_id", message: "That is not on the screen any more (\(reason)). Look again.")
 }
 
-/// The element now, as an AXSnap, or nil when it is gone (its role cannot be read).
-func axReadSnap(_ e: AXUIElement) -> AXSnap? {
-    var pid: pid_t = 0
+/// The element now, as an AXSnap, or nil when it is gone (its role cannot be read). `extra` is only read when the
+/// snapshot it is compared to has one.
+func axReadSnap(_ e: AXUIElement, wantExtra: Bool) -> AXSnap? {
+    var owner: pid_t = 0
     var role: CFTypeRef?
-    guard AXUIElementGetPid(e, &pid) == .success, AXUIElementCopyAttributeValue(e, kAXRoleAttribute as CFString, &role) == .success,
+    guard AXUIElementGetPid(e, &owner) == .success, AXUIElementCopyAttributeValue(e, kAXRoleAttribute as CFString, &role) == .success,
           let roleName = role as? String else { return nil }
     let name = [axString(e, kAXTitleAttribute), axString(e, kAXDescriptionAttribute), axString(e, "AXPlaceholderValue")]
         .first { !$0.isEmpty } ?? ""
-    return AXSnap(role: roleName, name: name, frame: axFrame(e), pid: pid)
+    let extra = wantExtra ? axExtra(e, role: roleName, value: axValueText(e), digest: true) : nil
+    return AXSnap(role: roleName, name: name, frame: axFrame(e), owner: owner, extra: extra)
 }
 
 /// The element of `{gen, id}` when it is still the one that was read: the look is one of the last 8, the element is
-/// still there, in the same app, with the same role and name, and has not moved more than 2 points. Otherwise stale_id.
+/// still there, in the same process, with the same role and name (and value or text inside, for what is not a text
+/// field), and has not moved more than 2 points. Otherwise stale_id.
 func axRef(_ args: [String: Any], pid: pid_t) throws -> AXUIElement {
     guard let gen = args["gen"] as? Int, let id = args["id"] as? String else {
         throw HelperError(code: "bad_request", message: "gen and id are required")
@@ -1561,14 +1601,18 @@ func axRef(_ args: [String: Any], pid: pid_t) throws -> AXUIElement {
     axTreeLock.unlock()
     guard let look, let e = look.refs[id], let snap = look.snaps[id] else { throw staleId("an old look") }
     guard look.pid == pid else { throw staleId("another app") }
-    guard let now = axReadSnap(e) else { throw staleId("gone") }
-    guard now.pid == snap.pid else { throw staleId("another app") }
+    guard let now = axReadSnap(e, wantExtra: snap.extra != nil) else { throw staleId("gone") }
+    guard now.owner == snap.owner else { throw staleId("another app") }
     guard now.role == snap.role else { throw staleId("its kind changed") }
     guard now.name == snap.name else { throw staleId("its name changed") }
-    if let was = snap.frame, let at = now.frame {
+    switch (snap.frame, now.frame) {
+    case let (was?, at?):
         let moved = max(abs(at.minX - was.minX), abs(at.minY - was.minY)) // the corner: a field may grow as text goes in
         if moved > 2 { throw staleId("it moved") }
+    case (nil, nil): break
+    default: throw staleId("it moved") // its place could be read once and not now, or the other way round
     }
+    if let was = snap.extra, was != now.extra { throw staleId("it changed") }
     return e
 }
 

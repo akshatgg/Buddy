@@ -13,6 +13,9 @@ const RANKS = {
   weak: { maxSteps: 15, maxMs: 5 * 60_000, maxShots: 8 },
 };
 
+// A job may run this many acts (steps that ran) per AI call it is allowed: a reply carries up to 5 steps (fast-agent spec §5.5).
+const ACTIONS_PER_STEP = 3;
+
 const PRICES = [
   [/opus/i, 5, 25], [/sonnet/i, 3, 15], [/haiku/i, 1, 5], [/fable/i, 15, 75],
   [/gemini.*lite/i, 0.1, 0.4], [/gemini.*pro/i, 1.25, 10], [/gemini.*flash/i, 0.3, 2.5],
@@ -46,6 +49,8 @@ function rankOf(provider, model) {
 
 // A model that cannot see the screen gets no screenshots (spec §8).
 const limitsFor = (rank, { vision = true } = {}) => ({ ...(Object.hasOwn(RANKS, rank) ? RANKS[rank] : RANKS.weak), ...(vision ? {} : { maxShots: 0 }) });
+/** The most acts one job may run: `limits.maxActions`, else 3 times its AI calls. */
+const maxActionsOf = (limits) => (Number.isInteger(limits?.maxActions) ? limits.maxActions : limits.maxSteps * ACTIONS_PER_STEP);
 const atLeastOk = (rank) => rank === 'ok' || rank === 'hard' || rank === 'best';
 
 function warningFor({ label, rank, vision }) {
@@ -63,4 +68,4 @@ function costOf(model, usage = {}) {
   return (input * inPrice + output * outPrice) / 1_000_000;
 }
 
-module.exports = { RANKS, rankOf, limitsFor, atLeastOk, warningFor, costOf };
+module.exports = { RANKS, ACTIONS_PER_STEP, rankOf, limitsFor, maxActionsOf, atLeastOk, warningFor, costOf };

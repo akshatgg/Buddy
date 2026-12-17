@@ -20,7 +20,8 @@
 const VoiceEarly = (() => {
   const PAUSE_MS = 400; // quiet this long after the voice: write down what was said so far
   const MIN_SPEECH_MS = 300; // less voice than this in all is a click or a cough, not a request
-  const MAX_RUNS = 2; // at most this many early writings down for one listening (each is a call to the server)
+  const MAX_RUNS = 1; // at most this many early writings down for one listening (each is a call to the server, and what was sent
+  // early left the Mac even if the listening is cancelled after): one, so a person who goes on talking costs one wasted call at most
   const WAIT_MS = 4000; // an early run still not back this long after the end is let go: the whole recording is sent
   // Levels as VoiceTiming reads them (RMS, 0 to 1): the voice bar is the same, so both agree on what a voice is.
   const VOICE_MAX = 0.06;
@@ -89,12 +90,12 @@ const VoiceEarly = (() => {
    */
   function createEarly({ snapshot, transcribe, waitMs = WAIT_MS, pauseMs, minSpeechMs, maxRuns }) {
     const gate = createEarlyGate({ pauseMs, minSpeechMs, maxRuns });
-    let run = null; // { valid, promise } of the newest early writing down
+    let run = null; // { valid, promise, done, text } of the newest early writing down
     let over = false; // taken or cancelled: nothing starts any more
     let dead = false; // cancelled: what is still on its way is dropped
 
     function start() {
-      const mine = { valid: true, promise: null };
+      const mine = { valid: true, promise: null, done: false, text: null };
       run = mine;
       mine.promise = (async () => {
         const got = await snapshot();
@@ -102,7 +103,11 @@ const VoiceEarly = (() => {
         const r = await transcribe(got.audio, got.mime);
         const text = r && r.ok && typeof r.text === 'string' ? r.text.trim() : '';
         return text || null;
-      })().catch(() => null); // no unhandled rejection: a failed early run is no answer
+      })().catch(() => null).then((text) => { // no unhandled rejection: a failed early run is no answer
+        mine.done = true;
+        mine.text = text;
+        return text;
+      });
     }
 
     return {
@@ -111,6 +116,15 @@ const VoiceEarly = (() => {
         const event = gate.feed(level, ms);
         if (event === 'start') start();
         else if (event === 'again' && run) run.valid = false;
+      },
+      /**
+       * Where the early words stand, without taking them: 'ready' (back, and only quiet came after them), 'pending' (still on
+       * their way, and still good if they come back), or 'none' (no run, dropped, over, or failed).
+       */
+      peek() {
+        if (over || !run || !run.valid || !gate.valid()) return 'none';
+        if (!run.done) return 'pending';
+        return run.text ? 'ready' : 'none';
       },
       async take() {
         const mine = run;
@@ -135,13 +149,14 @@ const VoiceEarly = (() => {
   /**
    * What a listening that ends does with what was said. `why`: how it ended: by itself ('done', 'too-long', 'nothing'),
    * 🎤 tapped while it listened ('tap'), the held key let go ('release'), the panel hidden or opened again meanwhile
-   * ('hidden', 'reopened'), or the person's own cancel (Esc, ✕, typing, ↩, Settings). Only that last kind throws words
+   * ('hidden': only a plain click away; main tells the page when it closed the panel on purpose), or the person's own cancel
+   * (Esc, ✕, typing, ↩, Settings, the shortcut, Buddy turned off, the panel opened again, Claude mode). Only those throw words
    * away, and only because the person asked. Answers { send, say }: whether to write it down and send it, and when
    * nothing is sent after a tap or a release, 'nothing' (after the microphone went away, 'mic'): say so, never end in silence. `heardAny` is for a tap or
    * release: some voice, if less than a whole word's worth.
    */
   function endOf(why, { heardVoice = false, heardAny = false } = {}) {
-    if (['cancel', 'typing', 'close', 'settings'].includes(why)) return { send: false, say: null };
+    if (['cancel', 'typing', 'close', 'settings', 'reopened', 'claude'].includes(why)) return { send: false, say: null };
     if (heardVoice) return { send: true, say: null };
     // The microphone went away (unplugged, a headset changing profile) before anything was heard: that is said too.
     if (why === 'mic-lost') return { send: false, say: 'mic' };
@@ -149,7 +164,40 @@ const VoiceEarly = (() => {
     return { send: false, say: null };
   }
 
-  return { createEarlyGate, createEarly, endOf, PAUSE_MS, MIN_SPEECH_MS, MAX_RUNS, WAIT_MS };
+  /**
+   * The words of a listening that has ended: the early ones when they are back (nothing else is written down), else the whole
+   * recording. While the early run is still on its way the whole recording is written down at the same time, and whichever
+   * gives words first is used: the early ones only if they are good (nothing was said after them), the whole recording always
+   * is. `full()` answers { ok, text } and never rejects. Each answer is the panel's { ok, text } or { ok: false, error }.
+   */
+  async function resolveWords(early, full) {
+    const seen = early.peek();
+    if (seen === 'none') return full();
+    if (seen === 'ready') {
+      const got = await early.take();
+      return got ? { ok: true, text: got.text } : full();
+    }
+    const whole = full(); // started now: it does not wait for the early run
+    const quick = early.take().then((got) => (got ? { ok: true, text: got.text } : null));
+    return new Promise((resolve) => {
+      let earlyEnded = false;
+      let wholeAnswer = null;
+      quick.then((got) => {
+        if (got) resolve(got);
+        else {
+          earlyEnded = true;
+          if (wholeAnswer) resolve(wholeAnswer);
+        }
+      });
+      whole.then((answer) => {
+        wholeAnswer = answer;
+        if (answer && answer.ok) resolve(answer);
+        else if (earlyEnded) resolve(answer);
+      });
+    });
+  }
+
+  return { createEarlyGate, createEarly, endOf, resolveWords, PAUSE_MS, MIN_SPEECH_MS, MAX_RUNS, WAIT_MS };
 })();
 
 if (typeof module !== 'undefined') module.exports = VoiceEarly;

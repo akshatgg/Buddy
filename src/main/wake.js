@@ -146,12 +146,16 @@ function createWake({
     return answer;
   }
 
+  /** Whether Buddy is on and the Mac is awake and unlocked: nothing is written down or acted on otherwise, whatever the ear sends. */
+  const awake = () => power.isOn() && !locked && !asleep && !lock?.locked();
+
   /**
    * Whether a request that is still being spoken may be written down early: the same rules `allowed()` applies to a request,
    * but it only answers (nothing is said, no job is stopped): a request that would be refused is not sent anywhere early,
    * as it would not be sent at the end. The "Yes?" flow has been through `allowed()` before its listening begins.
    */
   async function mayWriteEarly(phrase) {
+    if (!awake()) return false;
     if (asking) return true;
     if (clipping || testing || store.get('wakeOn') !== true || agent?.running() || turns > 0 || busy()) return false;
     return voiceAllows(phrase);
@@ -159,6 +163,7 @@ function createWake({
 
   /** Only my voice, then the busy line: whether a wake may go on to a request. Anyone else gets silence, the busy get the busy line. */
   async function allowed(phrase) {
+    if (!awake()) return false; // a request that arrives after Buddy went off, or the screen locked, is dropped
     if (clipping || testing) return false; // a test, or setting up Only my voice, never acts on what follows
     if (store.get('wakeOn') !== true) return false;
     // A job is running (the computer agent): "Hey <name>" stops it at once, whatever follows and whosever voice it is

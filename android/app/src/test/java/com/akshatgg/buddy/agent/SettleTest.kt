@@ -120,48 +120,92 @@ class ChangeLogTest {
 
 class TookOverGuessTest {
     private val buddy = "com.akshatgg.buddy"
-    private fun took(g: TookOverGuess, e: ScreenEvent, now: Long, from: String? = "app") = g.check(e, from, now, buddy, "kb")
+    private fun event(kind: ScreenEvent, pkg: String? = "app", window: Int = 7, cls: String = "android.widget.Button", text: String = "Send", added: Int = 0, removed: Int = 0, keyboardUp: Boolean = false) =
+        EventFacts(kind, pkg, window, cls, text, added, removed, keyboardUp)
 
-    @Test fun aClickWhenBuddyIsNotActingIsTheOwner() {
-        assertTrue(took(TookOverGuess(), ScreenEvent.CLICKED, 5000))
-        assertTrue(took(TookOverGuess(), ScreenEvent.LONG_CLICKED, 5000))
-        assertTrue(took(TookOverGuess(), ScreenEvent.TEXT_CHANGED, 5000))
+    private fun took(g: TookOverGuess, e: EventFacts, now: Long) = g.check(e, now, buddy, "kb")
+    private val click = event(ScreenEvent.CLICKED)
+    private val typed = event(ScreenEvent.TEXT_CHANGED, cls = "android.widget.EditText", text = "hel", added = 1, keyboardUp = true)
+
+    @Test fun aClickOrATypedLetterWhenBuddyIsNotActingIsTheOwner() {
+        assertTrue(took(TookOverGuess(), click, 5000))
+        assertTrue(took(TookOverGuess(), event(ScreenEvent.LONG_CLICKED), 5000))
+        assertTrue(took(TookOverGuess(), typed, 5000))
     }
 
     @Test fun scrollingAndWindowEventsAreNot() {
-        for (e in listOf(ScreenEvent.SCROLLED, ScreenEvent.CONTENT_CHANGED, ScreenEvent.STATE_CHANGED, ScreenEvent.FOCUSED, ScreenEvent.OTHER)) {
-            assertFalse(e.name, took(TookOverGuess(), e, 5000))
+        for (k in listOf(ScreenEvent.SCROLLED, ScreenEvent.CONTENT_CHANGED, ScreenEvent.STATE_CHANGED, ScreenEvent.FOCUSED, ScreenEvent.OTHER)) {
+            assertFalse(k.name, took(TookOverGuess(), event(k), 5000))
         }
     }
 
-    @Test fun nothingCountsWhileAnActIsInFlight() {
+    @Test fun theClickOfBuddysOwnPressIsBuddysButAnotherOneAtTheSameTimeIsNot() {
         val g = TookOverGuess()
-        g.actStarted()
-        assertFalse(took(g, ScreenEvent.CLICKED, 5000))
-        g.actEnded(5100)
-        assertFalse(took(g, ScreenEvent.CLICKED, 5200))
+        g.touch(OwnTouch(windowId = 7, className = "android.widget.Button", text = "Send"), 1000)
+        assertFalse(took(g, click, 1100)) // the press itself
+        assertTrue(took(g, event(ScreenEvent.CLICKED, window = 9), 1100)) // another window: the person
+        assertTrue(took(g, event(ScreenEvent.CLICKED, cls = "android.widget.CheckBox", text = "Agree"), 1100)) // another thing in the same window
+        assertTrue(took(g, event(ScreenEvent.CLICKED, pkg = "other", window = 9), 1100))
     }
 
-    @Test fun itWaitsSevenHundredMillisecondsAfterTheLastActEnded() {
+    @Test fun anActsWaitDoesNotSilenceTheRest() {
+        // the old rule ignored every event while an act or its settle was running: a tap of the person's own during a 4 s wait was lost
         val g = TookOverGuess()
-        g.actStarted()
-        g.actEnded(1000)
-        assertFalse(took(g, ScreenEvent.CLICKED, 1700)) // exactly 700 is not more than 700
-        assertTrue(took(g, ScreenEvent.CLICKED, 1701))
+        g.touch(OwnTouch(windowId = 7, className = "android.widget.Button", text = "Send"), 1000)
+        g.actEnded(1050)
+        assertTrue(took(g, event(ScreenEvent.CLICKED, window = 8, text = "Cancel"), 2000))
     }
 
-    @Test fun aSettleAfterTheActMovesTheWaitOn() {
+    @Test fun theMatchLastsOnlyAShortWhileAfterTheActEnded() {
         val g = TookOverGuess()
-        g.actStarted(); g.actEnded(1000)
-        g.actStarted(); g.actEnded(2500) // the settle
-        assertFalse(took(g, ScreenEvent.CLICKED, 3000))
-        assertTrue(took(g, ScreenEvent.CLICKED, 3300))
+        g.touch(OwnTouch(windowId = 7, className = "android.widget.Button", text = "Send"), 1000)
+        g.actEnded(1050)
+        assertFalse(took(g, click, 1750)) // 700 ms after
+        assertTrue(took(g, click, 1751))
+    }
+
+    @Test fun aTapOfBuddysOwnAtAPointMatchesTheWindowsItMayHaveTouched() {
+        val g = TookOverGuess()
+        g.touch(OwnTouch(pkgs = setOf("app")), 1000)
+        assertFalse(took(g, event(ScreenEvent.CLICKED, cls = "android.widget.TextView", text = "Anything"), 1100))
+        assertTrue(took(g, event(ScreenEvent.CLICKED, pkg = "other"), 1100))
+        g.actEnded(1200)
+        assertTrue(took(g, event(ScreenEvent.CLICKED), 2000))
+    }
+
+    @Test fun anActThatTouchedNothingKnownSilencesNothing() {
+        val g = TookOverGuess()
+        g.actEnded(1000) // open_app, a global action: no touch was made
+        assertTrue(took(g, click, 1100))
+    }
+
+    @Test fun textSetByAnAppIsNotAPersonTyping() {
+        val g = TookOverGuess()
+        assertFalse(took(g, event(ScreenEvent.TEXT_CHANGED, cls = "android.widget.EditText", text = "123456", added = 6, keyboardUp = true), 5000)) // an OTP filled in whole
+        assertFalse(took(g, event(ScreenEvent.TEXT_CHANGED, cls = "android.widget.EditText", text = "Akshat", added = 6, keyboardUp = false), 5000)) // a prefill
+        assertFalse(took(g, event(ScreenEvent.TEXT_CHANGED, cls = "android.widget.EditText", text = "h", added = 1, keyboardUp = false), 5000)) // no keyboard up: not typed
+        assertTrue(took(g, typed, 5000))
+        assertTrue(took(g, event(ScreenEvent.TEXT_CHANGED, cls = "android.widget.EditText", text = "he", removed = 1, keyboardUp = true), 5000)) // a deleted letter
+    }
+
+    @Test fun textBuddyPutInIsBuddys() {
+        val g = TookOverGuess()
+        g.touch(OwnTouch(windowId = 7, className = "android.widget.EditText", text = ""), 1000)
+        assertFalse(took(g, typed, 1100))
     }
 
     @Test fun buddysOwnAndTheKeyboardsEventsAreNotTheOwner() {
-        assertFalse(took(TookOverGuess(), ScreenEvent.CLICKED, 5000, from = buddy))
-        assertFalse(took(TookOverGuess(), ScreenEvent.TEXT_CHANGED, 5000, from = "kb"))
-        assertFalse(took(TookOverGuess(), ScreenEvent.CLICKED, 5000, from = null))
+        assertFalse(took(TookOverGuess(), event(ScreenEvent.CLICKED, pkg = buddy), 5000))
+        assertFalse(took(TookOverGuess(), event(ScreenEvent.TEXT_CHANGED, pkg = "kb", text = "x", added = 1, keyboardUp = true), 5000))
+        assertFalse(took(TookOverGuess(), event(ScreenEvent.CLICKED, pkg = null), 5000))
+    }
+
+    @Test fun twoOpenTouchesAreBothKnown() {
+        val g = TookOverGuess()
+        g.touch(OwnTouch(windowId = 7, className = "android.widget.Button", text = "Send"), 1000)
+        g.touch(OwnTouch(windowId = 7, className = "android.widget.CheckBox", text = "Agree"), 1010)
+        assertFalse(took(g, click, 1100))
+        assertFalse(took(g, event(ScreenEvent.CLICKED, cls = "android.widget.CheckBox", text = "Agree"), 1100))
     }
 }
 

@@ -102,37 +102,92 @@ class ChangeLog(private val keep: Int = 128) {
         entries.lastOrNull { it.seq > mark && counts(it.event, it.pkg) }?.atMs
 }
 
+/** What the service knows of one accessibility event for the guess, with no call into the app that sent it. */
+data class EventFacts(
+    val kind: ScreenEvent,
+    val pkg: String?,
+    val windowId: Int = -1,
+    val className: String = "",
+    /** The words the event carries (its description, else its text). */
+    val text: String = "",
+    val added: Int = 0,
+    val removed: Int = 0,
+    val keyboardUp: Boolean = false,
+)
+
 /**
- * The guess that the person took over: a click, a long click or typed text from another app, while no act of Buddy's is
- * in flight and more than `guardMs` after the last one ended or settled. Scrolling does not count (Buddy's own scrolls
- * and feeds scroll by themselves). A phone has no Esc, so this is a guess from events; the person can always say stop.
+ * What one of Buddy's own acts touched: one thing (`className`, `text`) in one window (`windowId`), or, for a tap at a point, whichever
+ * thing of the windows of `pkgs` is under the finger (not known beforehand).
+ */
+data class OwnTouch(
+    val windowId: Int? = null,
+    val className: String = "",
+    val text: String = "",
+    val pkgs: Set<String> = emptySet(),
+)
+
+/**
+ * The guess that the person took over: a click, a long click or a letter typed that Buddy did not make itself. A phone has no Esc, so
+ * this is a guess from events; the person can always say stop. Scrolling does not count (Buddy's own scrolls and feeds scroll by
+ * themselves).
+ *
+ * Only what Buddy's own act caused is ignored: the event of the same kind of thing, in the same window, while the act runs and
+ * `guardMs` after it ended (or, for a tap at a point, any thing of the windows it may have touched). Everything else counts, also
+ * while Buddy acts or waits for the screen: a tap of the person's own in another window, or on another control, during a wait is
+ * theirs. Text an app sets itself (a one-time code filled in, a prefilled name) is not a person typing: a typed letter is one or two
+ * characters at a time, with the keyboard up.
  */
 class TookOverGuess(private val guardMs: Long = GUARD_MS) {
-    private var inFlight = 0
-    private var quietSince = Long.MIN_VALUE
+    private class Own(val touch: OwnTouch, val startMs: Long, var endMs: Long? = null)
 
+    private val touches = ArrayDeque<Own>()
+
+    /** Buddy touches this now: events of it are Buddy's own, until the act ends and `guardMs` more. */
     @Synchronized
-    fun actStarted() {
-        inFlight++
+    fun touch(own: OwnTouch, now: Long) {
+        touches.addLast(Own(own, now))
+        while (touches.size > MAX_KEPT) touches.removeFirst()
     }
 
-    /** An act (or its settle) finished at `now`. */
+    /** The act (the touches since it began) finished at `now`. */
     @Synchronized
     fun actEnded(now: Long) {
-        if (inFlight > 0) inFlight--
-        quietSince = maxOf(quietSince, now)
+        for (t in touches) if (t.endMs == null) t.endMs = now
     }
 
-    /** True when this event, from `from` at `now`, looks like the person. */
+    /** True when this event, at `now`, looks like the person. */
     @Synchronized
-    fun check(event: ScreenEvent, from: String?, now: Long, buddy: String, keyboard: String?): Boolean {
-        if (event != ScreenEvent.CLICKED && event != ScreenEvent.LONG_CLICKED && event != ScreenEvent.TEXT_CHANGED) return false
+    fun check(event: EventFacts, now: Long, buddy: String, keyboard: String?): Boolean {
+        val counts = when (event.kind) {
+            ScreenEvent.CLICKED, ScreenEvent.LONG_CLICKED -> true
+            ScreenEvent.TEXT_CHANGED -> typedByAPerson(event)
+            else -> false
+        }
+        if (!counts) return false
+        val from = event.pkg
         if (from == null || from == buddy || from == keyboard) return false
-        if (inFlight > 0) return false
-        return quietSince == Long.MIN_VALUE || now - quietSince > guardMs
+        return touches.none { own(it, event, now) }
     }
+
+    private fun own(t: Own, e: EventFacts, now: Long): Boolean {
+        val end = t.endMs
+        if (now < t.startMs - GUARD_BEFORE_MS || (end != null && now - end > guardMs)) return false
+        val o = t.touch
+        if (o.pkgs.isNotEmpty()) return e.pkg in o.pkgs
+        if (o.windowId != null && e.windowId != o.windowId) return false
+        if (o.className.isEmpty() || o.className != e.className) return false
+        val a = o.text.trim().lowercase()
+        val b = e.text.trim().lowercase()
+        return a.isEmpty() || b.isEmpty() || a.contains(b) || b.contains(a)
+    }
+
+    /** A letter or two at a time with the keyboard up is a person typing; a whole code or name at once, or with no keyboard, is an app. */
+    private fun typedByAPerson(e: EventFacts) = e.keyboardUp && e.added <= TYPED_MAX && e.removed <= TYPED_MAX && e.added + e.removed > 0
 
     companion object {
         const val GUARD_MS = 700L
+        private const val GUARD_BEFORE_MS = 50L
+        private const val TYPED_MAX = 2
+        private const val MAX_KEPT = 32
     }
 }

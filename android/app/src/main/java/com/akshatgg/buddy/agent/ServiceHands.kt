@@ -89,7 +89,8 @@ class ServiceHands(
 
     /**
      * Called by LookService for every event, on its thread. Keeps the event's kind, app and time (never its text), and
-     * guesses a take-over while a job runs or someone is listening.
+     * guesses a take-over while a job runs or someone is listening. For that guess a click's own words (the control's label) are
+     * compared with what Buddy itself pressed, at once, and not kept; a typed text is never read, only how many characters changed.
      */
     fun onEvent(event: AccessibilityEvent, keyboard: String?) {
         keyboardPkg = keyboard
@@ -99,7 +100,14 @@ class ServiceHands(
         val now = SystemClock.uptimeMillis()
         log.add(now, kind, from)
         if (!AgentStop.running && took.subscriptionCount.value == 0) return
-        if (guess.check(kind, from, now, buddyPkg, keyboard)) {
+        if (kind != ScreenEvent.CLICKED && kind != ScreenEvent.LONG_CLICKED && kind != ScreenEvent.TEXT_CHANGED) return
+        val typing = kind == ScreenEvent.TEXT_CHANGED
+        val facts = EventFacts(
+            kind, from, event.windowId, event.className?.toString().orEmpty(),
+            text = if (typing) "" else (event.contentDescription?.toString() ?: event.text.joinToString(" ")).take(EVENT_TEXT_MAX),
+            added = event.addedCount.coerceAtLeast(0), removed = event.removedCount.coerceAtLeast(0), keyboardUp = typing && keyboardUp(),
+        )
+        if (guess.check(facts, now, buddyPkg, keyboard)) {
             took.tryEmit(TookOver(from.orEmpty(), kind.name, now))
             AgentStop.request(AgentStop.Reason.TOOK_OVER)
         }
@@ -304,7 +312,10 @@ class ServiceHands(
         val flags = chain.map { if (long) it.isLongClickable else it.isClickable }
         val at = AgentNodes.pressTarget(flags)
         var done = false
-        if (at != null) done = chain[at].performAction(if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK)
+        if (at != null) {
+            own(chain[at])
+            done = chain[at].performAction(if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK)
+        }
         chain.drop(1).forEach(::release)
         if (done) return ScreenActResult.done("click")
         val bounds = Rect().also(node::getBoundsInScreen)
@@ -319,6 +330,7 @@ class ServiceHands(
         if (node.isPassword) return ScreenActResult.failed("secure_field")
         if (!isBox(node)) return ScreenActResult.failed("not_set")
         val was = textOf(node)
+        own(node)
         val words = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
         if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, words)) return ScreenActResult.failed("not_set")
         return when (readBackFor(node, was, text)) {
@@ -330,6 +342,7 @@ class ServiceHands(
     }
 
     private suspend fun focus(node: AccessibilityNodeInfo): ScreenActResult {
+        own(node)
         val focused = node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         var clicked = false
         if (isBox(node)) {
@@ -435,6 +448,7 @@ class ServiceHands(
             if (box.isPassword) return@onHands ScreenActResult.failed("secure_field")
             if (!isBox(box)) return@onHands ScreenActResult.failed("not_inserted")
             val old = textOf(box)
+            own(box)
             val edit = TextEdit.put(BoxText(old, box.textSelectionStart, box.textSelectionEnd), PutMode.INSERT, text)
             val words = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, edit.text) }
             // Never retried: a second try could type the words twice.
@@ -605,7 +619,7 @@ class ServiceHands(
      */
     private suspend fun touch(plan: GesturePlan): Touch = untouchable {
         val cover = coverOf(plan.strokes.flatMap { listOf(it.from, it.to) })
-        if (cover != null) Touch.Covered(cover) else if (dispatch(plan)) Touch.Done else Touch.Failed
+        if (cover != null) Touch.Covered(cover) else { ownPoint(); if (dispatch(plan)) Touch.Done else Touch.Failed }
     }
 
     override suspend fun coverAt(point: ScreenPoint): Cover? = onHands { untouchable { coverOf(listOf(point)) } }
@@ -762,16 +776,29 @@ class ServiceHands(
         onHands { before = Before(log.mark(), readState()) }
     }
 
+    /** Buddy touches this node itself: the click or text change it causes is Buddy's, not the person's (until the act ends and a moment more). */
+    private fun own(node: AccessibilityNodeInfo) {
+        val f = factsOf(node)
+        guess.touch(OwnTouch(windowId = f.windowId, className = f.className.orEmpty(), text = AgentNodes.nameOf(f)), SystemClock.uptimeMillis())
+    }
+
+    /** Buddy touches the screen at a point: a click of the windows it may land on is Buddy's. */
+    private fun ownPoint() = guess.touch(OwnTouch(pkgs = lastRead), SystemClock.uptimeMillis())
+
+    private fun keyboardUp(): Boolean = try {
+        service.windows.orEmpty().any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+    } catch (e: RuntimeException) {
+        false
+    }
+
     private fun beginAct() {
-        guess.actStarted()
         before = Before(log.mark(), readState())
     }
 
     private fun endAct() = guess.actEnded(SystemClock.uptimeMillis())
 
     override suspend fun settle(pkg: String?, timeoutMs: Long, quietMs: Long): Settled = onHands {
-        guess.actStarted()
-        try {
+        run {
             val start = SystemClock.uptimeMillis()
             val was = before
             before = null // one settle per act, like the Mac's before-state
@@ -792,8 +819,6 @@ class ServiceHands(
                 }
             }
             settled
-        } finally {
-            guess.actEnded(SystemClock.uptimeMillis())
         }
     }
 
@@ -916,6 +941,7 @@ class ServiceHands(
 
     private companion object {
         const val TEXT_MAX = 2000
+        const val EVENT_TEXT_MAX = 80
         const val MAX_CLIMB = 60
         const val SECURE_SCREEN = "That screen does not allow screenshots (a password, bank or private app). I can still read what the app shows."
 

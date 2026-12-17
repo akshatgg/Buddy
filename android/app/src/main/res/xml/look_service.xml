@@ -11,7 +11,7 @@
      typeViewScrolled) and guess that the person took over (only while a job runs: typeViewClicked, typeViewLongClicked;
      and typeViewTextChanged). The clicks, long clicks, scrolls and window changes of every app are not listened to at all
      until a job starts: the service adds them then (agent/JobEvents.kt) and takes them away when it ends. Of events it keeps
-     only the kind, the app and the time, in memory; never what they say. Nothing is read or done unless Buddy's own code asks.
+     only the kind, the app and the time, in memory; never what they say (to tell its own taps from the person's, a click's control name is compared at once with what Buddy itself pressed, and how many letters a typing changed is counted; neither is kept, and typed text is never read). Nothing is read or done unless Buddy's own code asks.
      flagRetrieveInteractiveWindows: the box is in the app under Buddy's panel, which is not the active window while the
      panel is open; and the agent reads more than one window. Nothing is spoken or shown by Android for it.
      flagReportViewIds: Buddy finds WhatsApp's chat name and Send by their ids (message/WhatsAppScreen.kt), and tells

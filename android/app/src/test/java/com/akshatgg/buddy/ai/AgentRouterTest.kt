@@ -168,6 +168,22 @@ class AgentRouterTest {
         assertEquals("free_no_agent", e!!.code)
     }
 
+    @Test fun aFreeAiThatCannotUseAPhoneGoesToTheOwnKeyWhenThereIsOne() = runTest {
+        account.signIn { "g" }
+        askAnswer = HttpResponse(403, """{"error":{"code":"free_no_agent","message":"The free AI can't use your computer. Add your own key in Settings."}}""")
+        secrets.set("anthropic", "sk-ant-k")
+        assertEquals("own reply", router.agentStep(input())) // as the Mac's ai.js: free_no_agent is a refusal the own key may answer
+    }
+
+    @Test fun aFreeAiThatCannotUseAPhoneIsNotLetGoOfWhenTheAdminDoesNotAllowTheOwnKey() = runTest {
+        account.signIn { "g" }
+        config = config.replace("\"allowOwnKey\":true", "\"allowOwnKey\":false")
+        askAnswer = HttpResponse(403, """{"error":{"code":"free_no_agent","message":"The free AI can't use your computer."}}""")
+        secrets.set("anthropic", "sk-ant-k")
+        val e = try { router.agentStep(input()); null } catch (e: BuddyError) { e }
+        assertEquals("free_no_agent", e!!.code)
+    }
+
     // ---- the own keys ----
 
     @Test fun anOwnAnthropicKeyGetsTheSharedSystemPromptAndTheUserTurn() = runTest {

@@ -18,7 +18,7 @@ import com.akshatgg.buddy.store.Secrets
 data class Answer(val text: String, val model: String, val check: CheckResult? = null, val chat: ChatReply? = null)
 
 // What the server says when it will not answer for free; the settings are fetched again after each.
-private val FREE_REFUSALS = listOf("free_limit", "free_off", "blocked")
+private val FREE_REFUSALS = listOf("free_limit", "free_off", "blocked", "free_no_agent")
 
 /**
  * Answers one panel action, by one of two routes (Phase 2 spec §5, "Routing"), as the Mac's ai.js does:

@@ -100,6 +100,23 @@ const PLAY_FIRST_REJECT = new Set([
   'this', 'that', 'it', 'them', 'these', 'those', 'my', 'mera', 'meri', 'mere', 'next', 'previous', 'another', 'a', 'an', 'some',
   'something', 'anything', 'kuch', 'koi', 'pehla', 'doosra', 'agla', 'pichla', 'ye', 'yeh', 'wo', 'woh', 'is', 'us', 'iss', 'uss', 'isko', 'usko',
 ]);
+const QUESTION_WORDS = new Set(['kaise', 'kaisa', 'kya', 'kitna', 'kitni', 'kab', 'kyun', 'kyu', 'kaun', 'kahan']);
+// What is never a song in any phrasing, and what is not one when said in Hinglish with no word for music ("alarm lagao").
+const NOT_PLAY_WORDS = new Set([
+  'alarm', 'timer', 'reminder', 'reminders', 'dnd', 'notification', 'notifications', 'joke', 'jokes', 'news', 'calendar', 'mausam', 'naam',
+]);
+const NOT_PLAY_WORDS_HINGLISH = new Set(['call', 'phone', 'focus', 'weather', 'plan']);
+// Bare "X chalao" plays X only when X is not one of these (a device, a chore, a dev thing: "wifi chalao", "build chalao").
+const NOT_A_SONG_WORDS = new Set([
+  'gaadi', 'car', 'bike', 'scooter', 'fan', 'ac', 'light', 'lights', 'tv', 'television', 'wifi', 'bluetooth', 'hotspot', 'internet', 'vpn',
+  'kaam', 'dimag', 'dimaag', 'test', 'tests', 'npm', 'build', 'server', 'servers', 'meeting', 'presentation', 'machine', 'engine', 'heater',
+  'geyser', 'cooler', 'laptop', 'computer', 'pc', 'mac', 'camera', 'torch', 'flashlight', 'printer', 'projector', 'game', 'games', 'script',
+  'code', 'app', 'program', 'project', 'deploy', 'backup', 'class', 'call', 'phone', 'video', 'screen', 'share', 'sharing', 'mic', 'speaker',
+  'timer', 'alarm', 'reminder', 'store', 'shop', 'dukaan', 'business', 'kaaam', 'padhai', 'office', 'zoom', 'meet', 'teams',
+]);
+const SPOKEN_ASK_VERB_RE = /^(?:bajao|baja do|bajado|lagao|laga do|lagado|sunao|suna do|sunado)$/;
+const CHALAO_VERB_RE = /^(?:chalao|chala do|chalado)$/;
+const ENGLISH_PLAY_NOT_FIRST = new Set(['store', 'pause', 'again', 'back', 'with', 'chess', 'game', 'games', 'cricket']);
 const PLAY_TASK_RE = /(?:^| )(?:send|share|forward|bhej|bhejo|bhejna|whatsapp|email|mail|download|upload|remind|schedule|record|reply|save|sent|bheja|bheji)(?: |$)/;
 const PLAY_SEQUENCE_RE = /(?:^| )(?:then|phir|fir|baad me|uske baad|after that)(?: |$)|[,&]/;
 const PLAY_THEN_TASK_RE = /(?:^| )(?:and|aur)\s+(?:open|close|quit|call|set|turn|search|google|tell|volume|pause|stop|message|ping|remind|add|write|type|click|press|scroll|go|show|find)(?: |$)/;
@@ -176,7 +193,7 @@ function validTarget(target) {
   if (DOMAIN_RE.test(collapseDots(target))) return true;
   const words = target.split(/\s+/);
   if (words.length > 4) return false;
-  return !words.some((w) => CONNECTORS.has(w) || LOC_WORDS.has(w));
+  return !words.some((w) => CONNECTORS.has(w) || LOC_WORDS.has(w) || QUESTION_WORDS.has(w));
 }
 
 function validQuery(query, checkPersonal) {
@@ -297,9 +314,11 @@ function cleanPlayQuery(raw) {
 }
 
 /** Whether the words are one clear thing to play: not "this", a second ask, a task with it, or another app's content. */
-function playQueryOk(query) {
+function playQueryOk(query, strict = false) {
   if (!validQuery(query, false) || PLAY_SEQUENCE_RE.test(query)) return false;
   const words = query.split(/\s+/);
+  if (words.some((w) => NOT_PLAY_WORDS.has(w)) || /(?:^| )(?:phone|video) call(?: |$)/.test(query)) return false;
+  if (strict && words.some((w) => NOT_PLAY_WORDS_HINGLISH.has(w) || QUESTION_WORDS.has(w))) return false;
   const first = words[0] === 'the' && words.length > 1 ? words[1] : words[0];
   if (PLAY_FIRST_REJECT.has(first)) return false;
   if (words.every((w) => GENERIC_MUSIC.has(w) || w === 'the')) return false;
@@ -335,8 +354,10 @@ function matchPlay(s) {
   let verb = 'play';
   const english = rest.match(/^play (.+)$/);
   const hinglish = english ? null : rest.match(new RegExp(`^(.+) (${HI_PLAY})$`));
-  if (english) body = english[1];
-  else if (hinglish) [, body, verb] = hinglish;
+  if (english) {
+    if (ENGLISH_PLAY_NOT_FIRST.has(english[1].split(' ')[0])) return null; // "play store", "play back", "play chess"
+    body = english[1];
+  } else if (hinglish) [, body, verb] = hinglish;
   else return null;
 
   let where = 'youtube';
@@ -348,11 +369,18 @@ function matchPlay(s) {
   if (where === 'spotify' && browser) return null;
 
   const { query, musical } = cleanPlayQuery(body);
-  if (!playQueryOk(query) || (verb !== 'play' && query.split(' ').includes('me'))) return null;
-  // "kesariya chalao" may be an app ("notes chalao"): the open is tried first and the song plays when there is no such app.
-  if (verb === 'chalao' && !named && !head && !browser && !musical) {
-    const target = cleanTarget(query);
-    return validTarget(target) && target.split(' ').length <= 3 ? { orPlayOpen: target } : { query, where, browser, play: true };
+  // Said in Hinglish, with no word for music and no site or browser named, it needs a closer look.
+  const hindi = verb !== 'play';
+  const said = Boolean(named || head || browser);
+  if (!playQueryOk(query, hindi && !musical) || (hindi && query.split(' ').includes('me'))) return null;
+  if (hindi && !musical && !said) {
+    // "lagao", "sunao" and "bajao" are everywhere ("alarm lagao", "joke sunao"): a song only when music is named.
+    if (SPOKEN_ASK_VERB_RE.test(verb) || query.split(' ').some((w) => NOT_A_SONG_WORDS.has(w))) return null;
+    // "kesariya chalao" may be an app ("notes chalao"): the open is tried first and the song plays when there is no such app.
+    if (CHALAO_VERB_RE.test(verb)) {
+      const target = cleanTarget(query);
+      return validTarget(target) && target.split(' ').length <= 3 ? { orPlayOpen: target } : { query, where, browser, play: true };
+    }
   }
   return { query, where, browser, play: true };
 }
@@ -561,6 +589,8 @@ function parseCleaned(s) {
     }
   }
 
+  if (s === 'play store') return { kind: 'open', target: 'play store' };
+
   const play = matchPlay(s);
   if (play?.orPlayOpen) return { kind: 'open', target: play.orPlayOpen, orPlay: true };
   if (play) return { kind: 'search', where: play.where, query: play.query, play: true, ...(play.browser ? { browser: play.browser } : {}) };
@@ -653,7 +683,7 @@ function uiActions(cmd) {
 const repeatable = (cmd) => (cmd.kind === 'ui' && ['scroll', 'keys'].includes(cmd.act)) || cmd.kind === 'volume' || cmd.kind === 'media';
 
 function createQuick({
-  apps = null, openUrl, osascript, fetchText = null, system = process.platform, buddyName = () => '',
+  apps = null, openUrl, osascript, execFile = null, fetchText = null, system = process.platform, buddyName = () => '',
   hands = null, click = null, hitTest = null, scroll = null, pointer = null, now = Date.now,
 }) {
   let last = null; // the last instant act, in memory only: { cmd, at }
@@ -667,17 +697,12 @@ function createQuick({
     }
   }
 
-  /** The url in a named browser (`open -a`, the path and the url as arguments); the default browser when it is not there or will not. */
+  /** The url in a named browser (`open -a`, run directly with the path and the url as arguments); the default browser when it is not there or will not. */
   async function openInBrowser(url, browserName) {
-    const browser = browserName ? hasExactApp(browserName) : null;
+    const browser = browserName && execFile ? hasExactApp(browserName) : null;
     if (browser) {
       try {
-        await osascript([
-          '-e', 'on run argv',
-          '-e', 'do shell script "/usr/bin/open -a " & quoted form of (item 1 of argv) & " " & quoted form of (item 2 of argv)',
-          '-e', 'end run',
-          browser.path, url,
-        ]);
+        await execFile('/usr/bin/open', ['-a', browser.path, url]);
         return { problem: '', browser: browser.name };
       } catch {
         // Fall back to the default browser.

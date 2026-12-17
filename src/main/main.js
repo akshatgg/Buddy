@@ -333,6 +333,7 @@ async function start(options = {}) {
     apps: macApps,
     openUrl: (u) => shell.openExternal(u),
     osascript: (args) => runOsascript('osascript', args, { timeout: 5000 }),
+    execFile: (file, args) => runOsascript(file, args, { timeout: 5000 }),
     fetchText: async (url, { timeoutMs } = {}) => {
       const res = await fetch(url, {
         signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,

@@ -688,32 +688,30 @@ test('createQuick: multi-command sentences, verb inheritance, single-command pre
 
 test('createQuick: "play X" in a named browser opens the video in that browser, else in the default one', async () => {
   const urls = [];
-  const scripts = [];
+  const calls = [];
   const html = 'x "videoRenderer":{"videoId":"dQw4w9WgXcQ"} y';
-  const make = (appList, osascript = async (args) => { scripts.push(args); }) => createQuick({
+  const make = (appList, execFile = async (file, args) => { calls.push([file, args]); }) => createQuick({
     apps: fakeApps(appList),
     openUrl: async (u) => { urls.push(u); },
-    osascript,
+    osascript: async () => { throw new Error('not through osascript'); },
+    execFile,
     fetchText: async () => html,
     system: 'darwin',
   });
   const chrome = { name: 'Google Chrome', path: '/Applications/Google Chrome.app' };
   const watch = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 
-  // Installed: `open -a <app path> <url>` through osascript, the path and the url as arguments (never in the script text).
+  // Installed: `/usr/bin/open -a <app path> <url>`, run directly with the path and the url as arguments.
   const quick = make([chrome]);
   assert.deepStrictEqual(await quick.try('open chrome and play arijit singh album')(), { ok: true, event: '✅ Playing arijit singh album on YouTube in Google Chrome' });
   assert.deepStrictEqual(urls, []);
-  assert.strictEqual(scripts.length, 1);
-  assert.deepStrictEqual(scripts[0].slice(-2), ['/Applications/Google Chrome.app', watch]);
-  assert.ok(scripts[0].join(' ').includes('open -a'));
-  assert.ok(!scripts[0].slice(0, -2).join(' ').includes('youtube'));
+  assert.deepStrictEqual(calls, [['/usr/bin/open', ['-a', '/Applications/Google Chrome.app', watch]]]);
 
   // Not installed: the default browser
   const none = make([]);
   assert.deepStrictEqual(await none.try('safari mein arijit singh ke gaane chalao')(), { ok: true, event: '✅ Playing arijit singh on YouTube' });
   assert.deepStrictEqual(urls, [watch]);
-  assert.strictEqual(scripts.length, 1);
+  assert.strictEqual(calls.length, 1);
 
   // The browser will not open it: the default browser still plays it
   urls.length = 0;
@@ -725,7 +723,13 @@ test('createQuick: "play X" in a named browser opens the video in that browser, 
   urls.length = 0;
   assert.deepStrictEqual(await make([chrome]).try('play arijit singh album')(), { ok: true, event: '✅ Playing arijit singh album on YouTube' });
   assert.deepStrictEqual(urls, [watch]);
-  assert.strictEqual(scripts.length, 1);
+  assert.strictEqual(calls.length, 1);
+
+  // Without a way to run it: the default browser
+  urls.length = 0;
+  const noExec = createQuick({ apps: fakeApps([chrome]), openUrl: async (u) => { urls.push(u); }, osascript: async () => {}, fetchText: async () => html, system: 'darwin' });
+  assert.deepStrictEqual(await noExec.try('open chrome and play arijit singh album')(), { ok: true, event: '✅ Playing arijit singh album on YouTube' });
+  assert.deepStrictEqual(urls, [watch]);
 
   // Windows: no apps, the default browser
   const win = createQuick({ openUrl: async (u) => { urls.push(u); }, osascript: async () => {}, fetchText: async () => html, system: 'win32' });

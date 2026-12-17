@@ -154,6 +154,51 @@ const FAMILIES = {
       'play it on youtube',
     ],
   },
+  'not music (Hinglish verbs and "play" words that are something else)': {
+    yes: [
+      ['play store kholo', open('play store')],
+      ['play store', open('play store')],
+      ['play store chalao', open('play store')],
+      ['spotify pe kesariya lagao', sp('kesariya')],
+      ['kesariya chalao', { kind: 'open', target: 'kesariya', orPlay: true }],
+      ['arijit singh ke gaane lagao', yt('arijit singh')],
+      ['arijit singh ke gaane sunao', yt('arijit singh')],
+      ['arijit singh ka album bajao', yt('arijit singh album')],
+      // bare "X chalao" that is not a song: an open of that name (an app if there is one, else the AI), never a YouTube play
+      ['gaadi chalao', open('gaadi')],
+      ['fan chalao', open('fan')],
+      ['light chalao', open('light')],
+      ['tv chalao', open('tv')],
+      ['wifi chalao', open('wifi')],
+      ['bluetooth chalao', open('bluetooth')],
+      ['hotspot chalao', open('hotspot')],
+      ['kaam chalao', open('kaam')],
+      ['dimag chalao', open('dimag')],
+      ['tests chalao', open('tests')],
+      ['npm test chalao', open('npm test')],
+      ['build chalao', open('build')],
+      ['server chalao', open('server')],
+      ['meeting chalao', open('meeting')],
+      ['presentation chalao', open('presentation')],
+      ['timer chalao', open('timer')],
+      ['alarm chalao', open('alarm')],
+    ],
+    no: [
+      // calls
+      'mummy ko phone lagao', 'papa ko call lagao', 'rahul ko video call lagao', 'phone lagao', 'video call lagao',
+      // alarms and settings
+      'alarm lagao', 'timer lagao', '5 minute ka timer lagao', 'reminder lagao', 'dnd lagao', 'focus mode lagao',
+      'screen lock lagao', 'password lagao', 'wallpaper lagao',
+      // spoken asks
+      'joke sunao', 'ek joke sunao', 'news sunao', 'notifications sunao', 'mausam sunao', 'weather sunao', 'calendar sunao',
+      'kal ka plan sunao', 'apna naam sunao',
+      // idioms
+      'pata lagao', 'hisaab lagao', 'andaza lagao', 'dimaag lagao', 'paise lagao', 'kitna time lagao',
+      // English play
+      'play pause', 'play again', 'play back', 'play chess', 'play with me', 'play cricket score', 'play news',
+      'AC kaise chalao', 'kya chalao',
+    ],
+  },
   volume: {
     yes: [
       ['volume up', vol('up')],

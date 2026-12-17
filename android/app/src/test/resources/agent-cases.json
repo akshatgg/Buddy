@@ -2460,8 +2460,173 @@
         }
       },
       "expect": {
-        "risk": "safe",
-        "reason": "",
+        "risk": "ask",
+        "reason": "it may pay",
+        "question": "Scroll in Paytm? It may pay."
+      }
+    },
+    {
+      "action": {
+        "type": "scroll",
+        "dir": "right",
+        "id": "e9"
+      },
+      "ctx": {
+        "platform": "android",
+        "app": {
+          "name": "GPay",
+          "id": "com.google.android.apps.nbu.paisa.user"
+        },
+        "target": {
+          "role": "slider",
+          "name": "Slide to pay"
+        }
+      },
+      "expect": {
+        "risk": "ask",
+        "reason": "it may pay",
+        "question": "Scroll in GPay? It may pay."
+      }
+    },
+    {
+      "action": {
+        "type": "focus",
+        "id": "e9"
+      },
+      "ctx": {
+        "platform": "android",
+        "app": {
+          "name": "GPay",
+          "id": "com.google.android.apps.nbu.paisa.user"
+        },
+        "target": {
+          "role": "textfield",
+          "name": "Amount"
+        }
+      },
+      "expect": {
+        "risk": "ask",
+        "reason": "it may pay",
+        "question": "Tap in GPay? It may pay."
+      }
+    },
+    {
+      "action": {
+        "type": "click",
+        "id": "e1"
+      },
+      "ctx": {
+        "platform": "android",
+        "app": {
+          "name": "SBI YONO",
+          "id": "com.sbi.lotusintouch"
+        },
+        "target": {
+          "role": "button",
+          "name": "Open"
+        }
+      },
+      "expect": {
+        "risk": "ask",
+        "reason": "it may pay",
+        "question": "Tap in SBI YONO? It may pay."
+      }
+    },
+    {
+      "action": {
+        "type": "click",
+        "id": "e1"
+      },
+      "ctx": {
+        "platform": "android",
+        "app": {
+          "name": "CRED",
+          "id": "com.dreamplug.androidapp"
+        },
+        "target": {
+          "role": "button",
+          "name": "Open"
+        }
+      },
+      "expect": {
+        "risk": "ask",
+        "reason": "it may pay",
+        "question": "Tap in CRED? It may pay."
+      }
+    },
+    {
+      "action": {
+        "type": "type",
+        "text": "pip install requests"
+      },
+      "ctx": {
+        "platform": "android",
+        "app": {
+          "name": "Termux",
+          "id": "com.termux"
+        }
+      },
+      "expect": {
+        "risk": "ask",
+        "reason": "the command can change things",
+        "question": "Type this command: pip install requests?"
+      }
+    },
+    {
+      "action": {
+        "type": "type",
+        "text": "sudo rm -rf /"
+      },
+      "ctx": {
+        "platform": "android",
+        "app": {
+          "name": "Termux",
+          "id": "com.termux"
+        }
+      },
+      "expect": {
+        "risk": "never",
+        "reason": "that command could harm the computer or show passwords",
+        "question": ""
+      }
+    },
+    {
+      "action": {
+        "type": "click_at",
+        "x": 1,
+        "y": 2
+      },
+      "ctx": {
+        "platform": "android"
+      },
+      "expect": {
+        "risk": "never",
+        "reason": "I can't tell which app is under that touch",
+        "question": ""
+      }
+    },
+    {
+      "action": {
+        "type": "swipe",
+        "from": {
+          "x": 1,
+          "y": 2
+        },
+        "to": {
+          "x": 3,
+          "y": 4
+        }
+      },
+      "ctx": {
+        "platform": "android",
+        "app": {
+          "name": "",
+          "id": ""
+        }
+      },
+      "expect": {
+        "risk": "never",
+        "reason": "I can't tell which app is under that touch",
         "question": ""
       }
     },

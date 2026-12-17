@@ -179,9 +179,11 @@ class Safety(private val data: SafetyData) {
     private fun baseRisk(action: Action, c: RiskContext): Risk {
         if (isPasswordApp(c.app)) return never("I don't touch password apps")
         if (action.type in data.acting && data.passwordPages.containsMatchIn(c.title)) return never("I don't touch password manager pages")
+        // A phone touch lands on whatever is there: with no app read, nothing says what that would be (the keyboard, a dialog, another app).
+        if (c.platform == "android" && action.type in TOUCHES && c.app?.id.isNullOrEmpty()) return never("I can't tell which app is under that touch")
         if (inPayApp(c) && action.type in data.payActs) {
-            val typing = action.type == "type" || action.type == "set_value"
-            return ask("it may pay", "${if (typing) "Type" else "Tap"} in ${c.app?.name?.takeIf { it.isNotEmpty() } ?: "this app"}? It may pay.")
+            val verb = when (action.type) { "type", "set_value" -> "Type"; "scroll" -> "Scroll"; else -> "Tap" }
+            return ask("it may pay", "$verb in ${c.app?.name?.takeIf { it.isNotEmpty() } ?: "this app"}? It may pay.")
         }
         val target = c.target
         return when (action.type) {
@@ -215,6 +217,7 @@ class Safety(private val data: SafetyData) {
     }
 
     private companion object {
+        val TOUCHES = setOf("click_at", "swipe", "drag")
         val CONTEXT_CHECKED = setOf("click", "long_press", "toggle", "pick", "click_at")
         val MARKS = Regex("[\\u0300-\\u036f]")
         val NOT_WORD = Regex("[^\\u0900-\\u097Fa-z0-9]+")

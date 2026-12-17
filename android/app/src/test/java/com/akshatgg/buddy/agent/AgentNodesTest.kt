@@ -397,6 +397,57 @@ class AgentNodesClickableTest {
     }
 }
 
+class AgentNodesCoverTest {
+    private val full = PxRect(0, 0, 1080, 2400)
+    private val keyboard = PxRect(0, 1500, 1080, 2400)
+    private fun app(i: Int, layer: Int, pkg: String, bounds: PxRect = full) = WinFacts(i, WinType.APP, layer, false, false, bounds, pkg)
+    private fun cover(wins: List<WinFacts>, x: Int, y: Int, read: Set<String> = setOf("com.whatsapp")) = AgentNodes.coverAt(wins, x, y, read, "com.akshatgg.buddy")
+
+    @Test fun theAppThatWasReadOnTopIsNotCovered() {
+        assertNull(cover(listOf(app(0, 1, "com.whatsapp")), 500, 500))
+    }
+
+    @Test fun theKeyboardOverTheAppCoversThePointsItHolds() {
+        val wins = listOf(app(0, 1, "com.whatsapp"), WinFacts(1, WinType.IME, 2, false, false, keyboard, null))
+        assertEquals(Cover.KEYBOARD, cover(wins, 900, 2200)) // the Enter key
+        assertNull(cover(wins, 500, 500)) // above it, the chat
+    }
+
+    @Test fun buddysOwnWindowsAreAlwaysInTheWay() {
+        val panel = WinFacts(1, WinType.APP, 3, true, true, full, "com.akshatgg.buddy")
+        assertEquals(Cover.BUDDY, cover(listOf(app(0, 1, "com.whatsapp"), panel), 500, 500))
+        val head = WinFacts(2, WinType.SYSTEM, 9, false, false, PxRect(900, 300, 1080, 480), "com.akshatgg.buddy")
+        assertEquals(Cover.BUDDY, cover(listOf(app(0, 1, "com.whatsapp"), head), 1000, 400))
+        assertNull(cover(listOf(app(0, 1, "com.whatsapp"), head), 100, 400)) // beside the head
+    }
+
+    @Test fun anotherAppOnTopIsInTheWay() {
+        val popup = app(1, 5, "com.other.app", PxRect(100, 100, 900, 900))
+        assertEquals(Cover.OTHER, cover(listOf(app(0, 1, "com.whatsapp"), popup), 500, 500))
+        assertNull(cover(listOf(app(0, 1, "com.whatsapp"), popup), 50, 2000))
+    }
+
+    @Test fun theShadeIsFineWhenItWasReadAndInTheWayWhenItWasNot() {
+        val shade = WinFacts(1, WinType.SYSTEM, 7, true, true, full, "com.android.systemui")
+        val wins = listOf(app(0, 1, "com.whatsapp"), shade)
+        assertNull(cover(wins, 500, 500, setOf("com.whatsapp", AgentNodes.SYSTEM_UI)))
+        assertEquals(Cover.OTHER, cover(wins, 500, 500, setOf("com.whatsapp")))
+    }
+
+    @Test fun theWindowHigherUpWinsNotTheOneListedFirst() {
+        val wins = listOf(app(0, 9, "com.whatsapp"), app(1, 1, "com.other.app"))
+        assertNull(cover(wins, 500, 500))
+    }
+
+    @Test fun nothingReadMeansNothingIsSafeToTap() {
+        assertEquals(Cover.OTHER, cover(listOf(app(0, 1, "com.whatsapp")), 500, 500, emptySet()))
+    }
+
+    @Test fun aPhoneThatListsNoWindowsCannotBeChecked() {
+        assertNull(cover(emptyList(), 500, 500))
+    }
+}
+
 class AgentNodesStaleTest {
     private val was = NodeSnap("android.widget.Button", "Send", "app", 7, box(100, 200, 300, 260))
 

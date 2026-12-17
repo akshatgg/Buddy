@@ -11,6 +11,9 @@ data class PxRect(val left: Int, val top: Int, val right: Int, val bottom: Int) 
     val centerX: Int get() = (left + right) / 2
     val centerY: Int get() = (top + bottom) / 2
 
+    /** Whether the pixel (x, y) is inside (the right and bottom edges are outside). */
+    fun contains(x: Int, y: Int): Boolean = x >= left && x < right && y >= top && y < bottom
+
     companion object {
         val NONE = PxRect(0, 0, 0, 0)
     }
@@ -177,6 +180,13 @@ data class Picked(val win: WinFacts, val kind: WindowKind)
 
 /** The windows to walk, in the order to walk them, and what else the windows say. */
 data class WindowPlan(val picks: List<Picked>, val keyboardUp: Boolean, val activePkg: String?)
+
+/** What is on top at a point where Buddy is about to touch, when it is not the app that was read. */
+enum class Cover(val words: String) {
+    KEYBOARD("the keyboard"),
+    BUDDY("Buddy's own window"),
+    OTHER("another window"),
+}
 
 /** What a text box held before and after Buddy put words in it (AgentNodes.readBack). */
 enum class ReadBack { VERIFIED, CHANGED, UNCHANGED, UNREADABLE }
@@ -457,6 +467,22 @@ object AgentNodes {
         picks += dialogs
         if (!smallOverOthers) picks += Picked(main, WindowKind.MAIN)
         return WindowPlan(picks, keyboardUp, front.pkg)
+    }
+
+    /**
+     * What is on top at the pixel (x, y), when it is not part of what was read: the window with the highest layer there decides.
+     * `read` are the packages of the windows of the last look (the app in front, its dialogs, the shade when it was open). The
+     * keyboard and Buddy's own windows (the panel, the head, a bubble) are never part of it: a tap there is theirs. Null: the
+     * point is on what was read, or the phone lists no window there (it cannot be checked).
+     */
+    fun coverAt(wins: List<WinFacts>, x: Int, y: Int, read: Set<String>, buddyPkg: String): Cover? {
+        val top = wins.sortedByDescending { it.layer }.firstOrNull { it.bounds.contains(x, y) } ?: return null
+        return when {
+            top.pkg == buddyPkg -> Cover.BUDDY
+            top.type == WinType.IME -> Cover.KEYBOARD
+            top.pkg != null && top.pkg in read && (top.type == WinType.APP || top.type == WinType.SYSTEM) -> null
+            else -> Cover.OTHER
+        }
     }
 
     /**

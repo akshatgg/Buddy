@@ -418,15 +418,20 @@ function typedRisk(action, c) {
 }
 
 const ACTING = ['click', 'long_press', 'toggle', 'pick', 'click_at', 'keys', 'type', 'set_value', 'drag', 'swipe', 'menu', 'zoom'];
-// In a pay app these all ask: a tap may pay (spec 2026-12-18 §4.4).
-const PAY_ACTS = ['click', 'long_press', 'toggle', 'pick', 'click_at', 'swipe', 'type', 'set_value'];
+// In a pay app these all ask: a tap may pay (spec 2026-12-18 §4.4). A scroll can drive a slider ("Slide to pay") or fall back to a swipe,
+// and focusing a box can press it, so they ask too. (Only Android has pay apps: the other platforms' lists are empty.)
+const TOUCHES = ['click_at', 'swipe', 'drag'];
+const PAY_ACTS = ['click', 'long_press', 'toggle', 'pick', 'click_at', 'swipe', 'type', 'set_value', 'scroll', 'focus'];
 
 function baseRisk(action, c) {
   if (isPasswordApp(c.app)) return never("I don't touch password apps");
   if (ACTING.includes(action.type) && PASSWORD_PAGES.test(c.title)) return never("I don't touch password manager pages");
+  // A phone touch lands on whatever is there: with no app read, nothing says what that would be (the keyboard, a dialog, another app).
+  if (c.platform === 'android' && TOUCHES.includes(action.type) && !c.app?.id) return never("I can't tell which app is under that touch");
   if (inPayApp(c) && PAY_ACTS.includes(action.type)) {
     const typing = action.type === 'type' || action.type === 'set_value';
-    return ask('it may pay', `${typing ? 'Type' : 'Tap'} in ${c.app?.name || 'this app'}? It may pay.`);
+    const verb = typing ? 'Type' : action.type === 'scroll' ? 'Scroll' : 'Tap';
+    return ask('it may pay', `${verb} in ${c.app?.name || 'this app'}? It may pay.`);
   }
   const target = c.target;
   switch (action.type) {

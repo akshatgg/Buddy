@@ -32,7 +32,8 @@ const TERMINAL_APPS = Object.freeze({
     'alacritty.exe', 'wezterm-gui.exe', 'tabby.exe', 'hyper.exe', 'mobaxterm.exe', 'powershell_ise.exe', 'powershell.exe', 'pwsh.exe', 'cmd.exe',
     'code.exe', 'cursor.exe',
   ],
-  android: [],
+  // Termux and the other terminals and shells a phone can have: what is typed there runs as a command.
+  android: ['com.termux', 'com.termux.x11', 'jackpal.androidterm', 'com.offsec.nhterm', 'org.connectbot', 'com.sonelli.juicessh', 'com.server.auditor.ssh.client', 'com.googlecode.android_scripting', 'com.android.terminal'],
 });
 
 const MESSAGING_APPS = Object.freeze({
@@ -62,11 +63,18 @@ const INSTALL_APPS = Object.freeze({
   android: ['com.android.vending', 'com.google.android.packageinstaller', 'com.android.packageinstaller'],
 });
 
-// Android only: in these apps every tap, toggle, pick, long press, swipe and typed word asks, "it may pay".
+// Android only: in these apps every tap, toggle, pick, long press, swipe, scroll, focus and typed word asks, "it may pay".
 const PAY_APPS = Object.freeze({
   mac: [],
   windows: [],
-  android: ['com.google.android.apps.nbu.paisa.user', 'net.one97.paytm', 'com.phonepe.app', 'in.org.npci.upiapp', 'in.amazon.mShop.android.shopping'],
+  android: [
+    // UPI and wallets
+    'com.google.android.apps.nbu.paisa.user', 'com.google.android.apps.nbu.paisa.merchant', 'com.google.android.apps.walletnfcrel', 'net.one97.paytm', 'com.phonepe.app',
+    'in.org.npci.upiapp', 'in.amazon.mShop.android.shopping', 'com.amazon.mShop.android.shopping', 'com.mobikwik_new', 'com.freecharge.android', 'com.samsung.android.spay',
+    // Indian bank, card and money apps
+    'com.sbi.lotusintouch', 'com.sbi.SBIFreedomPlus', 'com.sbi.upi', 'com.snapwork.hdfc', 'com.enstage.wibmo.hdfc', 'com.csam.icici.bank.imobile', 'com.icicibank.pockets',
+    'com.axis.mobile', 'com.upi.axisbank', 'com.msf.kbank.mobile', 'com.paytmmoney', 'com.dreamplug.androidapp',
+  ],
 });
 
 /** The ids of one list for every platform, as a Set for a quick test. */

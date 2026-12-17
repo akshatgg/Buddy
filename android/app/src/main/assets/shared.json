@@ -913,7 +913,9 @@
         "click_at",
         "swipe",
         "type",
-        "set_value"
+        "set_value",
+        "scroll",
+        "focus"
       ],
       "acting": [
         "click",
@@ -1077,7 +1079,16 @@
           "pwsh.exe",
           "cmd.exe",
           "code.exe",
-          "cursor.exe"
+          "cursor.exe",
+          "com.termux",
+          "com.termux.x11",
+          "jackpal.androidterm",
+          "com.offsec.nhterm",
+          "org.connectbot",
+          "com.sonelli.juicessh",
+          "com.server.auditor.ssh.client",
+          "com.googlecode.android_scripting",
+          "com.android.terminal"
         ],
         "messagingApps": [
           "com.apple.mail",
@@ -1131,10 +1142,28 @@
         ],
         "payApps": [
           "com.google.android.apps.nbu.paisa.user",
+          "com.google.android.apps.nbu.paisa.merchant",
+          "com.google.android.apps.walletnfcrel",
           "net.one97.paytm",
           "com.phonepe.app",
           "in.org.npci.upiapp",
-          "in.amazon.mShop.android.shopping"
+          "in.amazon.mShop.android.shopping",
+          "com.amazon.mShop.android.shopping",
+          "com.mobikwik_new",
+          "com.freecharge.android",
+          "com.samsung.android.spay",
+          "com.sbi.lotusintouch",
+          "com.sbi.SBIFreedomPlus",
+          "com.sbi.upi",
+          "com.snapwork.hdfc",
+          "com.enstage.wibmo.hdfc",
+          "com.csam.icici.bank.imobile",
+          "com.icicibank.pockets",
+          "com.axis.mobile",
+          "com.upi.axisbank",
+          "com.msf.kbank.mobile",
+          "com.paytmmoney",
+          "com.dreamplug.androidapp"
         ],
         "safeSchemes": [
           "http:",

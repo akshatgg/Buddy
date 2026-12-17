@@ -30,7 +30,7 @@ class AgentSafetyTest {
             for (a in listOf(Action("click", id = "e1"), Action("click_at", x = 1, y = 2), Action("swipe", from = Point(1, 2), to = Point(3, 4)), Action("long_press", id = "e1"), Action("type", text = "5"))) {
                 assertEquals("$id ${a.type}", RiskLevel.ASK, safety.riskOf(a, ctx.copy(target = RiskTarget("button", "Open"))).level)
             }
-            assertEquals(RiskLevel.SAFE, safety.riskOf(Action("scroll", dir = "down"), ctx).level)
+            assertEquals(RiskLevel.ASK, safety.riskOf(Action("scroll", dir = "down"), ctx).level) // a slider, or a swipe, may pay
         }
     }
 
@@ -57,5 +57,38 @@ class AgentSafetyTest {
 
     @Test fun aStepThePhoneHasNoRuleForAsks() {
         assertEquals("this step is new to me", safety.riskOf(Action("keys"), RiskContext(app = AppRef("Chrome", "com.android.chrome"))).reason)
+    }
+
+    @Test fun aTouchWithNoAppReadIsNeverAllowedBecauseNothingSaysWhatItWouldHit() {
+        val nothing = listOf(RiskContext(), RiskContext(app = AppRef("", "")), RiskContext(app = AppRef(null, null)))
+        for (ctx in nothing) {
+            for (a in listOf(Action("click_at", x = 1, y = 1), Action("swipe", from = Point(1, 1), to = Point(9, 1)), Action("drag", from = Point(1, 1), to = Point(9, 1)))) {
+                assertEquals("${a.type} $ctx", RiskLevel.NEVER, safety.riskOf(a, ctx).level)
+            }
+        }
+        // a step by id has an element in a look, and so an app; the rule is only for touches
+        assertEquals(RiskLevel.SAFE, safety.riskOf(Action("scroll", dir = "down"), RiskContext(app = AppRef("Chrome", "com.android.chrome"))).level)
+    }
+
+    @Test fun inAPayAppAScrollAndAFocusAskToo() {
+        val ctx = RiskContext(app = AppRef("Google Pay", "com.google.android.apps.nbu.paisa.user"))
+        val scroll = safety.riskOf(Action("scroll", dir = "right", id = "e9"), ctx.copy(target = RiskTarget("slider", "Slide to pay")))
+        assertEquals(RiskLevel.ASK, scroll.level)
+        assertEquals("Scroll in Google Pay? It may pay.", scroll.question)
+        assertEquals(RiskLevel.ASK, safety.riskOf(Action("focus", id = "e9"), ctx.copy(target = RiskTarget("textfield", "Amount"))).level)
+    }
+
+    @Test fun theCommonIndianBankAndPaymentAppsAreAllPayApps() {
+        for (id in listOf("com.sbi.lotusintouch", "com.snapwork.hdfc", "com.csam.icici.bank.imobile", "com.axis.mobile", "com.msf.kbank.mobile", "com.paytmmoney", "com.dreamplug.androidapp", "in.org.npci.upiapp", "com.mobikwik_new", "in.amazon.mShop.android.shopping")) {
+            assertTrue(id, id in AgentCases.data.safety.payApps)
+            assertEquals(id, RiskLevel.ASK, safety.riskOf(Action("click", id = "e1"), RiskContext(app = AppRef("Bank", id), target = RiskTarget("button", "Open"))).level)
+        }
+    }
+
+    @Test fun termuxAndOtherAndroidTerminalsAreTerminals() {
+        for (id in listOf("com.termux", "jackpal.androidterm", "com.offsec.nhterm", "org.connectbot")) {
+            assertEquals(id, RiskLevel.ASK, safety.riskOf(Action("type", text = "ls"), RiskContext(app = AppRef("Something", id))).level)
+            assertEquals(id, RiskLevel.NEVER, safety.riskOf(Action("type", text = "sudo rm -rf /"), RiskContext(app = AppRef("Something", id))).level)
+        }
     }
 }

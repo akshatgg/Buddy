@@ -62,7 +62,10 @@ const DOMAIN_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/;
 const LEAD_POLITE = /^(?:please|can you|could you|will you|just|pls|plz)(?:\s*,\s*|\s+)/;
 const LEAD_POLITE_ANY_CASE = new RegExp(LEAD_POLITE.source, 'i');
 const TRAIL_FILLER = /(?:\s*,\s*|\s+)(?:please|plz|for me|now|jaldi|yaar|na|abhi)$/;
-const BAD_TARGETS = new Set(['this', 'it', 'that', 'window', 'tab', 'the window', 'everything']);
+const BAD_TARGETS = new Set([
+  'this', 'it', 'that', 'window', 'tab', 'the window', 'everything', 'this tab', 'that tab', 'current tab', 'this window', 'that window',
+  'current window', 'this page', 'that page', 'this app', 'that app',
+]);
 const CONNECTORS = new Set(['and', 'then', 'aur', 'phir', 'fir', 'to', 'with', 'for', 'in', 'on']);
 const PERSONAL_WORDS = new Set([
   'my', 'mere', 'meri', 'mera', 'our', 'file', 'files', 'folder', 'folders', 'pdf', 'photo', 'photos',
@@ -78,7 +81,35 @@ const DEICTIC_QUERIES = new Set([
   'this', 'that', 'it', 'the', 'this song', 'that song', 'the song', 'this video', 'that video', 'the video',
   'ye', 'yeh', 'ye gaana', 'yeh gaana', 'is gaane ko',
 ]);
-const PLAY_VERBS = new Set(['play', 'chalao', 'lagao', 'bajao', 'play karo']);
+// Hinglish "play" verbs ("X chalao", "X ka gaana bajao", "X sunao"); the English one is a leading "play".
+const HI_PLAY = 'chalao|chala do|chalado|bajao|baja do|bajado|lagao|laga do|lagado|sunao|suna do|sunado|play karo|play kar do|play kardo|play kro';
+const HI_PLAY_RE = new RegExp(`^(?:${HI_PLAY})$`);
+const isPlayVerb = (verb) => verb === 'play' || HI_PLAY_RE.test(verb);
+const BROWSERS = {
+  chrome: 'Google Chrome', 'google chrome': 'Google Chrome', safari: 'Safari', firefox: 'Firefox', 'mozilla firefox': 'Firefox',
+  brave: 'Brave Browser', 'brave browser': 'Brave Browser', arc: 'Arc', edge: 'Microsoft Edge', 'microsoft edge': 'Microsoft Edge',
+  opera: 'Opera', vivaldi: 'Vivaldi',
+};
+const BROWSER_ALT = Object.keys(BROWSERS).sort((a, b) => b.length - a.length).join('|');
+const LOC_WORDS = new Set(['pe', 'par', 'me', 'mein']);
+const PLAY_LOC_WORDS = new Set(['pe', 'par', 'mein']); // not "me": it is also English ("play call me maybe")
+const GENERIC_MUSIC = new Set([
+  'music', 'song', 'songs', 'gaana', 'gaane', 'gana', 'gane', 'video', 'videos', 'audio', 'track', 'tracks', 'something', 'anything',
+]);
+const PLAY_FIRST_REJECT = new Set([
+  'this', 'that', 'it', 'them', 'these', 'those', 'my', 'mera', 'meri', 'mere', 'next', 'previous', 'another', 'a', 'an', 'some',
+  'something', 'anything', 'kuch', 'koi', 'pehla', 'doosra', 'agla', 'pichla', 'ye', 'yeh', 'wo', 'woh', 'is', 'us', 'iss', 'uss', 'isko', 'usko',
+]);
+const PLAY_TASK_RE = /(?:^| )(?:send|share|forward|bhej|bhejo|bhejna|whatsapp|email|mail|download|upload|remind|schedule|record|reply|save|sent|bheja|bheji)(?: |$)/;
+const PLAY_SEQUENCE_RE = /(?:^| )(?:then|phir|fir|baad me|uske baad|after that)(?: |$)|[,&]/;
+const PLAY_THEN_TASK_RE = /(?:^| )(?:and|aur)\s+(?:open|close|quit|call|set|turn|search|google|tell|volume|pause|stop|message|ping|remind|add|write|type|click|press|scroll|go|show|find)(?: |$)/;
+const PLAY_I_SENT_RE = /(?:^| )(?:i|you|he|she|we|they|maine|usne|tumne) (?:sent|got|received|made|saved|downloaded|recorded|shared|bheja|bheji|diya|di)(?: |$)/;
+const NON_MUSIC_WORDS = new Set(['episode', 'episodes', 'season', 'seasons', 'series', 'podcast', 'recording', 'voicenote', 'attachment', 'message', 'messages', 'file', 'files']);
+const MUSICY_WORDS = new Set(['song', 'songs', 'gaane', 'gaana', 'music', 'album', 'albums', 'soundtrack', 'ost', 'theme', 'mashup', 'playlist']);
+const HI_MUSIC_NOUNS = new Set(['gaane', 'gaana', 'gana', 'gane', 'gaano']);
+const KEEP_MUSIC_WORDS = new Set(['songs', 'song', 'album', 'albums', 'playlist', 'mashup', 'hits', 'hit', 'tracks', 'track', 'video', 'videos', 'music', 'best', 'top', 'latest', 'new', 'old', 'sad', 'romantic', 'superhit', 'popular']);
+const HI_ADJ = { naye: 'new', naya: 'new', purane: 'old', purana: 'old', acche: 'best', achhe: 'best' };
+const MUSIC_TAIL_RE = /^(.+?) (?:ke|ka|ki) ((?:\S+ ){0,2}\S+)$/;
 const MULTI_SPLIT_RE = /(?:\s*,\s*(?:and then|then|and|aur|phir|fir)\s+|\s+(?:and then|then|and|aur|phir|fir)\s+|,\s+)/;
 const YT_VIDEO_RE = /"videoRenderer":\{"videoId":"([\w-]{11})"/;
 const MEDIA_SPEC = {
@@ -145,7 +176,7 @@ function validTarget(target) {
   if (DOMAIN_RE.test(collapseDots(target))) return true;
   const words = target.split(/\s+/);
   if (words.length > 4) return false;
-  return !words.some((w) => CONNECTORS.has(w));
+  return !words.some((w) => CONNECTORS.has(w) || LOC_WORDS.has(w));
 }
 
 function validQuery(query, checkPersonal) {
@@ -187,7 +218,7 @@ function matchMedia(s) {
   if (/^(?:pause(?: it)?|(?:pause|stop) (?:the )?(?:music|song)|(?:music|gaana|gana) (?:band karo|band kar do|roko|rok do)|roko)$/.test(s)) {
     return { kind: 'media', change: 'pause' };
   }
-  if (/^(?:resume(?: (?:the )?(?:music|song))?|play(?: (?:the )?music)?|(?:gaana|gana|music) (?:chalao|chalu karo))$/.test(s)) {
+  if (/^(?:resume(?: (?:the )?(?:music|song))?|play(?: (?:the )?music)?|(?:gaana|gana|gaane|gane|music) (?:chalao|chalu karo|bajao|lagao|sunao|play karo))$/.test(s)) {
     return { kind: 'media', change: 'play' };
   }
   if (/^(?:next(?: song| track| karo)?|skip(?: this| song| track| the song| this song)?|agla (?:gaana|gana))$/.test(s)) {
@@ -203,15 +234,15 @@ function matchYoutube(s) {
   let m = s.match(/^(play) (.+?)(?: (?:song|video|gaana|gana))? (?:on|in|from) youtube$/)
     || s.match(/^(search for|search) (.+?) (?:on|in|from) youtube$/)
     || s.match(/^(?:open|launch|start) (?:the )?youtube (?:and|then|aur) (play|search for|search|chalao) (.+)$/);
-  if (m) return { query: m[2], play: PLAY_VERBS.has(m[1]) };
+  if (m) return { query: m[2], play: isPlayVerb(m[1]) };
 
   m = s.match(/^search youtube for (.+)$/);
   if (m) return { query: m[1], play: false };
 
-  m = s.match(/^youtube (?:pe|par|me|mein) (.+?) (search karo|chalao|lagao|play karo|bajao|dhundo|dikhao)$/)
-    || s.match(/^youtube (?:kholo|khol do|open karo) (?:aur|and|phir|fir) (.+?) (chalao|lagao|bajao|play karo|search karo)$/)
-    || s.match(/^(.+?) youtube (?:pe|par|me|mein) (chalao|lagao|bajao|play karo)$/);
-  if (m) return { query: m[1], play: PLAY_VERBS.has(m[2]) };
+  m = s.match(new RegExp(`^youtube (?:pe|par|me|mein) (.+?) (search karo|dhundo|dikhao|${HI_PLAY})$`))
+    || s.match(new RegExp(`^youtube (?:kholo|khol do|open karo) (?:aur|and|phir|fir) (.+?) (search karo|${HI_PLAY})$`))
+    || s.match(new RegExp(`^(.+?) youtube (?:pe|par|me|mein) (${HI_PLAY})$`));
+  if (m) return { query: m[1], play: isPlayVerb(m[2]) };
 
   return null;
 }
@@ -220,15 +251,110 @@ function matchSpotify(s) {
   let m = s.match(/^(play) (.+?) (?:on|in) spotify$/)
     || s.match(/^(search)(?: for)? (.+?) (?:on|in) spotify$/)
     || s.match(/^(?:open|launch|start) (?:the )?spotify (?:and|then|aur) (play|search for|search) (.+)$/);
-  if (m) return { query: m[2], play: PLAY_VERBS.has(m[1]) };
+  if (m) return { query: m[2], play: isPlayVerb(m[1]) };
 
   m = s.match(/^search spotify for (.+)$/);
   if (m) return { query: m[1], play: false };
 
-  m = s.match(/^spotify (?:pe|par|me|mein) (.+?) (chalao|lagao|bajao|play karo)$/);
-  if (m) return { query: m[1], play: PLAY_VERBS.has(m[2]) };
+  m = s.match(new RegExp(`^spotify (?:pe|par|me|mein) (.+?) (${HI_PLAY})$`));
+  if (m) return { query: m[1], play: isPlayVerb(m[2]) };
 
   return null;
+}
+
+/**
+ * "arijit singh ke gaane" -> "arijit singh", "arijit singh ka album" -> "arijit singh album": the ke/ka/ki and the Hindi
+ * word for songs go, English "songs" and "album" stay (they help the search). `musical` says the words named music.
+ */
+function cleanPlayQuery(raw) {
+  let q = raw.trim();
+  while (/^(?:mujhe|mere liye|mere ko|hume|humein|ek|zara|thoda) /.test(q)) q = q.replace(/^(?:mujhe|mere liye|mere ko|hume|humein|ek|zara|thoda) /, '');
+  q = q.replace(/ (?:ko|karo|kar do|kardo|kro)$/, '').trim();
+  let musical = false;
+  const tail = q.match(MUSIC_TAIL_RE);
+  if (tail) {
+    const words = tail[2].split(' ');
+    const last = words.at(-1);
+    if (HI_MUSIC_NOUNS.has(last) || KEEP_MUSIC_WORDS.has(last)) {
+      const kept = words.flatMap((w) => {
+        if (HI_MUSIC_NOUNS.has(w)) return [];
+        if (Object.hasOwn(HI_ADJ, w)) return [HI_ADJ[w]];
+        return KEEP_MUSIC_WORDS.has(w) ? [w] : [null];
+      });
+      if (!kept.includes(null)) {
+        q = [tail[1], ...kept].join(' ');
+        musical = true;
+      }
+    }
+  }
+  const hi = q.match(/^(.+?) (?:gaane|gaana|gana|gane|gaano)$/);
+  if (hi) {
+    q = hi[1];
+    musical = true;
+  }
+  if (!musical && MUSICY_WORDS.has(q.split(' ').at(-1))) musical = true;
+  return { query: q, musical };
+}
+
+/** Whether the words are one clear thing to play: not "this", a second ask, a task with it, or another app's content. */
+function playQueryOk(query) {
+  if (!validQuery(query, false) || PLAY_SEQUENCE_RE.test(query)) return false;
+  const words = query.split(/\s+/);
+  const first = words[0] === 'the' && words.length > 1 ? words[1] : words[0];
+  if (PLAY_FIRST_REJECT.has(first)) return false;
+  if (words.every((w) => GENERIC_MUSIC.has(w) || w === 'the')) return false;
+  if (PLAY_TASK_RE.test(query) || PLAY_THEN_TASK_RE.test(query) || PLAY_I_SENT_RE.test(query)) return false;
+  if (words.some((w) => NON_MUSIC_WORDS.has(w)) && !words.some((w) => MUSICY_WORDS.has(w))) return false;
+  if (words.some((w) => PLAY_LOC_WORDS.has(w)) || /(?:^| )(?:on|from|via|using|through) \S+(?: \S+)?$/.test(query)) return false;
+  if (Object.hasOwn(BROWSERS, query) || siteFor(query)) return false; // "chrome chalao", "instagram chalao": opening it
+  return true;
+}
+
+/**
+ * Playing with no site named ("play arijit singh album", "arijit singh ke gaane chalao") and in a named browser
+ * ("open chrome and play X", "safari mein X chalao"). YouTube unless Spotify is said. Never "this", a second ask or
+ * another app's show ("play next episode on netflix").
+ */
+function matchPlay(s) {
+  let browser = null;
+  let rest = s;
+  const lead = s.match(new RegExp(`^(?:(?:open|launch|start) (?:the )?(${BROWSER_ALT}) (?:and|then|aur|phir|fir)|(${BROWSER_ALT}) (?:kholo|khol do|open karo|open kar do) (?:and|then|aur|phir|fir)|(${BROWSER_ALT}) (?:me|mein|pe|par)) (.+)$`));
+  if (lead) {
+    browser = BROWSERS[lead[1] || lead[2] || lead[3]];
+    rest = lead[4];
+  } else {
+    const trail = s.match(new RegExp(`^(play .+?) (?:in|on|using|via) (${BROWSER_ALT})$`))
+      || s.match(new RegExp(`^(.+?) (${BROWSER_ALT}) (?:me|mein|pe|par) (${HI_PLAY})$`));
+    if (trail) {
+      browser = BROWSERS[trail[2]];
+      rest = trail[3] ? `${trail[1]} ${trail[3]}` : trail[1];
+    }
+  }
+
+  let body;
+  let verb = 'play';
+  const english = rest.match(/^play (.+)$/);
+  const hinglish = english ? null : rest.match(new RegExp(`^(.+) (${HI_PLAY})$`));
+  if (english) body = english[1];
+  else if (hinglish) [, body, verb] = hinglish;
+  else return null;
+
+  let where = 'youtube';
+  const named = body.match(/^(.+?) (?:on|in|from) (youtube|spotify)$/)
+    || body.match(/^(.+?) (youtube|spotify) (?:pe|par|me|mein)$/);
+  const head = named ? null : body.match(/^(youtube|spotify) (?:pe|par|me|mein) (.+)$/);
+  if (named) [, body, where] = named;
+  else if (head) [, where, body] = head;
+  if (where === 'spotify' && browser) return null;
+
+  const { query, musical } = cleanPlayQuery(body);
+  if (!playQueryOk(query) || (verb !== 'play' && query.split(' ').includes('me'))) return null;
+  // "kesariya chalao" may be an app ("notes chalao"): the open is tried first and the song plays when there is no such app.
+  if (verb === 'chalao' && !named && !head && !browser && !musical) {
+    const target = cleanTarget(query);
+    return validTarget(target) && target.split(' ').length <= 3 ? { orPlayOpen: target } : { query, where, browser, play: true };
+  }
+  return { query, where, browser, play: true };
 }
 
 // ---- Keys, scrolling, typing and clicking in the app in front (spec §10) ----
@@ -426,10 +552,18 @@ function parseCleaned(s) {
   for (const [where, matchFn] of [['youtube', matchYoutube], ['spotify', matchSpotify]]) {
     const found = matchFn(s);
     if (found) {
-      const query = found.query.trim();
+      let query = found.query.trim();
+      if (found.play) {
+        query = cleanPlayQuery(query).query;
+        if (!playQueryOk(query)) return null;
+      }
       return validQuery(query, false) ? { kind: 'search', where, query, play: found.play } : null;
     }
   }
+
+  const play = matchPlay(s);
+  if (play?.orPlayOpen) return { kind: 'open', target: play.orPlayOpen, orPlay: true };
+  if (play) return { kind: 'search', where: play.where, query: play.query, play: true, ...(play.browser ? { browser: play.browser } : {}) };
 
   const quitSuffix = s.match(QUIT_SUFFIX_RE);
   if (quitSuffix) return targetResult('quit', quitSuffix[1]);
@@ -533,6 +667,25 @@ function createQuick({
     }
   }
 
+  /** The url in a named browser (`open -a`, the path and the url as arguments); the default browser when it is not there or will not. */
+  async function openInBrowser(url, browserName) {
+    const browser = browserName ? hasExactApp(browserName) : null;
+    if (browser) {
+      try {
+        await osascript([
+          '-e', 'on run argv',
+          '-e', 'do shell script "/usr/bin/open -a " & quoted form of (item 1 of argv) & " " & quoted form of (item 2 of argv)',
+          '-e', 'end run',
+          browser.path, url,
+        ]);
+        return { problem: '', browser: browser.name };
+      } catch {
+        // Fall back to the default browser.
+      }
+    }
+    return { problem: await openSite({ url }), browser: null };
+  }
+
   function hasExactApp(appName) {
     if (system === 'win32' || !apps) return null;
     const found = apps.find(appName);
@@ -613,9 +766,9 @@ function createQuick({
             // Fall back to the search results page when YouTube cannot be fetched.
           }
         }
-        return (await openSite({ url }))
-          ? { ok: false, line: "I couldn't open YouTube." }
-          : { ok: true, event };
+        const opened = await openInBrowser(url, cmd.browser);
+        if (opened.problem) return { ok: false, line: "I couldn't open YouTube." };
+        return { ok: true, event: opened.browser ? `${event} in ${opened.browser}` : event };
       };
     }
     if (cmd.where === 'spotify') {
@@ -757,7 +910,13 @@ function createQuick({
     if (cmd.kind === 'again') return tryAgain(cmd);
     if (cmd.kind === 'ui') return tryUi(cmd);
     if (cmd.kind === 'search') return trySearch(cmd);
-    if (cmd.kind === 'open') return tryOpen(cmd.target);
+    if (cmd.kind === 'open') {
+      const run = tryOpen(cmd.target);
+      if (run || !cmd.orPlay) return run;
+      // "kesariya chalao": no app of that name (a few to choose from might be one: the AI asks) means a song.
+      if (system !== 'win32' && apps && apps.find(cmd.target).kind !== 'none') return null;
+      return trySearch({ where: 'youtube', query: cmd.target, play: true });
+    }
     if (cmd.kind === 'volume') {
       if (system === 'win32') return null;
       const { script, event } = volumeScript(cmd);

@@ -91,6 +91,28 @@ test('quit: closes the program by name, says when it was not open, and never Bud
   assert.strictEqual((await make()).quick.try('close photoshop'), null);
 });
 
+test('quit: when more than one program fits the name, it asks which and closes nothing', async () => {
+  const two = await make({ quitResult: { ambiguous: ['notepad', 'notepad++'] } });
+  assert.deepStrictEqual(await two.quick.try('close notepad')(), { ok: false, line: 'Which one: notepad or notepad++?' });
+  const three = await make({ quitResult: { ambiguous: ['a', 'b', 'c'] } });
+  assert.deepStrictEqual(await three.quick.try('close notepad')(), { ok: false, line: 'Which one: a, b or c?' });
+});
+
+test('click at the pointer: an element the helper cannot name is a container on a PC (the AI looks), not on the Mac (unchanged)', async () => {
+  for (const [system, fallsThrough] of [['win32', true], ['darwin', false]]) {
+    const log = [];
+    const hands = fakeHands(NOTEPAD);
+    const quick = createQuick({
+      apps: null, openUrl: async () => {}, osascript: async () => {}, system, hands,
+      click: async (a) => { log.push(a); }, hitTest: async () => ({ pid: 8, role: 'AXUnknown', subrole: '', name: 'Thing', secure: false, ancestors: [] }),
+      pointer: () => ({ x: 5, y: 5 }), now: () => 1,
+    });
+    const r = await quick.try('click')();
+    assert.strictEqual(r.fallthrough === true, fallsThrough, system);
+    assert.strictEqual(log.length, fallsThrough ? 0 : 1, system);
+  }
+});
+
 test('quit: a helper that fails is a line, not a crash', async () => {
   const { quick } = await make({ quitResult: () => { throw new Error('x'); } });
   assert.deepStrictEqual(await quick.try('close notepad')(), { ok: false, line: "I couldn't close Notepad." });

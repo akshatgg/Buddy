@@ -49,7 +49,9 @@ function mediaArgs(change) {
 
 // What a click at the pointer must not land on: a container only tells that the pointer is in the page or window, not
 // what is under it, so the AI looks. (The AX tree is often partial, as in Chrome.)
-const BIG_CONTAINERS = new Set(['AXUnknown', 'AXWindow', 'AXWebArea', 'AXGroup', 'AXScrollArea', 'AXList', 'AXOutline', 'AXTable', 'AXSheet', 'AXSplitGroup', 'AXBrowser', 'AXApplication', '']);
+const BIG_CONTAINERS = new Set(['AXWindow', 'AXWebArea', 'AXGroup', 'AXScrollArea', 'AXList', 'AXOutline', 'AXTable', 'AXSheet', 'AXSplitGroup', 'AXBrowser', 'AXApplication', '']);
+// On a PC an element the helper cannot name (a custom control, often a whole app area) is as big a container as any.
+const BIG_CONTAINERS_WINDOWS = new Set([...BIG_CONTAINERS, 'AXUnknown']);
 const BIG_SUBROLES = new Set(['AXDialog', 'AXSystemDialog']);
 const TEXT_ROLES = new Set(['textfield', 'textarea', 'searchfield', 'combobox']);
 const axRole = (role) => ROLE_NAMES[role] || String(role || '').replace(/^AX/, '').toLowerCase();
@@ -159,6 +161,7 @@ function createQuick({
         try {
           const r = await windows.quit([target, appName]);
           if (r.protected) return { ok: false, line: "I can't close that one." };
+          if (r.ambiguous) return { ok: false, line: `Which one: ${r.ambiguous.length === 2 ? r.ambiguous.join(' or ') : `${r.ambiguous.slice(0, -1).join(', ')} or ${r.ambiguous.at(-1)}`}?` };
           return r.closed > 0 ? { ok: true, event: `✅ Closed ${appName}` } : { ok: false, line: `${appName} isn't open.` };
         } catch {
           return { ok: false, line: `I couldn't close ${appName}.` };
@@ -313,7 +316,7 @@ function createQuick({
         return GO_ON();
       }
       if (!hit || hit.pid !== obs.app.pid || hit.secure === true) return GO_ON();
-      if (BIG_CONTAINERS.has(hit.role || '') || BIG_SUBROLES.has(hit.subrole || '')) return GO_ON();
+      if ((system === 'win32' ? BIG_CONTAINERS_WINDOWS : BIG_CONTAINERS).has(hit.role || '') || BIG_SUBROLES.has(hit.subrole || '')) return GO_ON();
       const base = await hands.riskContext({ type: 'wait' }, obs);
       const things = [{ role: hit.role, subrole: hit.subrole, name: hit.name }, ...(hit.ancestors || []).slice(0, 4)];
       for (const t of things) {

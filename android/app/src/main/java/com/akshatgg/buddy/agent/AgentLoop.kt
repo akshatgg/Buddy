@@ -589,6 +589,8 @@ class AgentJob(
                     if (safety.isPasswordApp(observation.app)) return end("stuck").copy(line = lines.passwordApp)
                 }
                 if (observation.screen != null) { shots += 1; lastNoChange = null } // a fresh picture: the AI sees the result itself
+                // A picture was asked for and cannot be had (a protected screen, an old Android): the AI is told, once.
+                if (observation.screen == null && observation.pictureNote.isNotEmpty() && (wantShot || observation.treeQuality != "good")) note = joinNotes(note, observation.pictureNote)
                 wantShot = false
                 if (stopped != null) return end("stopped")
                 calls += 1

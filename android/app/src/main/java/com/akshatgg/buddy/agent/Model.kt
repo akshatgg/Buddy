@@ -132,6 +132,8 @@ data class Observation(
     val screen: Screen? = null,
     /** The look the elements' ids belong to (the hands' own number; the loop never reads it). */
     val gen: Int = 0,
+    /** Why there is no picture when one was asked for (a protected screen, a password box, an old Android): told to the AI once, in the loop's note. */
+    val pictureNote: String = "",
 )
 
 /** What riskOf is told of where an action lands (the hands' `riskContext`). */

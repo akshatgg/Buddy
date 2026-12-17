@@ -43,6 +43,16 @@ test('the Node modules made into ES modules answer as they do in Node', async ()
   assert.deepStrictEqual(aiSection(free), require('../src/main/free-state').aiSection(free));
 });
 
+test('the instant-command parser, made into an ES module, answers every case as it does in Node', async () => {
+  const quick = await import(pathToFileURL(path.join(TO, 'shared', 'quick-parse.js')).href);
+  const { CASES } = require('../shared/quick-cases');
+  const node = require('../shared/quick-parse');
+  assert.deepStrictEqual(Object.keys(quick).sort(), Object.keys(node).sort());
+  assert.ok(CASES.length > 500);
+  for (const { text, names, expected } of CASES) assert.deepStrictEqual(quick.parseQuick(text, names), expected, text);
+  assert.deepStrictEqual(quick.KEY_NAMES, node.KEY_NAMES);
+});
+
 test('the AI providers, made into ES modules, are the same four, and talk to the provider as in Node', async () => {
   const providers = await import(pathToFileURL(path.join(TO, 'shared', 'providers', 'index.js')).href);
   const node = require('../shared/providers');

@@ -3,7 +3,7 @@
 /**
  * Buddy on iPhone (web/public/app/) is a web page, so it carries copies of what it reuses from the rest of Buddy:
  *
- *   shared/    shared/'s errors, memory rules, prompts and AI providers (shared/providers/), the Mac's sleep countdown,
+ *   shared/    shared/'s errors, memory rules, prompts, instant-command parser (quick-parse.js) and AI providers (shared/providers/), the Mac's sleep countdown,
  *              feelings and free-mode words (src/main/), the panel's voice timing and Claude mode words (claude-cli.js): Node modules and a page script,
  *              each made into an ES module here; and the buddy page's own ES modules (src/renderer/buddy/), copied as
  *              they are
@@ -42,6 +42,8 @@ function plan(root = ROOT) {
     ['shared/memory-rules.js', { from: 'shared/memory-rules.js', as: 'commonjs' }],
     ['shared/memory-sync.js', { from: 'shared/memory-sync.js', as: 'commonjs' }],
     ['shared/prompts.js', { from: 'shared/prompts.js', as: 'commonjs' }],
+    ['shared/keys.js', { from: 'shared/keys.js', as: 'commonjs' }],
+    ['shared/quick-parse.js', { from: 'shared/quick-parse.js', as: 'commonjs' }],
     ['shared/sleep.js', { from: 'src/main/sleep.js', as: 'commonjs' }],
     ['shared/feelings.js', { from: 'src/main/feelings.js', as: 'commonjs' }],
     ['shared/free-state.js', { from: 'src/main/free-state.js', as: 'commonjs' }],

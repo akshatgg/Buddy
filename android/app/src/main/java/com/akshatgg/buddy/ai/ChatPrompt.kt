@@ -63,6 +63,7 @@ internal fun chatPrompt(shared: Shared, input: AskInput): Prompt {
     if (input.canOpen == true) parts += "Buddy can open apps from here."
     if (input.canSeeCalls == true) parts += "Buddy can see their calls from here."
     if (input.canReadNotifs == true) parts += "Buddy can read their notifications from here."
+    if (input.canDo == true) parts += "Buddy can use this computer for them." // shared/prompts.js: the same words on every device
     if (history.isNotEmpty()) parts += "Chat so far (oldest first):\n" + history.joinToString("\n")
     if (selection.isNotEmpty()) parts += "Selected text:\n${quoted(selection)}"
     if (box.isNotEmpty()) parts += "Their text box:\n${quoted(box)}"

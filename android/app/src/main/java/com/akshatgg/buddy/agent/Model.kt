@@ -130,6 +130,8 @@ data class Observation(
     val treeQuality: String? = null,
     val dialog: String = "",
     val screen: Screen? = null,
+    /** The look the elements' ids belong to (the hands' own number; the loop never reads it). */
+    val gen: Int = 0,
 )
 
 /** What riskOf is told of where an action lands (the hands' `riskContext`). */

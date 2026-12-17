@@ -39,6 +39,8 @@ data class AskInput(
     val canOpen: Boolean? = null,
     val canSeeCalls: Boolean? = null,
     val canReadNotifs: Boolean? = null,
+    /** The chat's: this app can use the phone for them (the "do" kind), when "Use my phone for me" is on and Accessibility is on. */
+    val canDo: Boolean? = null,
 )
 
 /** A chat answer as parseChat reads it (shared/prompts.js): never null, whatever the AI wrote. */

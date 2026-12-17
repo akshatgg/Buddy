@@ -36,6 +36,19 @@ function textEditPid() {
   }
 }
 
+/** The process that owns the topmost window at a screen point (0 when none): a real click there lands on it. */
+function topOwnerAt(x, y) {
+  const script = `ObjC.import('CoreGraphics');
+    const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
+    const hit = list.find((w) => { const b = w.kCGWindowBounds; return ${x} >= b.X && ${x} < b.X + b.Width && ${y} >= b.Y && ${y} < b.Y + b.Height && w.kCGWindowAlpha > 0; });
+    hit ? hit.kCGWindowOwnerPID : 0`;
+  try {
+    return Number(execFileSync('osascript', ['-l', 'JavaScript', '-e', script], { timeout: 8000 }).toString().trim()) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** The agent's hands, in TextEdit. Returns the number of parts that failed. */
 async function checkAgentHands(helper, permissions) {
   let failed = 0;
@@ -66,26 +79,30 @@ async function checkAgentHands(helper, permissions) {
   const inserted = await helper.call('insertText', { pid, gen: look.gen, id: area(look).id, text: 'hello world ' });
   look = await helper.call('axTree', { pid });
   report('insertText via ax, verified', inserted.via === 'ax' && inserted.verified === true && area(look).value.includes('hello world '), JSON.stringify(inserted));
-  const again = await helper.call('insertText', { pid, text: 'hello world ' }); // the same text a second time is a second text
+  const again = await helper.call('insertText', { pid, text: 'hello world ', id: null }); // the same text a second time is a second text (a null id is no id)
   look = await helper.call('axTree', { pid });
   report('insertText the same text again lands again', again.verified === true && (area(look).value.match(/hello world /g) || []).length === 2, JSON.stringify(again));
 
   // setValue: replaced and read back.
   const set = await helper.call('axAct', { pid, gen: look.gen, id: area(look).id, op: 'setValue', value: 'replaced text' });
   look = await helper.call('axTree', { pid });
-  report('setValue replaces and reads back', set.ok === true && area(look).value === 'replaced text', JSON.stringify(set));
+  report('setValue replaces and reads back', set.ok === true && set.verified === true && area(look).value === 'replaced text', JSON.stringify(set));
 
-  // The click hit test: a left click inside the app goes through Accessibility, a right click is a real one.
+  // The click hit test: a left click on a button goes through Accessibility (when that app's window is on top there), a click on a text field and a right click are real.
   const f = area(look).frame;
   const inside = { x: f.x + 40, y: f.y + 40, pid };
-  const left = await helper.call('click', inside);
-  report('click by point uses Accessibility', left.via === 'ax' && left.role === 'AXTextArea', JSON.stringify(left));
-  const right = await helper.call('click', { ...inside, right: true });
-  await helper.call('keys', { pid, combo: 'escape' }); // closes the menu a right click opens
-  report('right click is a real click', right.via === 'mouse', JSON.stringify(right));
-  const bare = await helper.call('click', { x: f.x + 40, y: f.y + 40 });
-  report('click without a pid is a real click', bare.via === 'mouse', JSON.stringify(bare));
-
+  // Real clicks only where the TextEdit window really is on top: never into something else on the screen.
+  if (topOwnerAt(inside.x, inside.y) === pid) {
+    const left = await helper.call('click', inside);
+    report('click on a text field is a real click (the cursor goes where it was clicked)', left.via === 'mouse', JSON.stringify(left));
+    const right = await helper.call('click', { ...inside, right: true });
+    await helper.call('keys', { pid, combo: 'escape' }); // closes the menu a right click opens
+    report('right click is a real click', right.via === 'mouse', JSON.stringify(right));
+    const bare = await helper.call('click', { x: inside.x, y: inside.y });
+    report('click without a pid is a real click', bare.via === 'mouse', JSON.stringify(bare));
+  } else {
+    report('real clicks', null, 'the TextEdit window is not on top there');
+  }
   // Settle: nothing happening, then something, and other calls are not held up.
   await sleep(700); // the menu of the right click is gone by now
   await helper.call('settle', { pid, timeoutMs: 600 });
@@ -102,7 +119,23 @@ async function checkAgentHands(helper, permissions) {
   report('a call is not held up by settle', pingMs < 300, `ping took ${pingMs} ms`);
   const inNew = await helper.call('insertText', { pid, text: 'abc\ndef' });
   report('insertText with a new line, in the new window', inNew.verified === true, JSON.stringify(inNew));
-  await helper.call('keys', { pid, combo: 'cmd+w' }); // a new window with text asks what to do
+  // The close button of the new window, by point: a button, so through Accessibility. The window has text, so it asks what to do.
+  const fresh = await helper.call('axTree', { pid });
+  const close = fresh.nodes.find((n) => n.subrole === 'AXCloseButton' && n.frame);
+  if (close) {
+    const cf = close.frame;
+    const at = { x: cf.x + cf.width / 2, y: cf.y + cf.height / 2 };
+    if (topOwnerAt(at.x, at.y) === pid) {
+      const pressed = await helper.call('click', { ...at, pid });
+      report('click on a button by point uses Accessibility', pressed.via === 'ax' && pressed.role === 'AXButton', JSON.stringify(pressed));
+    } else {
+      report('click on a button by point', null, 'the TextEdit window is not on top there');
+      await helper.call('keys', { pid, combo: 'cmd+w' });
+    }
+  } else {
+    report('click on a button by point', null, 'no close button in the window');
+    await helper.call('keys', { pid, combo: 'cmd+w' });
+  }
   await sleep(500);
   const sheet = await helper.call('axTree', { pid });
   const discard = sheet.nodes.find((n) => n.role === 'AXButton' && /^(Delete|Don.t Save)$/.test(n.name));

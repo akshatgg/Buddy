@@ -53,9 +53,9 @@ const MAX_BAD = 2;
 const MAX_ASKS = 2;
 // After these the screen is read again and compared with what the AI saw (§5.3.4), and one that changed nothing is
 // told so (§7.1). A key counts only when it submits.
-const CHANGE_CHECKED = ['click', 'click_at', 'keys', 'pick', 'toggle'];
+const CHANGE_CHECKED = ['click', 'click_at', 'keys', 'pick', 'toggle', 'long_press', 'swipe'];
 const SUBMIT_KEYS = ['enter', 'return', 'kp_enter', 'space'];
-const NEEDS_PICTURE = ['click_at', 'drag', 'zoom'];
+const NEEDS_PICTURE = ['click_at', 'drag', 'zoom', 'swipe'];
 
 const goOnHeard = (text) => /\b(go on|continue|carry on|done|ho gaya|okay|ok|chalo|aage)\b/i.test(String(text || ''));
 // Only a "stop" and nothing else (said or typed): "stop the music" is not one.
@@ -80,7 +80,7 @@ function pointProblem(action, size) {
   const inside = (x, y) => x >= 0 && y >= 0 && x <= size.width && y <= size.height;
   let ok;
   if (action.type === 'click_at') ok = inside(action.x, action.y);
-  else if (action.type === 'drag') ok = inside(action.from.x, action.from.y) && inside(action.to.x, action.to.y);
+  else if (action.type === 'drag' || action.type === 'swipe') ok = inside(action.from.x, action.from.y) && inside(action.to.x, action.to.y);
   else ok = inside(action.x, action.y) && inside(action.x + action.w, action.y + action.h);
   return ok ? null : 'failed: that is outside the picture';
 }
@@ -340,7 +340,7 @@ function createAgentJob({
     record(result, text);
     if (noChangeLine) steps.push({ aside: noChangeLine });
     if (result === 'ok') lastOutput = tried.output ? cut(tried.output, 2000) : (v2 ? lastOutput : '');
-    if (action.type === 'click_at' || action.type === 'drag' || action.type === 'zoom' || result === 'failed' || result === 'stale') wantShot = true;
+    if (NEEDS_PICTURE.includes(action.type) || result === 'failed' || result === 'stale') wantShot = true;
     // Three failures in a row (a refusal is one too), or the same step on the same screen three times (a "no" too).
     if (result === 'ok') fails = 0;
     else if (result !== 'declined') fails += 1;
@@ -535,4 +535,4 @@ function createAgentJob({
   return { run, stop, pause, get steps() { return taken().slice(); } };
 }
 
-module.exports = { createAgentJob, goOnHeard, stopHeard, LOOP_LINES };
+module.exports = { createAgentJob, goOnHeard, stopHeard, LOOP_LINES, CHANGE_CHECKED, NEEDS_PICTURE };

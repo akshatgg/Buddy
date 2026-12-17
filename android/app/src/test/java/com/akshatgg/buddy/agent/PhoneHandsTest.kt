@@ -183,6 +183,19 @@ class PhoneHandsTest {
         assertEquals(listOf("act 7 e3 TOGGLE off", "act 7 e3 TOGGLE on"), screen.calls.filter { it.startsWith("act") })
     }
 
+    @Test fun aToggleThatWasPressedButNotSeenToChangeIsSaidSoAndNeverPressedAgain() = runTest {
+        val o = hands.observe(false)
+        screen.actAnswer = ScreenActResult.done("toggle", verified = false)
+        val r = act(Action("toggle", id = "e3", on = false), o)
+        assertTrue(r.ok)
+        assertEquals("pressed, not confirmed", r.note)
+        assertEquals(1, screen.calls.count { it.startsWith("act") }) // one press for one act
+        screen.actAnswer = ScreenActResult.done("click")
+        assertNull(act(Action("toggle", id = "e3", on = false), o).note)
+        screen.actAnswer = ScreenActResult.done("already")
+        assertNull(act(Action("toggle", id = "e3", on = true), o).note)
+    }
+
     @Test fun typeGoesThroughInsertTextAndIsConfirmedWhenReadBack() = runTest {
         val o = hands.observe(false)
         val r = act(Action("type", id = "e2", text = "hello"), o)

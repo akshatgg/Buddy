@@ -272,7 +272,12 @@ class PhoneHands(
             "long_press" -> answer(screen.act(gen, id(), ElementOp.LONG_PRESS))
             "set_value" -> answer(screen.act(gen, id(), ElementOp.SET_VALUE, a.text), typed = true)
             "focus" -> answer(screen.act(gen, id(), ElementOp.FOCUS))
-            "toggle" -> answer(screen.act(gen, id(), ElementOp.TOGGLE, if (a.on == true) "on" else "off"))
+            "toggle" -> {
+                val r = screen.act(gen, id(), ElementOp.TOGGLE, if (a.on == true) "on" else "off")
+                val answered = answer(r)
+                // Pressed once and not seen to change: said so, and never pressed again (a second press would turn it back).
+                if (answered.ok && r.verified == false) ActResult(true, note = "pressed, not confirmed") else answered
+            }
             "pick" -> answer(screen.act(gen, id(), ElementOp.PICK, a.option))
             "scroll" -> answer(screen.scroll(a.dir.orEmpty(), if (a.id != null) gen else null, a.id))
             "click_at" -> {

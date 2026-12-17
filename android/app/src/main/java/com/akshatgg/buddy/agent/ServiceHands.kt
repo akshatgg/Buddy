@@ -46,7 +46,7 @@ private const val SHOT_RETRY_MS = 350L
 private const val READ_BACK_MS = 500L
 private const val READ_POLL_MS = 50L
 private const val POPUP_WAIT_MS = 1000L
-private const val TOGGLE_WAIT_MS = 600L
+private const val TOGGLE_WAIT_MS = 2000L // a switch may take this long to show it changed (a radio, an animation, a slow app)
 private const val OPTION_NODES = 400
 private const val SHIELD_MS = 80L // the head and its words stop taking touches a frame before a gesture, so that it goes through them
 
@@ -304,12 +304,11 @@ class ServiceHands(
         // Not a switch, or no state asked: one click, which cannot be checked.
         if (want == null || !node.isCheckable) return press(node, long = false)
         if (node.isChecked == want) return ScreenActResult.done("already")
-        repeat(2) {
-            val r = press(node, long = false)
-            if (!r.ok) return r
-            if (waitFor(TOGGLE_WAIT_MS) { node.refresh() && node.isChecked == want }) return r
-        }
-        return ScreenActResult.failed("press_failed")
+        // Pressed once. A second press when the state is not seen to change in time could turn it back (the press worked, the app was slow),
+        // so it is never pressed twice: not seen is said as "not confirmed" and the loop looks again.
+        val r = press(node, long = false)
+        if (!r.ok) return r
+        return if (waitFor(TOGGLE_WAIT_MS) { node.refresh() && node.isChecked == want }) r else ScreenActResult.done("toggle", verified = false)
     }
 
     private suspend fun pick(node: AccessibilityNodeInfo, value: String?): ScreenActResult {

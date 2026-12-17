@@ -193,7 +193,7 @@ class ChatPromptTest {
         assertTrue(system.startsWith("You are Buddy"))
         assertTrue(system.contains("JSON only"))
         assertTrue(system.contains("all eight fields"))
-        assertEquals(listOf("write", "fix", "answer", "box", "screen", "send", "code", "message", "call", "open", "calls", "notifs", "do"), TestShared.shared.chatKinds)
+        assertEquals(listOf("write", "fix", "answer", "box", "screen", "send", "code", "message", "mail", "call", "open", "calls", "notifs", "do"), TestShared.shared.chatKinds)
     }
 
     @Test fun aCallKeepsWhoAndHowAndNoText() {
@@ -225,9 +225,17 @@ class ChatPromptTest {
     // ---- test/prompts.test.js, parseChat ----
 
     @Test fun parseChatReadsEachKind() {
-        for (kind in TestShared.shared.chatKinds.filter { it !in setOf("message", "call", "open", "calls", "notifs") }) { // a message has its own shape
+        for (kind in TestShared.shared.chatKinds.filter { it !in setOf("message", "mail", "call", "open", "calls", "notifs") }) { // a message has its own shape
             assertEquals(kind, reply(kind, say = "Here you go.", text = "Some text"), prompts.parseChat(answerOf(kind, "Some text", "Here you go.")))
         }
+    }
+
+    @Test fun aMailKeepsItsAddressAndSubjectAndNeverDoesItOrSends() {
+        val r = prompts.parseChat("""{"kind":"mail","to":"rahul@example.com","subject":"  Late\n tomorrow ","say":"Okay!","text":"Hi Rahul,\nI'm late.","notes":["x"],"doIt":true,"send":true,"remember":[],"again":true}""")
+        assertEquals(ChatReply("mail", "Okay!", "Hi Rahul,\nI'm late.", emptyList(), false, false, emptyList(), false, to = "rahul@example.com", subject = "Late tomorrow"), r)
+        assertEquals("a broken address is no address", "", prompts.parseChat("""{"kind":"mail","to":"rahul, x@y.com","text":"hi"}""").to)
+        assertEquals("x@y.com, z@w.org", prompts.parseChat("""{"kind":"mail","to":"x@y.com, z@w.org","text":"hi"}""").to)
+        assertEquals(reply("answer", text = "What should the mail say?"), prompts.parseChat("""{"kind":"mail","to":"x@y.com","text":""}"""))
     }
 
     @Test fun aMessageKeepsWhoItIsToAndNeverDoesItOrSends() {

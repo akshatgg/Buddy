@@ -125,6 +125,8 @@ private fun JsonObject.texts(name: String, max: Int, maxChars: Int = Int.MAX_VAL
         .filter { it.isNotEmpty() && it.length <= maxChars }
         .take(max)
 
+private val MAIL_ADDRESS = Regex("^[^\\s@,;<>\"]+@[^\\s@,;<>\"]+\\.[^\\s@,;<>\"]+$")
+
 /** parseChat: never throws. Not JSON, or a kind it does not know: a written answer with the model's whole text. */
 internal fun readChat(shared: Shared, text: String?): ChatReply {
     val raw = jsTrim(text.orEmpty())
@@ -152,6 +154,15 @@ internal fun readChat(shared: Shared, text: String?): ChatReply {
         if (to.isEmpty()) return asAnswer("Who should I send it to?")
         if (plain.text.isEmpty()) return asAnswer("What should I say to $to?")
         return plain.copy(to = to)
+    }
+    // A new mail (shared/prompts.js): `to` (blank or valid addresses) and `subject` go along with the whole mail in `text`; never
+    // sent, no notes. The phone asks for one only when Buddy can start a mail from here (it cannot yet), so the panel shows it as written text.
+    if (kind == "mail") {
+        val plain = out.copy(notes = emptyList(), doIt = false, send = false, again = false)
+        if (plain.text.isEmpty()) return plain.copy(kind = "answer", say = "", text = "What should the mail say?")
+        val rawTo = j.string("to").take(200)
+        val to = if (rawTo.isNotEmpty() && rawTo.split(",").all { MAIL_ADDRESS.matches(it.trim { c -> c in JS_SPACES }) }) rawTo else ""
+        return plain.copy(to = to, subject = oneLine(j.string("subject"), 200))
     }
     // A call, an app to open, their calls or notifications (shared/prompts.js): no text; one that cannot be done says why.
     if (kind == "call" || kind == "open" || kind == "calls" || kind == "notifs") {

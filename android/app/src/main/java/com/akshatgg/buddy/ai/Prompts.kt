@@ -59,6 +59,8 @@ data class ChatReply(
     val app: String = "",
     /** Which calls a "calls" asks about: now or missed; empty for every other kind. */
     val what: String = "",
+    /** A "mail"'s subject line; empty for every other kind. (Its `to` is the address, or empty.) */
+    val subject: String = "",
 )
 
 data class Prompt(val system: String, val user: String, val image: String?)

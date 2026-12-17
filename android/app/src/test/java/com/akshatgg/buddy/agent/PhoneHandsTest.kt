@@ -526,4 +526,45 @@ class PhoneHandsTest {
         assertEquals("refused", r.code)
         assertTrue(screen.calls.none { it.startsWith("gesture") })
     }
+
+    // ---- the notification shade and Quick Settings are System UI, not the app behind them ----
+
+    private fun shadeOverWhatsApp() {
+        screen.tree = screen.tree.copy(
+            pkg = "com.whatsapp", label = "WhatsApp", title = "Chats",
+            nodes = listOf(
+                AgentNode("e1", "window", "Quick settings", frame = PxRect(0, 0, 1080, 800), pkg = AgentNodes.SYSTEM_UI),
+                AgentNode("e2", "switch", "Airplane mode", checked = false, frame = PxRect(0, 100, 500, 200), depth = 1, clickable = true, via = "e2", pkg = AgentNodes.SYSTEM_UI),
+                AgentNode("e3", "button", "Search", frame = PxRect(0, 900, 500, 1000), clickable = true, via = "e3", pkg = "com.whatsapp"),
+            ),
+            focused = null,
+        )
+    }
+
+    @Test fun aQuickSettingsTileIsJudgedWithSystemUisRulesNotTheAppBehindIt() = runTest {
+        shadeOverWhatsApp()
+        val o = hands.observe(false)
+        val c = hands.riskContext(Action("toggle", id = "e2", on = true), o, false)
+        assertEquals("com.android.systemui", c.app!!.id)
+        assertEquals("System UI", c.app!!.name)
+        assertEquals("needs_approval", hands.act(Action("toggle", id = "e2", on = true), o, ActOptions()).code)
+        assertTrue(screen.calls.none { it.startsWith("act") })
+        // the app behind it is still the app for what is its own
+        assertEquals("com.whatsapp", hands.riskContext(Action("click", id = "e3"), o, false).app!!.id)
+    }
+
+    @Test fun aLookWithOnlyTheShadeInItIsKept() = runTest {
+        shadeOverWhatsApp()
+        screen.tree = screen.tree.copy(pkg = AgentNodes.SYSTEM_UI, label = "System UI", nodes = screen.tree.nodes.take(2))
+        val o = hands.observe(false)
+        assertEquals(AppRef("System UI", AgentNodes.SYSTEM_UI), o.app)
+        assertEquals(2, o.elements.size)
+    }
+
+    @Test fun aPasswordAppsWindowOverTheFrontAppIsNeverActedIn() = runTest {
+        screen.tree = screen.tree.copy(nodes = listOf(AgentNode("e1", "button", "Fill", frame = PxRect(0, 0, 100, 100), clickable = true, via = "e1", pkg = "com.x8bit.bitwarden")))
+        val o = hands.observe(false)
+        assertEquals("refused", hands.act(Action("click", id = "e1"), o, ActOptions()).code)
+        assertTrue(screen.calls.none { it.startsWith("act") })
+    }
 }

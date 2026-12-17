@@ -371,6 +371,15 @@ class AgentNodesClickableTest {
         return FakeNode(top(n.facts), *n.kids.toTypedArray())
     }
 
+    @Test fun everyNodeSaysWhichAppItIsFromAndAnythingUnderTheShadeIsSystemUi() {
+        val tile = node("android.widget.Switch") { it.copy(text = "Airplane mode", checkable = true, clickable = true, pkg = "com.samsung.something") }
+        val shadeRoot = node("android.widget.FrameLayout", tile)
+        val appRoot = node("android.widget.FrameLayout", node("android.widget.Button") { it.copy(text = "Send", clickable = true, pkg = "com.whatsapp") }, node("android.widget.TextView") { it.copy(text = "Hi", pkg = "") })
+        val w = AgentNodes.walk(FakeSource(), listOf(WindowRoot(shadeRoot, WindowKind.SHADE, "Notifications"), WindowRoot(appRoot.let { FakeNode(it.facts.copy(pkg = "com.whatsapp"), *it.kids.toTypedArray()) }, WindowKind.MAIN)))
+        assertEquals(listOf("window", "switch", "button", "text"), w.nodes.map { it.role })
+        assertEquals(listOf(AgentNodes.SYSTEM_UI, AgentNodes.SYSTEM_UI, "com.whatsapp", "com.whatsapp"), w.nodes.map { it.pkg })
+    }
+
     @Test fun aPressStopsLookingUpAfterFourParentsAsTheHandsDo() {
         // deep text, then 4 layouts above it: the 4th is the pressable one (in reach)
         val near = wrapped(4, click)
@@ -605,6 +614,18 @@ class AgentNodesPlanTest {
     @Test fun aSmallWindowAloneOnScreenIsNotADialog() {
         val p = plan(win(0, WinType.APP, "com.pip", 1, 500, 300, active = true))
         assertEquals(listOf(WindowKind.MAIN), p.picks.map { it.kind })
+    }
+
+    @Test fun aShadeWithNoAppBehindItIsTheLookAndSystemUiIsItsApp() {
+        val shade = win(6, WinType.SYSTEM, "com.android.systemui", 10, focused = true, active = true, title = "Notification shade")
+        val p = plan(shade)
+        assertEquals(listOf(WindowKind.SHADE), p.picks.map { it.kind })
+        assertEquals("com.android.systemui", p.activePkg) // not null: the look is kept, not thrown away
+    }
+
+    @Test fun anAppBehindTheShadeStaysTheFrontApp() {
+        val shade = win(6, WinType.SYSTEM, "com.android.systemui", 10, focused = true, active = true)
+        assertEquals("com.whatsapp", plan(win(0, WinType.APP, "com.whatsapp", 1), shade).activePkg)
     }
 
     @Test fun noWindowsGivesNoApp() {

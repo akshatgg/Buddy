@@ -455,7 +455,8 @@ object AgentNodes {
         val front = apps.firstOrNull { it.active } ?: apps.firstOrNull { it.focused } ?: apps.firstOrNull()
         val picks = ArrayList<Picked>()
         shades.forEach { picks += Picked(it, WindowKind.SHADE) }
-        if (front == null) return WindowPlan(picks, keyboardUp, null)
+        // No app window at all (a full-screen shade): the shade is the look, and System UI its app, rather than a look with no app, which is thrown away.
+        if (front == null) return WindowPlan(picks, keyboardUp, picks.firstOrNull()?.win?.pkg)
         val ofApp = apps.filter { it.pkg == front.pkg }
         val main = ofApp.maxWith(compareBy<WinFacts> { it.bounds.area }.thenBy { -it.layer })
         // A small window over something else is a dialog, even when it is the only window of its app.

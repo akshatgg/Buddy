@@ -45,6 +45,10 @@ namespace BuddyHelper
         public static extern IntPtr WindowFromPoint(Native.POINT point);
 
         [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool EnumChildWindows(IntPtr parent, Native.EnumWindowsProc proc, IntPtr lParam);
+
+        [DllImport("user32.dll")]
         public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
 
         public const uint GA_ROOT = 2;

@@ -318,7 +318,7 @@ namespace BuddyHelper
                     seen = keys;
                     window = typedIn;
                 }
-                int pid = Front.PidOf(window);
+                int pid = Front.AppPidOf(window);
                 bool skip = Native.GetForegroundWindow() != window || pid <= 0
                     // Buddy's own windows (the panel) are not where the person writes, and a terminal runs what is
                     // pasted into it.

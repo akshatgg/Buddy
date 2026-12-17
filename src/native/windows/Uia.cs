@@ -113,6 +113,27 @@ namespace BuddyHelper
             });
         }
 
+        /// The time a command has left, which is always less than what Buddy waits for the helper (DEFAULT_TIMEOUTS in
+        /// src/main/helper.js: past it Buddy stops the helper). Every wait inside a command is asked of this, so that the
+        /// parts add up to less than the whole.
+        public sealed class Budget
+        {
+            readonly DateTime end;
+
+            public Budget(int milliseconds)
+            {
+                end = DateTime.UtcNow.AddMilliseconds(milliseconds);
+            }
+
+            /// `cap` or what is left, the least of the two. app_busy once next to nothing is left.
+            public int Left(int cap)
+            {
+                int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+                if (left < 150) throw new HelperError("app_busy", "That app is not answering right now.");
+                return Math.Min(cap, left);
+            }
+        }
+
         // ---- Looks
 
         public static long NextGen()
@@ -254,7 +275,7 @@ namespace BuddyHelper
         public static IntPtr TopWindow(int pid)
         {
             IntPtr front = Native.GetForegroundWindow();
-            if (front != IntPtr.Zero && Front.PidOf(front) == pid && !Front.IsShellWindow(front)) return front;
+            if (front != IntPtr.Zero && Front.AppPidOf(front) == pid && !Front.IsShellWindow(front)) return front;
             return Front.WindowFor(pid);
         }
 
@@ -265,7 +286,7 @@ namespace BuddyHelper
             var found = new List<IntPtr>();
             Native.EnumWindows(delegate(IntPtr window, IntPtr unused)
             {
-                if (window == main || Front.PidOf(window) != pid || !Native.IsWindowVisible(window) || Native.IsIconic(window)) return true;
+                if (window == main || !Native.IsWindowVisible(window) || Front.AppPidOf(window) != pid || Native.IsIconic(window)) return true;
                 if (Front.IsShellWindow(window)) return true;
                 string className = Front.ClassName(window);
                 bool menu = className == "#32768";
@@ -305,6 +326,39 @@ namespace BuddyHelper
             catch (Exception)
             {
                 return null;
+            }
+        }
+
+        /// Is `e` what is at the point of the screen: the element there is it, inside it, or (an app that answers a hit test
+        /// with something coarser) around it? False when something else is there, such as another window's control.
+        public static bool IsAt(AutomationElement e, int x, int y)
+        {
+            try
+            {
+                AutomationElement hit = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+                if (hit == null) return true; // the app does not answer hit tests: nothing says it is covered
+                TreeWalker walker = TreeWalker.ControlViewWalker;
+                AutomationElement up = hit;
+                for (int i = 0; i < 12 && up != null; i++)
+                {
+                    if (Automation.Compare(up, e)) return true;
+                    up = walker.GetParent(up);
+                }
+                up = e;
+                for (int i = 0; i < 12 && up != null; i++)
+                {
+                    if (Automation.Compare(up, hit)) return true;
+                    up = walker.GetParent(up);
+                }
+                return false;
+            }
+            catch (ElementNotAvailableException)
+            {
+                return false;
+            }
+            catch (Exception)
+            {
+                return true;
             }
         }
 

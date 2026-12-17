@@ -3149,6 +3149,52 @@ test('quick: an instant command that did nothing (it needs a yes) goes on to the
   assert.strictEqual(asked(s.log).length, 1, 'the AI was asked');
 });
 
+function quickWithHands(extra = {}) {
+  const { createQuick } = require('../src/main/quick');
+  const acts = [];
+  const hands = {
+    acts,
+    observe: async () => ({ app: { name: 'Notes', id: 'com.apple.Notes', pid: 7 }, window: { title: '' }, focused: 'f', elements: [{ id: 'f', role: 'textfield', name: '', frame: null }], dialog: '', line: '' }),
+    act: async (a) => { acts.push(a); return { ok: true }; },
+    riskContext: async () => ({}),
+  };
+  return { hands, quick: createQuick({ apps: null, openUrl: async () => {}, osascript: async () => {}, system: 'darwin', hands, ...extra }) };
+}
+
+test('quick: "undo" right after Buddy put text in the app undoes that text, with Buddy\'s own undo', async () => {
+  const { hands, quick } = quickWithHands();
+  const s = setup({ quick, answers: [reply({ text: 'Dear Sir,', doIt: true })] });
+  await s.actions.open();
+  await s.actions.send('write it here');
+  await s.actions.open();
+  const from = s.log.length;
+  await s.actions.send('undo');
+  assert.deepStrictEqual(entries(s.log, 'helper').at(-1), ['helper', 'press', { pid: 7, key: 'z', modifiers: ['cmd'] }]);
+  assert.deepStrictEqual(hands.acts, [], 'the app was not sent a second ⌘Z');
+  assert.deepStrictEqual(chatOf(s)[1].buttons, ['copy']);
+  assert.ok(steps(s.log, from).includes('press'));
+});
+
+test('quick: an instant act that changes the app takes the Undo off Buddy\'s last text', async () => {
+  const { quick } = quickWithHands();
+  const s = setup({ quick, answers: [reply({ text: 'Dear Sir,', doIt: true })] });
+  await s.actions.open();
+  await s.actions.send('write it here');
+  assert.deepStrictEqual(chatOf(s)[1].buttons, ['undo', 'copy']);
+  await s.actions.send('type hello');
+  assert.deepStrictEqual(chatOf(s)[1].buttons, ['copy']);
+  assert.strictEqual(chatOf(s).at(-1).text, '✅ Typed');
+});
+
+test('quick: a message with a selection makes the instant commands forget the last act', async () => {
+  let forgot = 0;
+  const quick = { try: () => null, forget: () => { forgot += 1; }, isUndo: () => false, site: () => null };
+  const s = setup({ quick, replies: { captureSelection: { text: 'selected text' } } });
+  await s.actions.open();
+  await s.actions.send('make it shorter');
+  assert.strictEqual(forgot, 1);
+});
+
 test('quick: with a selection set, the AI is asked as before', async () => {
   const { createQuick } = require('../src/main/quick');
   const quick = createQuick({

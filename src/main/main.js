@@ -349,6 +349,8 @@ async function start(options = {}) {
     // Scroll, keys, typing and a click at the pointer in the app in front (spec §10): through the agent's hands and risk checks.
     hands: macHands,
     click: (args) => helper.call('click', args),
+    hitTest: (args) => helper.call('hitTest', args),
+    scroll: (args) => helper.call('scroll', args),
     pointer: () => screen.getCursorScreenPoint(),
   });
   const actions = createActions({

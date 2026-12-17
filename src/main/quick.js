@@ -6,6 +6,7 @@
  */
 
 const { riskOf, isPasswordApp, KEY_NAMES, KEY_MODIFIERS } = require('../../shared/agent/safety');
+const { ROLE_NAMES } = require('./agent/mac-hands');
 
 const SITES = {
   instagram: { name: 'Instagram', url: 'https://www.instagram.com' },
@@ -252,8 +253,13 @@ const DO_IT = '(?: karo| kar do| kardo| kro)?';
 const MOD_ALIAS = { cmd: 'cmd', command: 'cmd', ctrl: 'ctrl', control: 'ctrl', alt: 'alt', option: 'alt', opt: 'alt', shift: 'shift', fn: 'fn' };
 const KEY_ALIAS = { return: 'enter', esc: 'escape', spacebar: 'space', del: 'delete' };
 const KEY_FILLER = new Set(['the', 'key', 'plus']);
-const CLICK_WORDS = new Set(['here', 'there', 'yaha', 'yahan', 'yahaan', 'is', 'par', 'pe', 'ye', 'yeh', 'this', 'it', 'on', 'karo', 'kar', 'do', 'kardo', 'kro']);
+const CLICK_WORDS = new Set(['here', 'there', 'yaha', 'yahan', 'yahaan', 'is', 'par', 'pe', 'on', 'karo', 'kar', 'do', 'kardo', 'kro']);
 const BROWSER_NAME = /^(safari|google chrome|chrome|arc|firefox|microsoft edge|brave browser|opera|vivaldi|chromium|orion|zen|dia|comet|duckduckgo)\b/i;
+const TYPE_FIRST_REJECT = new Set(['a', 'an', 'the', 'my', 'mera', 'meri', 'your', 'this', 'that', 'it', 'ye', 'yeh', 'isko', 'something', 'some', 'out']);
+const TYPE_DESCRIBES = new Set([
+  'reply', 'replies', 'message', 'messages', 'email', 'emails', 'answer', 'answers', 'note', 'notes', 'poem', 'bio', 'date', 'name', 'names',
+  'address', 'addresses', 'password', 'passwords', 'number', 'numbers', 'what', 'how', 'why', 'who', 'kaun', 'kya', 'kaise', 'kyun',
+]);
 const NEXT_TAB_WORDS = new Set(['next', 'agla', 'agle']);
 
 const keysCmd = (combo, browser = false) => (browser ? { kind: 'ui', act: 'keys', combo, browser: true } : { kind: 'ui', act: 'keys', combo });
@@ -301,13 +307,15 @@ function validFindQuery(query) {
 
 function matchBrowser(s) {
   if (/^(?:go back|back|navigate back|page back|(?:peeche|pichhe|piche|wapas|back) (?:jao|karo|chalo))$/.test(s)) return keysCmd('cmd+[', true);
-  if (/^(?:go forward|forward|navigate forward|page forward|(?:aage|forward) (?:jao|karo|chalo))$/.test(s)) return keysCmd('cmd+]', true);
+  if (/^(?:go forward|navigate forward|page forward|aage (?:jao|karo|chalo))$/.test(s)) return keysCmd('cmd+]', true);
   if (new RegExp(`^(?:(?:reload|refresh)(?: (?:the |this )?page)?|page (?:reload|refresh))${DO_IT}$`).test(s)) return keysCmd('cmd+r', true);
   if (/^(?:open )?(?:a )?new tab(?: kholo| khol do| open karo| open kar do| karo)?$|^(?:ek )?naya tab(?: kholo| khol do| open karo| open kar do)?$/.test(s)) return keysCmd('cmd+t', true);
-  const find = s.match(/^find (.+?)(?: (?:on|in) (?:this |the )?page)?$/)
+  // Only when the page is named, or the words are quoted: a bare "find X" is a request for the AI ("find me a flight").
+  const find = s.match(/^find (.+?) (?:on|in) (?:this |the )?page$/)
     || s.match(/^search for (.+?) (?:on|in) (?:this |the )?page$/)
     || s.match(/^(?:page|is page) (?:pe|par|me|mein) (.+?) (?:dhundo|dhundh|khojo|find karo|search karo)$/)
-    || s.match(/^(.+?) find (?:karo|kar do|kardo|kro)$/);
+    || s.match(/^find (["“'‘].+["”'’])$/);
+  if (find) find[1] = find[1].replace(/^["“'‘]|["”'’]$/g, '');
   if (find && validFindQuery(find[1].trim())) return { kind: 'ui', act: 'find', query: find[1].trim(), browser: true };
   return null;
 }
@@ -368,7 +376,7 @@ function matchClick(s) {
 }
 
 function matchAgain(s) {
-  if (new RegExp(`^(?:(?:do it |do that |try )?again|once more|one more time|repeat(?: that| it)?|phir se|fir se|dobara|ek baar aur|ek aur baar|aur ek baar)${DO_IT}$`).test(s)) {
+  if (new RegExp(`^(?:(?:do it |do that )?again|once more|one more time|repeat(?: that| it)?|phir se|fir se|dobara|ek baar aur|ek aur baar|aur ek baar)${DO_IT}$`).test(s)) {
     return { kind: 'again', half: false };
   }
   if (new RegExp(`^(?:a little more|a bit more|little more|bit more|(?:thoda|thodi|zara|thora) aur)${DO_IT}$`).test(s)) {
@@ -393,9 +401,13 @@ function parseType(text, names = []) {
     return said && said.length <= 200 ? { kind: 'ui', act: 'type', text: said } : null;
   }
   said = said.replace(/[.,]+$/, '').replace(/\s+(?:please|plz|pls|for me)$/i, '').trim();
-  if (!said || said.length > 80 || said.includes(',') || said.includes('&')) return null;
+  // Unquoted, only short, plain words: anything that describes what to type ("my email", "a reply") needs quotes.
+  if (!said || said.length > 60 || /[,;&]|[.?!]\s+\S/.test(said)) return null;
   const words = said.split(' ');
-  if (words.length > 12 || words.some((w) => CONNECTORS.has(w.toLowerCase()))) return null;
+  if (words.length > 6) return null;
+  const lower = words.map((w) => w.toLowerCase());
+  if (TYPE_FIRST_REJECT.has(lower[0]) || (words.length > 1 && /^[a-z0-9]$/.test(lower[0]))) return null;
+  if (lower.some((w) => CONNECTORS.has(w) || TYPE_DESCRIBES.has(w))) return null;
   return { kind: 'ui', act: 'type', text: said };
 }
 
@@ -473,6 +485,12 @@ function mediaArgs(change) {
   ];
 }
 
+// What a click at the pointer must not land on: a container only tells that the pointer is in the page or window, not
+// what is under it, so the AI looks. (The AX tree is often partial, as in Chrome.)
+const BIG_CONTAINERS = new Set(['AXWindow', 'AXWebArea', 'AXGroup', 'AXScrollArea', 'AXList', 'AXOutline', 'AXTable', 'AXSheet', 'AXSplitGroup', 'AXBrowser', 'AXApplication', '']);
+const BIG_SUBROLES = new Set(['AXDialog', 'AXSystemDialog']);
+const TEXT_ROLES = new Set(['textfield', 'textarea', 'searchfield', 'combobox']);
+const axRole = (role) => ROLE_NAMES[role] || String(role || '').replace(/^AX/, '').toLowerCase();
 const NOT_IN_A_CHAIN = new Set(['ui', 'again']);
 const GO_ON = () => ({ ok: false, fallthrough: true }); // nothing was done: the AI takes the request
 const CLICK_SAY = { 'left-1': '✅ Clicked', 'left-2': '✅ Double-clicked', 'right-1': '✅ Right-clicked', 'right-2': '✅ Right-clicked' };
@@ -502,7 +520,7 @@ const repeatable = (cmd) => (cmd.kind === 'ui' && ['scroll', 'keys'].includes(cm
 
 function createQuick({
   apps = null, openUrl, osascript, fetchText = null, system = process.platform, buddyName = () => '',
-  hands = null, click = null, pointer = null, now = Date.now,
+  hands = null, click = null, hitTest = null, scroll = null, pointer = null, now = Date.now,
 }) {
   let last = null; // the last instant act, in memory only: { cmd, at }
 
@@ -628,45 +646,81 @@ function createQuick({
     return { ok: false, line: r.note || "I couldn't do that." };
   }
 
+  const inside = (p, f) => Boolean(f) && p.x >= f.x && p.x < f.x + f.width && p.y >= f.y && p.y < f.y + f.height;
+  const validPoint = (p) => Boolean(p) && Number.isFinite(p.x) && Number.isFinite(p.y);
+  const done = (cmd) => ({ ok: true, ui: true, event: uiSay(cmd) });
+
+  /** Typing goes into the focused field only: with the cursor nowhere in particular, the request is the AI's. */
+  const inTextField = (obs) => TEXT_ROLES.has((obs.elements || []).find((e) => e.id === obs.focused)?.role);
+
+  /** Scrolling where the pointer is, when it is inside the front window (its first element); else the hands scroll its centre. */
+  async function scrollAtPointer(cmd, obs) {
+    const p = pointer?.();
+    if (!scroll || !validPoint(p) || !inside(p, obs.elements?.[0]?.frame)) return null;
+    if (isPasswordApp(obs.app)) return { ok: false, line: "I don't touch password apps." };
+    try {
+      for (let i = 0; i < cmd.amount; i += 1) await scroll({ x: p.x, y: p.y, dir: cmd.dir });
+    } catch {
+      return { ok: false, line: "I couldn't scroll." };
+    }
+    return done(cmd);
+  }
+
   function runKeysAndText(cmd) {
     return async () => {
       const obs = await lookAtFront();
       if (!obs) return GO_ON();
       if (cmd.browser && !BROWSER_NAME.test(obs.app.name || '')) return GO_ON();
+      if (cmd.act === 'type' && !inTextField(obs)) return GO_ON();
+      if (cmd.act === 'scroll') {
+        const at = await scrollAtPointer(cmd, obs);
+        if (at) return at;
+      }
       const acts = uiActions(cmd);
       for (let i = 0; i < acts.length; i += 1) {
         const r = await hands.act(acts[i], obs);
         if (!r.ok) return uiFailure(r, i === 0);
       }
-      return { ok: true, event: uiSay(cmd) };
+      return done(cmd);
     };
   }
 
-  /** A click where the mouse pointer is, only on something safe to click: a risky name, or nothing seen there, goes to the AI. */
+  /**
+   * A click where the mouse pointer is. What is really there is asked of the helper (a hit test, not the partial tree
+   * read earlier), and it goes on only for the front app's own, plain control that is safe by name and by its parents'
+   * names. A page, a window or another container, a password field, another app, or a risky name: the AI looks and asks.
+   */
   function runClick(cmd) {
     return async () => {
-      if (!click || !pointer) return GO_ON();
+      if (!click || !hitTest || !pointer) return GO_ON();
       const obs = await lookAtFront();
       if (!obs) return GO_ON();
       if (isPasswordApp(obs.app)) return { ok: false, line: "I don't touch password apps." };
       const p = pointer();
-      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return GO_ON();
-      const under = (obs.elements || []).filter((e) => e.frame
-        && p.x >= e.frame.x && p.x < e.frame.x + e.frame.width && p.y >= e.frame.y && p.y < e.frame.y + e.frame.height);
-      if (!under.length) return GO_ON();
-      const base = await hands.riskContext({ type: 'wait' }, obs);
-      for (const e of under) {
-        const target = { role: e.role, subrole: e.subrole || '', name: e.name || '', description: e.description || '' };
-        const r = riskOf({ type: 'click_at', x: p.x, y: p.y }, { ...base, target });
-        if (r.risk === 'never') return { ok: false, line: `I won't do that: ${r.reason}.` };
-        if (r.risk !== 'safe') return GO_ON();
-      }
+      if (!validPoint(p)) return GO_ON();
+      let hit;
       try {
-        await click({ x: p.x, y: p.y, right: cmd.button === 'right', count: cmd.count });
+        hit = await hitTest({ x: p.x, y: p.y });
+      } catch {
+        return GO_ON();
+      }
+      if (!hit || hit.pid !== obs.app.pid || hit.secure === true) return GO_ON();
+      if (BIG_CONTAINERS.has(hit.role || '') || BIG_SUBROLES.has(hit.subrole || '')) return GO_ON();
+      const base = await hands.riskContext({ type: 'wait' }, obs);
+      const things = [{ role: hit.role, subrole: hit.subrole, name: hit.name }, ...(hit.ancestors || []).slice(0, 4)];
+      for (const t of things) {
+        const target = { role: axRole(t.role), subrole: t.subrole || '', name: t.name || '', description: '' };
+        const r = riskOf({ type: 'click_at', x: p.x, y: p.y }, { ...base, target });
+        if (r.risk !== 'safe') return GO_ON(); // "never" too: the AI says why
+      }
+      const args = { x: p.x, y: p.y, right: cmd.button === 'right', count: cmd.count };
+      if (cmd.button === 'left' && cmd.count === 1) args.pid = obs.app.pid; // Accessibility first
+      try {
+        await click(args);
       } catch {
         return { ok: false, line: "I couldn't click." };
       }
-      return { ok: true, event: uiSay(cmd) };
+      return done(cmd);
     };
   }
 
@@ -693,7 +747,7 @@ function createQuick({
     if (!run || cmd.kind === 'again') return run;
     return async () => {
       const res = await run();
-      if (res.ok) last = repeatable(cmd) ? { cmd, at: now() } : null;
+      last = res.ok && repeatable(cmd) ? { cmd, at: now() } : null; // a fall-through or a failure leaves nothing to repeat
       return res;
     };
   }
@@ -722,6 +776,15 @@ function createQuick({
       const run = tryText(text);
       if (!run) last = null; // something that was not instant: "again" no longer means the last scroll
       return run;
+    },
+    /** Whether the words are "undo" as a command (not "press cmd+z"), so that the chat can undo Buddy's own text instead. */
+    isUndo(text) {
+      const cmd = parseQuick(text, [buddyName()]);
+      return cmd?.kind === 'ui' && cmd.combo === 'cmd+z' && !cmd.pressed;
+    },
+    /** A message that was not tried as an instant command (it has a selection): "again" no longer means the last act. */
+    forget() {
+      last = null;
     },
     site(name) {
       const s = siteFor(name);

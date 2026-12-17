@@ -83,7 +83,7 @@ const WINDOWS_TERMINAL_NAMES = 'windows terminal|windowsterminal|powershell|powe
 
 const INSTALLER_FILES = Object.freeze({
   mac: /\.(pkg|mpkg|dmg|app|command|sh|tool|scpt|terminal|workflow|mobileconfig|prefpane|fileloc|webloc|jar|kext|scptd|inetloc|saver|qlgenerator|plugin|bundle)$/i,
-  windows: /\.(exe|msi|msix|msixbundle|appx|appxbundle|appinstaller|bat|cmd|com|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|reg|lnk|url|scr|pif|cpl|msc|inf|jar|iso|img|vhd|vhdx)$/i,
+  windows: /\.(exe|msi|msix|msixbundle|appx|appxbundle|appinstaller|bat|cmd|com|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|reg|lnk|url|scr|pif|cpl|msc|inf|jar|iso|img|vhd|vhdx|appref-ms|application|msp|chm|search-ms|library-ms|settingcontent-ms|diagcab|xll|wsc|sct|scf|jnlp)$/i,
   android: /\.(apk|xapk|apks|apkm)$/i,
 });
 
@@ -179,6 +179,26 @@ function windowsPathView(path, home) {
   return segs.length ? `/${letter}/${segs.join('/')}` : `/${letter}`;
 }
 
+// ---- UWP apps behind ApplicationFrameHost ----
+
+/**
+ * Windows runs most Store apps inside one host program (applicationframehost.exe), so a rule that goes by the program
+ * (Settings, the Store, the installer) cannot see them. The window's title, or the app's name, says which it is. Answers
+ * the program that really is that app, or null for any other app.
+ */
+function uwpHostId(title, name) {
+  for (const text of [title, name]) {
+    const t = String(text || '').trim();
+    if (/^(windows )?settings\b/i.test(t) || /^windows security\b/i.test(t) || /^windows (update|defender)\b/i.test(t)) return 'systemsettings.exe';
+    if (/^(microsoft )?store$/i.test(t) || /^microsoft store\b/i.test(t)) return 'winstore.app.exe';
+    if (/^app installer\b/i.test(t)) return 'appinstaller.exe';
+  }
+  return null;
+}
+
+// Text that starts a program that can run anything: typed into any field and followed by Enter, it is a command line.
+const COMMAND_START = /^\s*(?:powershell|pwsh|cmd|wscript|cscript|mshta|rundll32|regsvr32)(?:\.exe)?(?=\s|$)/i;
+
 // ---- PowerShell commands (platform 'windows') ----
 
 const PS_NEVER = Object.freeze([
@@ -210,13 +230,17 @@ const PS_FORBIDDEN = new Set([';', '&', '$', '`', '{', '}', '<', '>', '(', ')', 
  */
 function readPowerShell(command) {
   const text = String(command ?? '');
-  const never = PS_NEVER.some((re) => re.test(text)) ? 'that command could harm the computer or show passwords' : null;
+  // A command over several lines is read as one (a line break is a separator that the never list must still see through).
+  const flat = text.replace(/[\r\n\u0085\u2028\u2029]+/g, ' ');
+  const never = PS_NEVER.some((re) => re.test(flat)) ? 'that command could harm the computer or show passwords' : null;
   let quote = '';
   let word = '';
   let inWord = false;
   const segments = [[]];
   const endWord = () => { if (inWord) segments.at(-1).push(word); word = ''; inWord = false; };
-  let plain = true;
+  // Plain means plain ASCII on one line: a line break (any kind) is a second command, and PowerShell reads curly quotes as
+  // quotes, so a word like ’ could close a quote this reader thinks is open. Anything else (accents, other alphabets) asks.
+  let plain = !/[^\x20-\x7e\t]/.test(text);
   for (const ch of text) {
     if (quote) {
       if (ch === quote) quote = '';
@@ -236,6 +260,11 @@ function readPowerShell(command) {
   return { never, plain, words: segments.flatMap((s) => s.slice(1)) };
 }
 
+/** Whether a PowerShell argument is a path on another computer: \\server\share, //server/share, \\?\UNC\server\share. */
+const isNetworkWord = (word) => /^(\\\\|\/\/)/.test(word);
+/** Whether it is a PowerShell provider path (Env:, HKCU:, HKLM:, Cert:, Variable:, Function:): not a file, and often a secret. A drive letter is one letter. */
+const isProviderWord = (word) => /^[a-z]{2,}:/i.test(word) && !/^[a-z]{2,}:\/\//i.test(word);
+
 /** Whether a PowerShell argument names a file (a separator, a leading ~ or ., a drive, or an extension), and if so which kind. */
 function powershellPath(word) {
   if (/^-/.test(word)) return null;
@@ -248,4 +277,5 @@ module.exports = {
   PLATFORM_NAMES, platformOf, PASSWORD_APPS, TERMINAL_APPS, MESSAGING_APPS, SETTINGS_APPS, INSTALL_APPS, PAY_APPS,
   ALL_PASSWORD_APPS, ALL_TERMINAL_APPS, ALL_MESSAGING_APPS, WINDOWS_TERMINAL_NAMES, INSTALLER_FILES, SYSTEM_DIRS, HIDDEN_HOME_DIRS, LOGIN_DIRS,
   SECRET_PATH_EXTRA, SAFE_SCHEMES, SETTINGS_NEVER, windowsKeyRule, windowsPathView, readPowerShell, powershellPath, PS_NEVER, PS_READ_ONLY,
+  isNetworkWord, isProviderWord, uwpHostId, COMMAND_START,
 };

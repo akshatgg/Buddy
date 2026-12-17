@@ -244,6 +244,8 @@ function powershellRisk(command) {
   if (SECRET_PATHS.test(String(command || '').replace(/\\/g, '/'))) return { risk: 'never', reason: 'that file holds keys or passwords' };
   if (!r.plain) return { risk: 'ask', reason: 'the command can change things' };
   for (const word of r.words) {
+    if (rules.isNetworkWord(word)) return { risk: 'ask', reason: 'it reaches another computer' }; // reading it sends the PC's sign-in to that computer
+    if (rules.isProviderWord(word)) return { risk: 'ask', reason: 'it reads settings or secrets' };
     const p = rules.powershellPath(word);
     if (!p) continue;
     if (!p.absolute) return { risk: 'ask', reason: 'it uses a path I cannot check' };
@@ -385,6 +387,28 @@ function urlRisk(url, platform = 'mac') {
   return safe();
 }
 
+// ---- Windows: places that run what is typed in them ----
+
+/** File Explorer's address bar and the Run box ("Open:") take a command as much as a terminal does. */
+function inCommandBox(c) {
+  if (c.platform !== 'windows' || lower(c.app?.id) !== 'explorer.exe') return false;
+  const t = c.target;
+  const name = String(t?.name || '');
+  if (['button', 'link', 'menuitem', 'checkbox', 'radio'].includes(t?.role)) return false;
+  if (/^run$/i.test(String(c.title || '').trim()) || /^open:?$/i.test(name.trim())) return true;
+  return ['combobox', 'textfield'].includes(t?.role) && /\b(address|path|location)\b/i.test(name);
+}
+/** A plain drive path to a folder or a document: going there is only going there (not a program, not a share). */
+const isFolderPath = (text) => /^[a-z]:[\\/][^<>|"?*;&$`%^\r\n]*$/i.test(String(text).trim()) && !installerFiles('windows').test(String(text).trim().replace(/[\\/]+$/, ''));
+const startsLikeProgram = (text) => rules.COMMAND_START.test(String(text || ''));
+
+/** What typing `text` into a place that runs it is: through the command rules, whole question, never for a refused one. */
+function boxCommandRisk(text, make) {
+  const r = commandRisk(text, 'windows');
+  if (r.risk === 'never') return never(r.reason);
+  return r.risk === 'ask' ? fullAsk(r.reason, text, make, 'command') : safe();
+}
+
 function keysRisk(action, c) {
   const winKey = c.platform === 'windows' ? rules.windowsKeyRule(action.combo) : null;
   if (winKey) return winKey.risk === 'never' ? never(winKey.reason) : ask(winKey.reason, winKey.question);
@@ -395,6 +419,15 @@ function keysRisk(action, c) {
   const enter = key === 'enter' || key === 'return' || key === 'kp_enter' || (mods.includes('ctrl') && (key === 'j' || key === 'm'));
   const app = c.app?.name || 'this app';
   if (enter && messaging(c)) return ask('it sends', `Send this in ${app}?`);
+  if (enter && c.platform === 'windows' && (inCommandBox(c) || startsLikeProgram(c.line))) {
+    // Enter runs what is in the box: an address bar or the Run box, or any field that holds a program's command line.
+    if (inCommandBox(c) && !c.line) return ask('it runs a command', `Run this in ${app}?`);
+    if (!(inCommandBox(c) && isFolderPath(c.line))) {
+      const r = commandRisk(c.line, 'windows');
+      return r.risk === 'never' ? never(r.reason) : fullAsk('it runs a command', c.line, (t) => `Run "${t}" in ${app}?`, 'command');
+    }
+    return safe();
+  }
   if (inTerminal(c)) {
     if (enter) return c.line ? fullAsk('it runs a command', c.line, (t) => `Run "${t}" in ${app}?`, 'command') : ask('it runs a command', `Run this in ${app}?`);
     if (!TERMINAL_KEYS.includes(key)) return ask('keys in a terminal can run things', `Press ${short(action.combo)} in ${app}?`);
@@ -412,6 +445,11 @@ function typedRisk(action, c) {
     const r = commandRisk(action.text, c.platform);
     if (r.risk === 'never') return never(r.reason);
     return r.risk === 'ask' ? fullAsk(r.reason, action.text, (t) => `Type this command: ${t}?`, 'command') : safe();
+  }
+  if (c.platform === 'windows') {
+    const text = String(action.text || '');
+    if (inCommandBox(c)) return isFolderPath(text) ? safe() : boxCommandRisk(text, (t) => `Type this command: ${t}?`);
+    if (startsLikeProgram(text) && /[\r\n]/.test(text)) return boxCommandRisk(text, (t) => `Type this command: ${t}?`);
   }
   if (messaging(c) && /[\r\n]/.test(action.text || '')) return ask('it sends', `Send this in ${c.app?.name || 'this app'}?`);
   return null;
@@ -466,6 +504,7 @@ function baseRisk(action, c) {
     case 'open_file': {
       const clean = String(action.path).replace(/\/+$/, '');
       if (isSecretPath(clean, c.platform)) return never('that file holds keys or passwords');
+      if (c.platform === 'windows' && String(normPath(clean, 'windows')).startsWith('//')) return ask('it is on another computer', `Open "${base(clean.replace(/\\/g, '/'))}"? It is on another computer.`);
       if (installerFiles(c.platform).test(clean)) return ask('it can install or run things', `Open "${base(clean)}"? It can install or run things.`);
       if (!/\.[A-Za-z0-9]{1,8}$/.test(base(clean))) return ask('it may be a program', `Open "${base(clean)}"? It may be a program.`);
       return safe();
@@ -479,6 +518,11 @@ const CONTEXT_CHECKED = ['click', 'long_press', 'toggle', 'pick', 'click_at'];
 
 function riskOf(action, ctx = {}) {
   const c = { app: null, title: '', target: null, dialog: '', exists: false, secure: false, risky: false, ...ctx, platform: rules.platformOf(ctx.platform) };
+  // A Store app behind ApplicationFrameHost (Settings, Windows Security, the Store...) is judged as the app it is.
+  if (c.platform === 'windows' && lower(c.app?.id) === 'applicationframehost.exe') {
+    const id = rules.uwpHostId(c.title, c.app?.name);
+    if (id) c.app = { ...c.app, id };
+  }
   const r = baseRisk(action, c);
   if (r.risk === 'safe') {
     const key = action.type === 'keys' ? action.combo.toLowerCase().split('+').pop().trim() : '';

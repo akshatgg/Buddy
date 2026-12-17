@@ -205,6 +205,7 @@ class PhoneHands(
         if (risk.level == RiskLevel.ASK && options.approved != risk.question) {
             return ActResult(false, "needs_approval", "I need a yes first: ${risk.question}", question = risk.question)
         }
+        screen.watch() // from here on, what changes counts for this act's settle
         val done = try {
             doAct(action, observation)
         } catch (e: BuddyError) {

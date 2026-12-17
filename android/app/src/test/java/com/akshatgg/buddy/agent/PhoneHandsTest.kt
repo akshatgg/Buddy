@@ -53,6 +53,7 @@ class PhoneHandsTest {
         override suspend fun screenshot(maxEdge: Int): ShotResult { calls += "shot $maxEdge"; return if (maxEdge >= 4096) fullShot else shot }
         override suspend fun settle(pkg: String?, timeoutMs: Long, quietMs: Long): Settled { settles += pkg to timeoutMs; return settled }
         override suspend fun coverAt(point: ScreenPoint): Cover? { calls += "cover ${point.x},${point.y}"; return cover(point) }
+        override suspend fun watch() { calls += "watch" }
         override val tookOver: Flow<TookOver> = emptyFlow()
     }
 
@@ -345,6 +346,27 @@ class PhoneHandsTest {
         assertEquals("opened YouTube", r.note)
         assertEquals(listOf("YouTube"), opened)
         assertEquals(null to 4000L, screen.settles.last()) // any app: the one that opened is not the one that was in front
+    }
+
+    @Test fun theScreenIsWatchedFromBeforeEveryActSoThatOpeningAnAppIsWaitedForNotSkipped() = runTest {
+        val o = hands.observe(false)
+        screen.calls.clear()
+        act(Action("open_app", name = "YouTube"), o)
+        assertEquals(listOf("watch"), screen.calls) // the open goes through the apps' opener, not the hands: the mark is made before it
+        screen.calls.clear()
+        act(Action("open_url", url = "https://example.com"), o)
+        act(Action("open_settings", page = "wifi"), o)
+        assertEquals(listOf("watch", "watch"), screen.calls)
+        screen.calls.clear()
+        act(Action("click", id = "e1"), o)
+        assertEquals(listOf("watch", "act 7 e1 PRESS null"), screen.calls) // marked first, then done, then settled
+    }
+
+    @Test fun anActThatIsRefusedIsNotWatched() = runTest {
+        val o = hands.observe(false)
+        screen.calls.clear()
+        act(Action("open_url", url = "javascript:alert(1)"), o)
+        assertTrue(screen.calls.none { it == "watch" })
     }
 
     @Test fun anAppThatIsNotThereOrIsUnsureIsSaidInThePhonesWords() = runTest {

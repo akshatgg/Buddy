@@ -147,6 +147,7 @@ class ServiceHands(
 
     override suspend fun tree(maxNodes: Int): AgentTree {
         if (closed) throw off()
+        before = null // a mark left from an act that was never settled must not make the next settle end at once
         val prepared = withContext(Dispatchers.Main) { prepare() }
         // A password manager's windows are not walked at all: the check is before the walk, not after it (what is not read cannot be kept).
         val labels = HashMap<String, String>()
@@ -752,6 +753,10 @@ class ServiceHands(
     }
 
     // ----- settling -----
+
+    override suspend fun watch() {
+        onHands { before = Before(log.mark(), readState()) }
+    }
 
     private fun beginAct() {
         guess.actStarted()

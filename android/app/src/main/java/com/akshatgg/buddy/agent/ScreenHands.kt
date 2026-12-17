@@ -173,6 +173,13 @@ interface ScreenHands {
      */
     suspend fun coverAt(point: ScreenPoint): Cover? = null
 
+    /**
+     * Starts watching for changes now: the next `settle` counts what happens after this, whatever came before. Called before an act that
+     * these hands do not do themselves (opening an app or a link, a settings page) and before every other, so that a mark left over from an
+     * act that was never settled cannot make the wait for a newly opened app end at once.
+     */
+    suspend fun watch() {}
+
     /** Back, Home, Recents, the notification shade or Quick Settings. False when the phone did not do it. */
     suspend fun global(action: GlobalAction): Boolean
 

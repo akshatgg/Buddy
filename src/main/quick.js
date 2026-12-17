@@ -7,7 +7,7 @@
 
 const { riskOf, isPasswordApp } = require('../../shared/agent/safety');
 const {
-  parseQuick, parseCommands, siteFor, searchUrl, clampVolume, SITES,
+  parseQuick, parseCommands, siteFor, searchUrl, clampVolume, SITES, AGAIN_MS,
 } = require('../../shared/quick-parse');
 const { ROLE_NAMES } = require('./agent/mac-hands');
 
@@ -21,7 +21,6 @@ const MEDIA_SPEC = {
 };
 
 const PROTECTED_QUIT = new Set(['Buddy', 'Finder']);
-const AGAIN_MS = 15_000;
 const BROWSER_NAME = /^(safari|google chrome|chrome|arc|firefox|microsoft edge|brave browser|opera|vivaldi|chromium|orion|zen|dia|comet|duckduckgo)\b/i;
 
 function volumeScript(cmd) {

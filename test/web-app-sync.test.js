@@ -53,6 +53,28 @@ test('the instant-command parser, made into an ES module, answers every case as 
   assert.deepStrictEqual(quick.KEY_NAMES, node.KEY_NAMES);
 });
 
+test('the voice words, early gate and voice ranking, made into ES modules, answer as they do in Node', async () => {
+  const url = (file) => pathToFileURL(path.join(TO, 'shared', file)).href;
+  const words = await import(url('voice-words.js'));
+  const nodeWords = require('../shared/voice-words');
+  assert.deepStrictEqual(Object.keys(words).sort(), Object.keys(nodeWords).sort());
+  for (const [text, verb] of [['yes send it', 'send'], ['haan bhej do', 'send'], ['no, send it', 'send'], ['call karo', 'call'], ['[unk]', 'call']]) {
+    assert.strictEqual(words.heardWords(text, verb), nodeWords.heardWords(text, verb), text);
+  }
+  assert.deepStrictEqual(words.spokenLines([{ type: 'buddy', say: 'Okay!', text: 'x' }]), nodeWords.spokenLines([{ type: 'buddy', say: 'Okay!', text: 'x' }]));
+  assert.deepStrictEqual((await import(url('voice-model.js'))).VOICE_MODEL, require('../shared/voice-model').VOICE_MODEL);
+  const { default: VoiceEarly } = await import(url('voice-early.js'));
+  const early = require('../src/renderer/panel/voice-early');
+  assert.deepStrictEqual(Object.keys(VoiceEarly).sort(), Object.keys(early).sort());
+  assert.strictEqual(VoiceEarly.PAUSE_MS, early.PAUSE_MS);
+  assert.strictEqual(typeof VoiceEarly.createEarlyGate({}).feed, 'function');
+  const voices = await import(url('voices.js'));
+  const nodeVoices = require('../src/main/voices');
+  const list = [{ name: 'Daniel', lang: 'en-GB' }, { name: 'Rishi', lang: 'en-IN' }, { name: 'Zarvox', lang: 'en-US' }, { name: 'Samantha', lang: 'en-US' }];
+  assert.deepStrictEqual(voices.rankVoices(list), nodeVoices.rankVoices(list));
+  assert.deepStrictEqual(voices.bestVoice(list), nodeVoices.bestVoice(list));
+});
+
 test('the AI providers, made into ES modules, are the same four, and talk to the provider as in Node', async () => {
   const providers = await import(pathToFileURL(path.join(TO, 'shared', 'providers', 'index.js')).href);
   const node = require('../shared/providers');

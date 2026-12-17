@@ -28,6 +28,18 @@ test('shared.json holds every tone, the three system prompts and the refusals, a
   assert.deepEqual(s.providers.map((p) => p.id), PROVIDER_IDS);
 });
 
+test('shared.json holds what the parser reads, for the Kotlin port: the sites, the key names, how a chain is split', () => {
+  const { quick } = buildShared();
+  assert.deepEqual(quick.sites, require('../shared/quick-parse').SITES);
+  assert.deepEqual(quick.keys.names, [...require('../shared/keys').KEY_NAMES]);
+  assert.deepEqual(quick.keys.modifiers, require('../shared/keys').KEY_MODIFIERS);
+  const split = new RegExp(quick.multiSplit.source, quick.multiSplit.flags);
+  assert.deepEqual('open a and b, then c'.split(split), 'open a and b, then c'.split(require('../shared/quick-parse').MULTI_SPLIT_RE));
+  assert.deepEqual(quick.notInAChain, ['ui', 'again']);
+  assert.equal(quick.maxChain, 4);
+  assert.equal(quick.againMs, 15000);
+});
+
 test('shared.json holds the chat: its system prompt, kinds, limits and refusals, as buildPrompt makes them', () => {
   const { chat } = buildShared();
   assert.equal(chat.system, prompts.buildPrompt('chat', { message: 'x' }).system);
@@ -104,7 +116,7 @@ test('quick-cases.json is up to date, and holds every case the parser must answe
   assert.ok(cases.chains.length >= 30 && cases.chains.some((c) => c.expected?.length === 4) && cases.chains.some((c) => c.expected === null));
   for (const { text, names, expected } of cases.chains) assert.deepEqual(parseCommands(text, names), expected, text);
   assert.ok(cases.cases.some((c) => c.expected === null) && cases.cases.some((c) => c.names.length) && cases.cases.some((c) => c.expected?.kind === 'ui'));
-  assert.deepEqual(Object.keys(cases).sort(), ['cases', 'chains', 'keys', 'multiSplit', 'notInAChain', 'note', 'sites']);
+  assert.deepEqual(Object.keys(cases).sort(), ['againMs', 'cases', 'chains', 'keys', 'maxChain', 'multiSplit', 'notInAChain', 'note', 'sites']);
   assert.equal(cases.sites.instagram.url, 'https://www.instagram.com');
   assert.ok(cases.keys.names.includes('enter') && cases.keys.modifiers.includes('cmd'));
 });

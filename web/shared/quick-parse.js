@@ -636,7 +636,7 @@ function parseCommands(text, names = []) {
   if (single) return [single];
 
   const parts = s.split(MULTI_SPLIT_RE).map((part) => part.trim());
-  if (parts.length < 2 || parts.length > 4 || parts.some((part) => !part)) return null;
+  if (parts.length < 2 || parts.length > MAX_CHAIN || parts.some((part) => !part)) return null;
   const first = parseCleaned(parts[0]);
   if (!first || NOT_IN_A_CHAIN.has(first.kind)) return null;
   const commands = [first];
@@ -651,8 +651,10 @@ function parseCommands(text, names = []) {
 
 // A chain of asks is for the AI when any one of them is one of these kinds.
 const NOT_IN_A_CHAIN = new Set(['ui', 'again']);
+const MAX_CHAIN = 4; // the most commands in one request
+const AGAIN_MS = 15_000; // "again" repeats the last scroll, volume or media act this long after it
 
 module.exports = {
-  parseQuick, parseCommands, parseCleaned, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN,
+  parseQuick, parseCommands, parseCleaned, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN, MAX_CHAIN, AGAIN_MS,
   KEY_NAMES, KEY_MODIFIERS,
 };

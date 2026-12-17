@@ -5359,5 +5359,7 @@
   "notInAChain": [
     "ui",
     "again"
-  ]
+  ],
+  "maxChain": 4,
+  "againMs": 15000
 }

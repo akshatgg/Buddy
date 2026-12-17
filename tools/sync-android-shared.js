@@ -120,6 +120,18 @@ function refusal(action, input) {
   throw new Error(`buildPrompt(${action}) did not refuse`);
 }
 
+/** The lists and limits the parser reads, as JSON (JavaScript patterns, as with memoryRules.patterns). */
+function quickConstants() {
+  return {
+    sites: quickParse.SITES,
+    keys: { names: [...quickParse.KEY_NAMES], modifiers: quickParse.KEY_MODIFIERS },
+    multiSplit: { source: quickParse.MULTI_SPLIT_RE.source, flags: quickParse.MULTI_SPLIT_RE.flags },
+    notInAChain: [...quickParse.NOT_IN_A_CHAIN],
+    maxChain: quickParse.MAX_CHAIN,
+    againMs: quickParse.AGAIN_MS,
+  };
+}
+
 function buildShared() {
   const write = {};
   for (const tone of Object.keys(prompts.TONES)) write[tone] = prompts.buildPrompt('write', { instruction: 'x', tone }).system;
@@ -182,6 +194,8 @@ function buildShared() {
       // JavaScript patterns: the app reads \d as 0-9 and \b by ASCII letters and digits, as JavaScript does.
       patterns: Object.fromEntries(Object.entries(memoryRules.PATTERNS).map(([name, re]) => [name, { source: re.source, flags: re.flags }])),
     },
+    // What the instant-command parser reads (shared/quick-parse.js): QuickParse.kt starts from these lists, and quick-cases.json checks it.
+    quick: quickConstants(),
     // What Buddy knows, kept with the account (shared/memory-sync.js): the app's MemorySync.kt follows its rules.
     memorySync: { maxOps: memorySync.MAX_OPS, maxGone: memorySync.MAX_GONE },
   };
@@ -351,11 +365,7 @@ function buildQuickCases() {
     cases: QUICK_CASES.map(({ family, text, names, expected }) => ({ family, text, names, expected })),
     // parseCommands: the commands of a whole request in order (a chain of two to four), or null when it is for the AI.
     chains: QUICK_CHAINS.map(({ text, names, expected }) => ({ text, names, expected })),
-    sites: quickParse.SITES,
-    keys: { names: [...quickParse.KEY_NAMES], modifiers: quickParse.KEY_MODIFIERS },
-    // JavaScript pattern, as with memoryRules.patterns.
-    multiSplit: { source: quickParse.MULTI_SPLIT_RE.source, flags: quickParse.MULTI_SPLIT_RE.flags },
-    notInAChain: [...quickParse.NOT_IN_A_CHAIN],
+    ...quickConstants(),
   };
 }
 

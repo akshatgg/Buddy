@@ -137,12 +137,14 @@ const VoiceEarly = (() => {
    * 🎤 tapped while it listened ('tap'), the held key let go ('release'), the panel hidden or opened again meanwhile
    * ('hidden', 'reopened'), or the person's own cancel (Esc, ✕, typing, ↩, Settings). Only that last kind throws words
    * away, and only because the person asked. Answers { send, say }: whether to write it down and send it, and when
-   * nothing is sent after a tap or a release, 'nothing': say so, never end in silence. `heardAny` is for a tap or
+   * nothing is sent after a tap or a release, 'nothing' (after the microphone went away, 'mic'): say so, never end in silence. `heardAny` is for a tap or
    * release: some voice, if less than a whole word's worth.
    */
   function endOf(why, { heardVoice = false, heardAny = false } = {}) {
     if (['cancel', 'typing', 'close', 'settings'].includes(why)) return { send: false, say: null };
     if (heardVoice) return { send: true, say: null };
+    // The microphone went away (unplugged, a headset changing profile) before anything was heard: that is said too.
+    if (why === 'mic-lost') return { send: false, say: 'mic' };
     if (why === 'tap' || why === 'release') return heardAny ? { send: true, say: null } : { send: false, say: 'nothing' };
     return { send: false, say: null };
   }

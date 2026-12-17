@@ -503,7 +503,7 @@ function record(stream) {
   // The microphone went away (unplugged): what was said so far is sent, as when they stop talking.
   for (const track of stream.getAudioTracks()) {
     track.addEventListener('ended', () => {
-      if (listen === rec) finishListening('done');
+      if (listen === rec) finishListening('mic-lost');
     });
   }
   rec.timer = setTimeout(() => look(rec), LEVEL_EVERY_MS);
@@ -605,6 +605,7 @@ async function finishListening(why) {
     rec.early.cancel();
     setVoice('idle');
     if (verdict.say === 'nothing') showSendError(VOICE_WORDS.notCaught);
+    else if (verdict.say === 'mic') showSendError(VOICE_WORDS.micFailed);
     return;
   }
 

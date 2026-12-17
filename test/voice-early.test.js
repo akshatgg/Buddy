@@ -225,6 +225,9 @@ test('endOf: what to do for each way a listening ends', () => {
   assert.deepStrictEqual(endOf('tap', { heardVoice: false, heardAny: true }), { send: true, say: null });
   assert.deepStrictEqual(endOf('tap', { heardVoice: false, heardAny: false }), { send: false, say: 'nothing' });
   assert.deepStrictEqual(endOf('release', { heardVoice: false, heardAny: false }), { send: false, say: 'nothing' });
+  // the microphone went away: what was said still goes; with nothing heard, it says so
+  assert.deepStrictEqual(endOf('mic-lost', { heardVoice: true }), { send: true, say: null });
+  assert.deepStrictEqual(endOf('mic-lost', { heardVoice: false }), { send: false, say: 'mic' });
   // the panel went away under the listening: what was said is still sent when a voice was heard
   assert.deepStrictEqual(endOf('hidden', { heardVoice: true }), { send: true, say: null });
   assert.deepStrictEqual(endOf('hidden', { heardVoice: false }), { send: false, say: null });

@@ -252,4 +252,4 @@ function parseSteps(text, { abilities, max = MAX_BATCH, grid = false } = {}) {
   return { steps, dropped, error };
 }
 
-module.exports = { ACTION_TYPES, FILE_OPS, SCROLL_DIRS, STEP_LIMITS, MAC_ABILITIES, V2_ONLY, BATCH_ENDERS, MAX_BATCH, parseStep, parseSteps, createStepReader, describe };
+module.exports = { ACTION_TYPES, FILE_OPS, SCROLL_DIRS, STEP_LIMITS, MAC_ABILITIES, V2_ONLY, BATCH_ENDERS, MAX_BATCH, NO_STEPS, parseStep, parseSteps, createStepReader, describe };

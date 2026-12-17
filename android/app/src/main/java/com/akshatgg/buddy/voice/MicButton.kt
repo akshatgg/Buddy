@@ -31,9 +31,10 @@ import kotlinx.coroutines.launch
 private fun noMicrophone() = BuddyError("no_microphone", "Buddy needs the microphone to hear you. Allow it in Settings.")
 
 /**
- * What the 🎤 button's presses do, in plain Kotlin so that it is tested on the JVM: 🎤 starts recording, and with it
- * the 60 s stop; ■ stops; leaving the screen cancels. The words it hears start a spoken chat when nothing is typed (PanelModel.voiceWords). The words go to `onWords`, a failure to `onError`; a dropped step
- * says nothing.
+ * What the 🎤 button's presses do, in plain Kotlin so that it is tested on the JVM: 🎤 starts listening, which then ends by
+ * itself when the person stops talking (or after 60 s); ■ (🎤 tapped again) stops AND sends; leaving the screen (closed, back,
+ * stopped behind another app) cancels and sends nothing. The words it hears start a spoken chat when nothing is typed
+ * (PanelModel.voiceWords). The words go to `onWords`, a failure to `onError`; a dropped step says nothing.
  */
 class MicPresses(
     private val voice: Voice,
@@ -41,33 +42,28 @@ class MicPresses(
     private val onWords: (String) -> Unit,
     private val onError: (BuddyError) -> Unit,
 ) {
-    private var limit: Job? = null // the 60 s stop of the recording now
+    private var listening: Job? = null // the listening and writing down now
 
     /** 🎤, with the microphone allowed. */
     fun talk() {
-        step {
+        if (listening?.isActive == true) return
+        listening = step {
             voice.start()
-            limit = step { voice.stopAtLimit() }
-            null
+            voice.listen()
         }
     }
 
-    /**
-     * ■. Only while recording: when the 60 s stop has just begun (the button not yet turned into the spinner), the
-     * press is let go of, and the words come from that stop, which goes on.
-     */
+    /** ■: only while listening. The person is done: what was said is written down and sent (never thrown away). */
     fun stop() {
         if (voice.state.value != VoiceState.Recording) return
-        limit?.cancel()
-        limit = null
-        step { voice.stop() }
+        voice.stop()
     }
 
-    /** The screen went away: the microphone stops and nothing is sent. */
+    /** The screen went away (closed, back, or stopped behind another app): the microphone stops and nothing is sent. */
     fun leave() {
-        limit?.cancel()
-        limit = null
         voice.cancel()
+        listening?.cancel()
+        listening = null
     }
 
     private fun step(block: suspend () -> String?): Job = scope.launch {
@@ -80,8 +76,8 @@ class MicPresses(
 }
 
 /**
- * 🎤 in the box: press to talk, ■ to stop (or it stops by itself at 60 s), a small spinner while the words are written
- * down; they go to `onWords`, for the box. The first press asks for the microphone. Leaving the screen (closed, or only
+ * 🎤 in the box: press to talk, ■ to stop and send (it also stops by itself when you stop talking, or at 60 s), a small
+ * spinner while the words are written down; they go to `onWords`, for the box. The first press asks for the microphone. Leaving the screen (closed, or only
  * stopped behind another app) stops at once and sends nothing. `onPress` is told when 🎤 is pressed.
  */
 @Composable

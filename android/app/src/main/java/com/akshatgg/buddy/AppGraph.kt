@@ -68,7 +68,6 @@ import com.akshatgg.buddy.voice.AudioRecordSource
 import com.akshatgg.buddy.voice.Ears
 import com.akshatgg.buddy.voice.KeyguardLock
 import com.akshatgg.buddy.voice.Lock
-import com.akshatgg.buddy.voice.MediaRecorderRecorder
 import com.akshatgg.buddy.voice.PhoneTalkBack
 import com.akshatgg.buddy.voice.TalkBack
 import com.akshatgg.buddy.voice.TtsSpeaker
@@ -131,10 +130,22 @@ class AppGraph(
     /** Whether Android may block Buddy can type for you until restricted settings are allowed (mayBeRestricted). */
     val lookMayBeBlocked: Boolean by lazy { mayBeRestricted(Build.VERSION.SDK_INT, context.installer()) }
 
-    /** A Voice for a screen with a 🎤: the microphone recorded into the app's cache, written down by Buddy's server. */
-    val voiceFactory: (Context) -> Voice = { c ->
-        Voice(MediaRecorderRecorder(c), { cloud.transcribe(it) }, { cloud.voiceOn() }, c.cacheDir, mood = BubbleBus::mood)
-    }
+    /** A Voice for a screen with a 🎤: PCM from the microphone in memory, written down by Buddy's server (voice/Voice.kt). */
+    private fun newVoice(early: Boolean) =
+        Voice(
+            mic = { AudioRecordSource() },
+            transcribe = { audio, mime -> cloud.transcribe(audio, mime) },
+            voiceOn = { cloud.voiceOn() },
+            mood = BubbleBus::mood,
+            early = early,
+            mayEarly = { settings.buddyOn },
+        )
+
+    /** The Fix sheet's and Claude mode's 🎤: no early writing down (what is said goes to Claude, or a box to edit). */
+    val voiceFactory: (Context) -> Voice = { newVoice(early = false) }
+
+    /** The panel's 🎤: also writes down early while the person pauses (voice/VoiceEarly.kt). */
+    val panelVoiceFactory: (Context) -> Voice = { newVoice(early = true) }
 
     /**
      * Buddy's voice and ears for a spoken chat (voice/TalkBack.kt): TextToSpeech, and yes or no on the phone. The model
@@ -159,6 +170,7 @@ class AppGraph(
             spotters = { spotters.get() },
             missing = { shared.voiceModelMissing }, // words the model lacks: not offered, and the server hears the answer too
             transcribe = { audio, mime -> cloud.transcribe(audio, mime) },
+            mayEarly = { settings.buddyOn }, // a request is written down early only while Buddy is on
         )
         PhoneTalkBack(speaker, ears, voiceModel, { audio, mime -> cloud.transcribe(audio, mime) },
             warm = { scope.launch(Dispatchers.Default) { spotters.warm() } })

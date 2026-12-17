@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -78,6 +79,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akshatgg.buddy.BuildConfig
+import com.akshatgg.buddy.R
 import com.akshatgg.buddy.account.User
 import com.akshatgg.buddy.ai.aiSection
 import com.akshatgg.buddy.store.AppSettings
@@ -405,9 +407,9 @@ private fun LookRow(on: Boolean, turnOn: () -> Unit, turnOff: () -> Unit) {
             Text("Buddy can type for you")
             Text(
                 if (on) {
-                    "On. Buddy reads or writes only the box you ask it about, or the one you type @buddy in."
+                    "On. Buddy reads or writes only the box you ask it about, or the one you type @buddy in. With \"Use my phone for me\" on, it also reads and uses your apps, but only for a job you asked it to do."
                 } else {
-                    "Lets Buddy put its text into the box you are typing in, read that box when you ask or type @buddy, and look at it."
+                    "Lets Buddy put its text into the box you are typing in, read that box when you ask or type @buddy, and look at it. When you ask Buddy to do something on your phone (Use my phone for me), it also reads the screen and taps and types in your apps for you."
                 },
                 color = Buddy.colors.muted,
                 style = MaterialTheme.typography.bodySmall,
@@ -573,17 +575,11 @@ private fun UnlockHelp(openAppInfo: () -> Unit) {
 private fun LookDisclosure(mayBeBlocked: Boolean, proceed: () -> Unit, dismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text("Buddy can type for you") },
+        title = { Text("Buddy can see and use your phone") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                "Buddy uses Android's Accessibility to see where the box you are typing in is, so that the head can look " +
-                    "at it; to read the text in that box only when you ask Buddy to fix it; and to put Buddy's text into it " +
-                    "when you ask. With Fix where I type on, it also looks at what you type in a box (never a password " +
-                    "box), only to spot @buddy; when you type it, Buddy sends only that paragraph to the AI and puts the " +
-                    "new text in its place. It reads nothing else, and nothing is kept or sent anywhere except with your " +
-                    "question, or the paragraph you tagged, to the AI.",
-                )
+                // The same words as Android shows under the service in its Accessibility settings (look_service.xml).
+                Text(stringResource(R.string.look_service_description))
                 Text(lookSteps(mayBeBlocked), fontWeight = FontWeight.Medium)
             }
         },

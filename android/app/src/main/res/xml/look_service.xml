@@ -1,16 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Buddy can type for you (bubble/LookService.kt): the text box events of every app, the right to ask where a box is
-     on the screen and, when the chat asks, to read or set its text; with Fix where I type on, the text a box changes to,
-     looked at only for "@buddy" (typeWindowContentChanged: some apps' own boxes say a new text only that way).
-     flagRetrieveInteractiveWindows: the box is in the app
-     under Buddy's panel, which is not the active window while the panel is open. Nothing is spoken or shown by Android
-     for it.
-     flagReportViewIds: Buddy finds WhatsApp's chat name and Send by their ids (message/WhatsAppScreen.kt). -->
+<!-- Buddy's Accessibility service (bubble/LookService.kt, agent/ServiceHands.kt). It has two jobs.
+     Typing help: the text box events of every app, the right to ask where a box is on the screen and, when the chat
+     asks, to read or set its text; with Fix where I type on, the text a box changes to, looked at only for "@buddy"
+     (typeWindowContentChanged: some apps' own boxes say a new text only that way).
+     The agent's hands, only while "Use my phone for me" is on and the person asked Buddy to do something: read the
+     screen of the app in front (canRetrieveWindowContent, flagRetrieveInteractiveWindows: its dialogs, menus and the
+     notification shade are windows of their own), tap, swipe and long press (canPerformGestures), take pictures of the
+     screen (canTakeScreenshot, Android 11 and newer), and wait for the screen to settle after an act
+     (typeWindowStateChanged, typeWindowContentChanged, typeWindowsChanged, typeViewScrolled, typeViewFocused) and guess
+     that the person took over (typeViewClicked, typeViewLongClicked, typeViewTextChanged). Of events it keeps only the kind,
+     the app and the time, in memory; never what they say. Nothing is read or done unless Buddy's own code asks.
+     flagRetrieveInteractiveWindows: the box is in the app under Buddy's panel, which is not the active window while the
+     panel is open; and the agent reads more than one window. Nothing is spoken or shown by Android for it.
+     flagReportViewIds: Buddy finds WhatsApp's chat name and Send by their ids (message/WhatsAppScreen.kt), and tells
+     one thing on the screen from another by it.
+     isAccessibilityTool stays false: Buddy is not an accessibility tool for people with a disability, and saying so
+     would be untrue. It is installed from GitHub (never Play, which allows this service only for accessibility tools);
+     from Android 13 the person must allow restricted settings for it once, in Buddy's App info (the welcome steps say how).
+     Changing a capability here can make Android switch the service off after an update: Buddy then asks to turn it on again.
+     The words the person reads before turning it on are look_service_description (strings.xml), also shown by Settings'
+     disclosure; the KDoc of LookService says the same. Keep the three alike. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeViewFocused|typeViewTextChanged|typeViewTextSelectionChanged|typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityEventTypes="typeViewFocused|typeViewTextChanged|typeViewTextSelectionChanged|typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeViewLongClicked|typeViewScrolled|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds"
+    android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
     android:description="@string/look_service_description"
     android:isAccessibilityTool="false"
     android:notificationTimeout="100" />

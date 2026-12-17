@@ -136,10 +136,14 @@ class WakeListenerTest {
     }
 
     @Test fun aPhraseInTheMiddleOrNotSureEnoughDoesNotWake() = runTest {
-        val mic = FakeMic(voice(10))
+        // A real word before the phrase, three [unk], a long [unk] (all more than a breath), and a phrase not sure enough.
+        fun word(w: String, start: Float, end: Float, conf: Float = 0.9f) = """{"word":"$w","conf":$conf,"start":$start,"end":$end}"""
+        fun said(vararg parts: String) = """{"text":"x","result":[${parts.joinToString(",")}]}"""
+        val mic = FakeMic(voice(12))
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(
-            2 to hey("[unk]" to 0.5f, "hey" to 1.0f, "rahul" to 1.5f),
-            5 to hey("[unk]" to 0.5f, "buddy" to 1.0f),
+            2 to said(word("call", 0.2f, 0.5f), word("hey", 0.6f, 1.0f), word("rahul", 1.0f, 1.5f)),
+            4 to said(word("[unk]", 0f, 0.1f), word("[unk]", 0.1f, 0.2f), word("[unk]", 0.2f, 0.3f), word("hey", 0.4f, 0.8f), word("buddy", 0.8f, 1.2f)),
+            6 to said(word("[unk]", 0f, 0.9f), word("hey", 0.9f, 1.2f), word("buddy", 1.2f, 1.5f)),
             8 to hey("hey" to 1.0f, "rahul" to 1.5f, conf = 0.3f),
         ), "")))
         val events = ArrayList<WakeEvent>()
@@ -147,6 +151,17 @@ class WakeListenerTest {
         runCurrent()
         job.cancel()
         assertTrue(events.isEmpty())
+    }
+
+    @Test fun aBreathBeforeThePhraseIsLetBy() = runTest {
+        // One short [unk] (0.3 s) before "hey buddy": the shared rule lets up to two, 0.6 s in all (VoiceWordsTest has the rest).
+        val mic = FakeMic(voice(21) + quiet(20))
+        val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to hey("[unk]" to 0.5f, "hey" to 1.0f, "buddy" to 1.5f)), "")))
+        val events = ArrayList<WakeEvent>()
+        val job = collect(WakeListener({ mic }, spotters, RAHUL), events)
+        runCurrent()
+        job.cancel()
+        assertTrue(events[0] is WakeEvent.Woke)
     }
 
     @Test fun nothingAfterTheWakeIsARequestWithNoRecording() = runTest {

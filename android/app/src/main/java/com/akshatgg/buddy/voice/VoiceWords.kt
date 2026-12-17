@@ -165,6 +165,8 @@ object VoiceWords {
 
     // The wake phrases ("Hey Buddy", "Hey <name>"): the device listens for them all the time.
     const val WAKE_FLOOR = 0.6f // each word of the phrase must be at least this sure
+    const val WAKE_LEADING_UNK = 2 // a breath or noise before the phrase may be this many [unk] ...
+    const val WAKE_LEADING_UNK_SEC = 0.6f // ... this long in all (more is talk, and the phrase in the middle of it is no wake)
     const val REQUEST_QUIET_MS = 1_200L
     const val REQUEST_NOTHING_MS = 8_000L
     const val REQUEST_MAX_MS = 20_000L
@@ -205,16 +207,24 @@ object VoiceWords {
     fun wakeNameHeard(name: String, missing: Set<String>): Boolean = wakePhrases(name, missing).size > 1
 
     /**
-     * Whether the result starts with one of the phrases: its words first, in order, each at least `floor` sure. The longest
-     * phrase that matches wins .
+     * Whether the result starts with one of the phrases: its words first, in order, each at least `floor` sure. A breath or
+     * noise before it ([unk] first, up to WAKE_LEADING_UNK and WAKE_LEADING_UNK_SEC long in all) is let by; a real word or
+     * more talk before it is not a wake. The longest phrase that matches wins.
      */
     fun wakeFrom(said: VoskSaid, phrases: List<String>, floor: Float): Wake? {
         val got = said.words
+        var k = 0 // leading [unk]
+        var leadSec = 0f
+        while (k < got.size && got[k].word == "[unk]") {
+            leadSec += maxOf(0f, got[k].end - got[k].start)
+            k += 1
+        }
+        if (k > WAKE_LEADING_UNK || leadSec > WAKE_LEADING_UNK_SEC + 1e-4f) return null
         for (phrase in phrases.sortedByDescending { p -> p.split(' ').count { it.isNotEmpty() } }) {
             val want = phrase.split(' ').filter { it.isNotEmpty() }
-            if (want.isEmpty() || got.size < want.size) continue
-            if (want.indices.all { i -> got[i].word == want[i] && got[i].conf >= floor }) {
-                return Wake(got[want.size - 1].end, got.size > want.size, want.joinToString(" "), got[0].start)
+            if (want.isEmpty() || got.size < k + want.size) continue
+            if (want.indices.all { i -> got[k + i].word == want[i] && got[k + i].conf >= floor }) {
+                return Wake(got[k + want.size - 1].end, got.size > k + want.size, want.joinToString(" "), got[k].start)
             }
         }
         return null

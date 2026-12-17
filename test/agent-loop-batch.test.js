@@ -147,7 +147,7 @@ test('no visible change: the step counts as done, the batch ends and the AI is t
   assert.deepStrictEqual(s.b.inputs[1].log, [
     '1. click e2 → ok, no change',
     'No change on the screen after click e2. Check the target, or try another control.',
-    '(1 more step not run: the screen changed)',
+    '(1 more step not run: a step changed nothing)',
   ]);
   assert.strictEqual(s.b.inputs[2].note, 'Your last step changed nothing; look again before done.');
   assert.strictEqual(r.end, 'done');
@@ -512,4 +512,94 @@ test('grid also works with the one-step reply: converted before the hands, 0-100
   assert.match(s.b.inputs[2].note, /0-1000/);
   assert.strictEqual(s.b.inputs[0].coords, 'grid');
   assert.ok(!('format' in s.b.inputs[0]));
+});
+
+// --- review fixes ---
+
+test('a step does not start after the person took over', async () => {
+  const s = streamJob([
+    async (opts) => {
+      opts.onText(`${S({ type: 'type', text: 'one' })}\n`);
+      await until(() => s.hands.acts.length === 1, 'the first step');
+      await tick(); await tick();
+      s.j.pause();
+      opts.onText(`${S({ type: 'type', text: 'two' })}\n`);
+      await tick(); await tick();
+      return '';
+    },
+    (opts) => pour(opts, [S({ type: 'done', summary: 'ok' })]),
+  ]);
+  const g = { async ask() { return 'no'; }, async askUser() { return null; }, async handover() { return true; } };
+  s.j = createAgentJob({ goal: 'x', brain: s.b, hands: s.hands, gate: g, limits: LIMITS, format: 2, sleep: async () => {} });
+  const r = await s.j.run();
+  assert.deepStrictEqual(s.hands.acts.map((a) => a.text), ['one']);
+  assert.strictEqual(r.end, 'done');
+  assert.strictEqual(s.b.inputs[1].log.at(-1), '(1 more step not run: the person took over)');
+  const early = job({ replies: [() => { early.j.pause(); return lines(act({ type: 'type', text: 'a' })); }, done()], handovers: [true] });
+  await early.j.run();
+  assert.strictEqual(early.hands.acts.length, 0, 'taken over while the AI wrote: not even the first step starts');
+  assert.strictEqual(early.g.asked[0][0], 'handover');
+});
+
+test('typing with no id reads the screen again, so a password box reached by an earlier step is refused', async () => {
+  const els = [el('e1', 'password-field', 'Password'), el('e2', 'textfield', 'User'), el('e3', 'button', 'Log in'), el('e4', 'link', 'Help'), el('e5', 'link', 'Forgot')];
+  const screens = { login: { title: 'Login', focused: 'e2', elements: els }, inPassword: { title: 'Login', focused: 'e1', secureFocused: true, elements: els } };
+  const s = job({ screens, start: 'login', moves: { 'login:focus:e1': 'inPassword' }, replies: [lines(act({ type: 'focus', id: 'e1' }), act({ type: 'type', text: 'hunter2' })), done()] });
+  await s.j.run();
+  assert.deepStrictEqual(s.hands.acts.map((a) => a.type), ['focus']);
+  assert.match(s.b.inputs[1].log[1], /type "hunter2" → not allowed: I don't type into password fields/);
+});
+
+test('a look, a wait or a fresh picture clears "no change", so done after it is believed', async () => {
+  for (const between of [act({ type: 'look' }), act({ type: 'wait', ms: 1 })]) {
+    const s = job({ results: (a) => (a.type === 'click' ? { changed: false } : {}), replies: [lines(act({ type: 'click', id: 'e2' })), lines(between), done()] });
+    const r = await s.j.run();
+    assert.strictEqual(r.end, 'done', between.action?.type ?? between.type);
+    assert.strictEqual(s.b.inputs.length, 3);
+    assert.ok(!s.b.inputs[2].note);
+  }
+  const poor = { poor: { elements: [el('e1', 'button', 'Go')] } }; // a poor tree: a picture comes with every turn
+  const s = job({ screens: poor, start: 'poor', results: (a) => (a.type === 'click' ? { changed: false } : {}), replies: [lines(act({ type: 'click', id: 'e1' })), done()] });
+  assert.strictEqual((await s.j.run()).end, 'done');
+});
+
+test('grid: a picture with no usable size is the same as no picture', async () => {
+  for (const screen of [{ image: 'IMG', width: 0, height: 50 }, { image: 'IMG', height: 50 }, { image: 'IMG', width: NaN, height: 50 }]) {
+    const s = job({ coords: 'grid', replies: [lines(act({ type: 'click_at', x: 500, y: 500 })), done()] });
+    const real = s.hands.observe;
+    s.hands.observe = async (o) => ({ ...(await real(o)), screen });
+    await s.j.run();
+    assert.strictEqual(s.hands.acts.length, 0);
+    assert.match(s.b.inputs[1].log[0], /click_at 500,500 → failed: needs a screenshot first/);
+  }
+});
+
+test('pixels: a point or box outside the last picture is refused, after any grid conversion', async () => {
+  const canvas = { canvas: { elements: [el('e1', 'webarea', '')] } }; // the fake picture is 100x50
+  const out = [{ type: 'click_at', x: 101, y: 5 }, { type: 'click_at', x: 5, y: -1 }, { type: 'drag', from: { x: 1, y: 1 }, to: { x: 5, y: 51 } }, { type: 'zoom', x: 90, y: 10, w: 20, h: 10 }];
+  for (const action of out) {
+    const s = job({ screens: canvas, start: 'canvas', replies: [lines(act(action), act({ type: 'type', text: 'x' })), done()] });
+    await s.j.run();
+    assert.strictEqual(s.hands.acts.length, 0, JSON.stringify(action));
+    assert.match(s.b.inputs[1].log[0], /failed: that is outside the picture/);
+  }
+  const inside = job({ screens: canvas, start: 'canvas', replies: [lines(act({ type: 'click_at', x: 100, y: 50 })), done()] });
+  await inside.j.run();
+  assert.strictEqual(inside.hands.acts.length, 1, 'the far edge is on the picture');
+});
+
+test('streaming: text that comes after the reply ended is ignored; an empty piece is not a stream', async () => {
+  let late;
+  const s = streamJob([
+    async (opts) => { late = opts.onText; opts.onText(`${S({ type: 'type', text: 'a' })}\n`); return S({ type: 'type', text: 'a' }); },
+    async () => { late(`${S({ type: 'type', text: 'ghost' })}\n`); return S({ type: 'done', summary: 'ok' }); },
+  ]);
+  await s.j.run();
+  assert.deepStrictEqual(s.hands.acts.map((a) => a.text), ['a']);
+  const empty = streamJob([async (opts) => { opts.onText(''); return `${S({ type: 'type', text: 'whole' })}`; }, async () => S({ type: 'done', summary: 'ok' })]);
+  await empty.j.run();
+  assert.deepStrictEqual(empty.hands.acts.map((a) => a.text), ['whole']);
+  const blank = streamJob([async (opts) => { opts.onText('\n'); return `${S({ type: 'type', text: 'whole2' })}`; }, async () => S({ type: 'done', summary: 'ok' })]);
+  await blank.j.run();
+  assert.deepStrictEqual(blank.hands.acts.map((a) => a.text), ['whole2'], 'nothing came as steps: the whole reply is read');
 });

@@ -403,3 +403,10 @@ test('name-only password apps are password apps', () => {
   for (const id of ['com.dashlane.Dashlane', 'com.enpass.Enpass', 'com.nordpass.macos', 'com.protonpass.pass']) assert.ok(PASSWORD_APPS.includes(id), id);
   for (const name of ['Dashlane', 'KeePassXC', 'Enpass', 'NordPass', 'Proton Pass', 'RoboForm']) assert.strictEqual(isPasswordApp({ name, id: 'x' }), true, name);
 });
+
+test('zoom is refused on a password manager page like the other acts on the screen', () => {
+  const { riskOf } = require('../shared/agent/safety');
+  const ctx = { app: { name: 'Safari', id: 'com.apple.Safari' }, title: '1Password - Vault', target: null, dialog: '', secure: false, exists: false, risky: false };
+  assert.strictEqual(riskOf({ type: 'zoom', x: 1, y: 1, w: 5, h: 5 }, ctx).risk, 'never');
+  assert.strictEqual(riskOf({ type: 'zoom', x: 1, y: 1, w: 5, h: 5 }, { ...ctx, title: 'Home' }).risk, 'safe');
+});

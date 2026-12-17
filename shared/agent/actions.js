@@ -145,6 +145,13 @@ function describe(action) {
 
 const NO_STEPS = 'Reply with one JSON object per line, and nothing else.';
 const CUT_OFF = 'A step was cut off or is not valid JSON.';
+const PREFIX_BAD = Symbol('prefix');
+const PREFIXED = 'Each step line must start with {, with no words before it.';
+// A list marker or a fence in front of a step: "- ", "* ", "1. ", "2) ", "```json ".
+const LEAD = /^(?:```[A-Za-z]*|[-*•]|\d{1,2}[.)])(?:\s+|(?=\{))/;
+
+/** The reply without its <think>…</think> spans (a reasoning model's thoughts are never steps); an open one runs to the end. */
+const withoutThink = (text) => text.replace(/<think>[\s\S]*?<\/think>/gi, ' ').replace(/<think>[\s\S]*$/i, '');
 
 /** One step line read by parseStep, and for a grid AI checked to be on the grid. Same shape as parseStep's. */
 function readStep(text, { abilities, grid }) {
@@ -171,6 +178,7 @@ function createStepReader({ abilities, max = MAX_BATCH, grid = false } = {}) {
   let escaped = false;
   let taken = 0;
   let dead = false; // a bad line came: the batch is over
+  let thinking = false; // inside a <think> span
 
   const scan = (text) => {
     for (const ch of text) {
@@ -187,26 +195,51 @@ function createStepReader({ abilities, max = MAX_BATCH, grid = false } = {}) {
 
   function finish(text, out) {
     if (dead || taken >= max) { out.push({ dropped: 1 }); return; }
-    const step = text === null ? { ok: false, error: CUT_OFF } : readStep(text, { abilities, grid });
+    const step = text === null ? { ok: false, error: CUT_OFF } : text === PREFIX_BAD ? { ok: false, error: PREFIXED } : readStep(text, { abilities, grid });
     if (step.ok) { taken += 1; out.push({ step }); return; }
     dead = true;
     out.push({ bad: step.error });
   }
 
-  function onLine(raw, out) {
-    const text = raw.trim();
+  /** A line without what is inside <think>…</think> (the span may run over many lines). */
+  function visible(raw) {
+    let rest = raw;
+    let out = '';
+    for (;;) {
+      if (thinking) {
+        const close = rest.search(/<\/think>/i);
+        if (close < 0) return out;
+        rest = rest.slice(close + 8);
+        thinking = false;
+      }
+      const openAt = rest.search(/<think>/i);
+      if (openAt < 0) return out + rest;
+      out += `${rest.slice(0, openAt)} `;
+      rest = rest.slice(openAt + 7);
+      thinking = true;
+    }
+  }
+
+  function onLine(line, out) {
     if (open) {
-      if (text.startsWith('{')) { // the broken step never closed: it is bad, and this line starts again
+      // Inside a string a line may start with "{": it is text, not a new step.
+      if (line.trim().startsWith('{') && !inString) { // the broken step never closed: it is bad, and this line starts again
         reset();
         finish(null, out);
       } else {
-        open += `\n${raw}`;
-        scan(`\n${raw}`);
+        open += `\n${line}`;
+        scan(`\n${line}`);
         if (depth <= 0) { const done = open; reset(); finish(done, out); }
         return;
       }
     }
-    if (!text.startsWith('{')) return; // a blank line, a fence or prose
+    let text = visible(line).trim();
+    for (let n = 0; n < 3 && !text.startsWith('{') && LEAD.test(text); n += 1) text = text.replace(LEAD, '');
+    if (!text.startsWith('{')) {
+      // Words before a step would hide it, and the steps after it would run without it: that is a bad line.
+      if (/\{\s*"|"action"/.test(text)) { reset(); finish(PREFIX_BAD, out); }
+      return; // a blank line, a fence or prose
+    }
     reset();
     scan(text);
     if (depth <= 0) finish(text, out);
@@ -237,14 +270,15 @@ function createStepReader({ abilities, max = MAX_BATCH, grid = false } = {}) {
  * in order (at most `max`), how many step lines were dropped, and why the batch ended early (a bad JSON line), or null.
  * Never throws.
  */
-function parseSteps(text, { abilities, max = MAX_BATCH, grid = false } = {}) {
-  const whole = readJson(String(text || '').trim());
+function parseSteps(rawText, { abilities, max = MAX_BATCH, grid = false } = {}) {
+  const text = withoutThink(String(rawText || ''));
+  const whole = readJson(text.trim());
   if (whole && typeof whole === 'object' && !Array.isArray(whole)) {
     const step = readStep(String(text).trim(), { abilities, grid });
     return step.ok ? { steps: [step], dropped: 0, error: null } : { steps: [], dropped: 0, error: step.error };
   }
   const reader = createStepReader({ abilities, max, grid });
-  const events = [...reader.push(`${String(text || '')}\n`), ...reader.end()];
+  const events = [...reader.push(`${text}\n`), ...reader.end()];
   const steps = events.filter((e) => e.step).map((e) => e.step);
   const bad = events.find((e) => e.bad);
   const dropped = events.filter((e) => e.dropped).length;

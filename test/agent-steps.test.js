@@ -138,3 +138,51 @@ test('the reader: a step written over several lines is one step; a new step line
   const out = [...r2.push('{"say": "x", "action": {"type": "click"\n' + line({ type: 'look' }) + '\n'), ...r2.end()];
   assert.deepStrictEqual(out.map((e) => Object.keys(e)[0]), ['bad', 'dropped']);
 });
+
+test('a step line with a list marker or a fence in front is still a step', () => {
+  const a = line({ type: 'click', id: 'e1' });
+  const b = line({ type: 'keys', combo: 'enter' });
+  for (const text of [`- ${a}\n${b}`, `* ${a}\n- ${b}`, `1. ${a}\n2) ${b}`, `\`\`\`json ${a}\n${b}\n\`\`\``, `\`\`\`${a}\n${b}`]) {
+    const r = parseSteps(text);
+    assert.deepStrictEqual(types(r), ['click', 'keys'], text);
+    assert.strictEqual(r.error, null);
+    const reader = createStepReader();
+    assert.deepStrictEqual([...reader.push(`${text}\n`), ...reader.end()].map((e) => e.step?.action.type), ['click', 'keys'], `streamed: ${text}`);
+  }
+});
+
+test('any other line that holds a step is a bad line, so nothing after it runs', () => {
+  const a = line({ type: 'focus', id: 'e1' });
+  const rest = [line({ type: 'keys', combo: 'cmd+a' }), line({ type: 'keys', combo: 'backspace' })];
+  for (const first of [`Sure: ${a}`, `Next: "action" is focus`, `I will do ${a} now`]) {
+    const r = parseSteps([first, ...rest].join('\n'));
+    assert.deepStrictEqual(r.steps, [], first);
+    assert.match(r.error, /start with \{/);
+    assert.strictEqual(r.dropped, 2);
+  }
+  assert.deepStrictEqual(types(parseSteps(`Here is the plan.\n${a}`)), ['focus'], 'plain prose is still skipped');
+});
+
+test('<think> spans are dropped, in a whole reply and while streaming', () => {
+  const step = line({ type: 'look' });
+  const text = `<think>\nMaybe ${line({ type: 'files', op: 'write', path: '~/x.txt', text: 'draft' })}\nno.\n</think>\n${step}`;
+  assert.deepStrictEqual(types(parseSteps(text)), ['look']);
+  assert.deepStrictEqual(types(parseSteps(`<think>a ${line({ type: 'wait', ms: 1 })}</think> ${step}`)), ['look']);
+  assert.deepStrictEqual(types(parseSteps(`<think>never closed ${step}`)), [], 'a reasoning that never ends holds no step');
+  const reader = createStepReader();
+  const out = [];
+  for (let i = 0; i < text.length; i += 4) out.push(...reader.push(text.slice(i, i + 4)));
+  out.push(...reader.end());
+  assert.deepStrictEqual(out.map((e) => e.step?.action.type), ['look']);
+});
+
+test('the reader: a string with a raw line break may hold a line that starts with "{"; a step with "{" on its own line reads', () => {
+  const text = '{"action":{"type":"type","text":"Hi Ravi,\n{see attached}\nThanks"}}\n';
+  const r = createStepReader();
+  const out = [...r.push(text), ...r.end()];
+  assert.deepStrictEqual(out.map((e) => e.step?.action.text), ['Hi Ravi,\n{see attached}\nThanks']);
+  const pretty = '{\n  "say": "a",\n  "action": {"type": "click", "id": "e3"}\n}\n';
+  const r2 = createStepReader();
+  assert.deepStrictEqual([...r2.push(pretty), ...r2.end()].map((e) => e.step?.action.type), ['click']);
+  assert.deepStrictEqual(types(parseSteps(`${pretty}${line({ type: 'look' })}`)), ['click', 'look']);
+});

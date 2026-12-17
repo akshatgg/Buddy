@@ -38,6 +38,7 @@ const FEEDBACK = {
 const WHY_DROPPED = {
   screen: 'the screen changed',
   failed: 'a step did not work',
+  nochange: 'a step changed nothing',
   asked: 'a step needed a yes',
   output: 'read the output first',
   bad: 'your reply had a bad line',
@@ -64,6 +65,25 @@ const cut = (text, max) => String(text).slice(0, max);
 const sig = (o) => [o.app?.id, o.window?.title, ...(o.elements || []).map((e) => `${e.role}|${e.name}|${e.value ?? ''}|${e.state ?? ''}`)].join('\n');
 const appKey = (o) => o.app?.id || o.app?.name || '';
 const joinNotes = (...parts) => parts.filter(Boolean).join(' ');
+
+/** The picture's size when it has a usable one, else null. */
+function pictureSize(screen) {
+  const w = screen?.width;
+  const h = screen?.height;
+  return Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 ? { width: w, height: h } : null;
+}
+
+/** Why a step's point or box cannot be used on the picture, or null (a step with no picture is refused by tryAct). */
+function pointProblem(action, size) {
+  if (!NEEDS_PICTURE.includes(action.type)) return null;
+  if (!size) return 'failed: needs a screenshot first; use look';
+  const inside = (x, y) => x >= 0 && y >= 0 && x <= size.width && y <= size.height;
+  let ok;
+  if (action.type === 'click_at') ok = inside(action.x, action.y);
+  else if (action.type === 'drag') ok = inside(action.from.x, action.from.y) && inside(action.to.x, action.to.y);
+  else ok = inside(action.x, action.y) && inside(action.x + action.w, action.y + action.h);
+  return ok ? null : 'failed: that is outside the picture';
+}
 
 /** Did the screen change a lot: another app or window, a dialog that came or went, or over a third of the elements? */
 function bigChange(seen, fresh) {
@@ -157,10 +177,11 @@ function createAgentJob({
   async function tryAct(action, seen, risky) {
     let observation = seen;
     let asks = 0;
-    // A key or a click at a point does what is under it NOW: the screen may have changed since the AI looked, so
+    // A key, a click at a point or typing with no target does what is under it NOW: the screen may have changed since the AI looked, so
     // read it again and judge the risk (and act) on what is really there. Steps by id go to the hands with the look
     // the AI saw; the hands check the element is still the same one.
-    if ((action.type === 'keys' || action.type === 'click_at') && hands.observe) {
+    const readsNow = action.type === 'keys' || action.type === 'click_at' || (v2 && (action.type === 'type' || action.type === 'set_value') && !action.id);
+    if (readsNow && hands.observe) {
       const fresh = await hands.observe({ screenshot: false });
       if (stopped) return { result: 'stopped' };
       if (sig(fresh) !== sig(seen) || fresh.focused !== seen.focused) {
@@ -266,6 +287,7 @@ function createAgentJob({
     acts += 1;
     if (v2 && BATCH_ENDERS.includes(action.type)) turn.stop('screen');
     else if (v2 && step.risky === true) turn.stop('asked');
+    if (['look', 'wait', 'ask_user', 'handover'].includes(action.type)) lastNoChange = null; // the person or the AI looked again
     if (action.type === 'look') { wantShot = true; record('ok'); return null; }
     if (action.type === 'wait') {
       await Promise.race([sleep(action.ms), new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }); })]);
@@ -288,14 +310,15 @@ function createAgentJob({
     }
 
     // A grid AI wrote points on 0-1000: the risk check, the stale check and the hands read the picture's pixels.
-    const picture = turn.observation.screen;
-    const toAct = grid && picture && isGridAction(action) ? gridToPixels(action, picture) : action;
+    const size = pictureSize(turn.observation.screen);
+    const toAct = grid && size && isGridAction(action) ? gridToPixels(action, size) : action;
+    const refusal = pointProblem(toAct, size);
     if (action.type === 'zoom' && shots >= limits.maxShots) { // its picture would be one more than the job may take
       record('failed', 'failed: no screenshots left for this job');
       fails += 1;
       return fails >= MAX_FAILS ? end('stuck', LOOP_LINES.failing) : null;
     }
-    const tried = await tryAct(toAct, turn.observation, step.risky);
+    const tried = refusal ? { result: 'failed', text: refusal, asked: false } : await tryAct(toAct, turn.observation, step.risky);
     if (stopped || tried.result === 'stopped') return end('stopped');
     let { result, text } = tried;
     let noChangeLine = '';
@@ -331,7 +354,7 @@ function createAgentJob({
     if (v2) { // what this step means for the steps after it (§5.3)
       if (tried.asked || step.risky === true) turn.stop('asked');
       else if (result !== 'ok') turn.stop(result === 'stale' ? 'screen' : 'failed');
-      else if (noChangeLine) turn.stop('screen');
+      else if (noChangeLine) turn.stop('nochange');
       else if (tried.output) turn.stop('output');
       else if (CHANGE_CHECKED.includes(action.type) && tried.changed !== false && await screenChanged(turn.observation)) turn.stop('screen');
       if (stopped) return end('stopped');
@@ -357,16 +380,20 @@ function createAgentJob({
     const t0 = clock();
     let firstLine = null;
     let streamed = false;
+    let closed = false; // the reply ended: a late piece of text is not part of it
+    let events = 0;
     let chain = Promise.resolve();
     // Never rejects; anything that fails inside is kept in turn.fatal.
     const enqueue = (work) => { chain = chain.then(() => (turn.final || turn.fatal || stopped ? null : work())); };
     const reader = createStepReader({ abilities, grid });
-    const take = (events) => {
-      for (const e of events) {
+    const take = (found) => {
+      for (const e of found) {
+        events += 1;
         if (firstLine === null && (e.step || e.bad)) firstLine = clock() - t0;
         if (e.step) {
           turn.valid += 1;
           enqueue(async () => {
+            if (pauseAsked) turn.stop('pause'); // the person took over: no step starts after that
             if (turn.over) { turn.dropped += 1; return; }
             try { turn.final = await execStep(e.step, turn); } catch (err) { turn.fatal = err; }
             if (turn.final || turn.fatal) turn.stop('final');
@@ -386,15 +413,22 @@ function createAgentJob({
     let raw;
     let brainErr = null;
     try {
-      raw = await brain.step(input, { signal: own.signal, onText: (chunk) => { streamed = true; take(reader.push(chunk)); } });
+      raw = await brain.step(input, {
+        signal: own.signal,
+        onText: (chunk) => {
+          if (closed || typeof chunk !== 'string' || chunk === '') return;
+          streamed = true;
+          take(reader.push(chunk));
+        },
+      });
     } catch (err) {
       brainErr = err;
     }
+    closed = true;
     const replyMs = clock() - t0;
     if (!brainErr) {
-      if (streamed) {
-        take(reader.end());
-      } else { // a brain that does not stream: the whole reply at once
+      if (streamed) take(reader.end());
+      if (!streamed || (events === 0 && typeof raw === 'string' && raw.trim())) { // a brain that does not stream, or nothing came as steps: the whole reply is read at once
         const parsed = parseSteps(raw, { abilities, grid });
         take(parsed.steps.map((step) => ({ step })));
         if (parsed.error) take([{ bad: parsed.error }]);
@@ -440,7 +474,7 @@ function createAgentJob({
           observation = await hands.observe({ screenshot: true });
           if (isPasswordApp(observation.app)) return { ...end('stuck'), line: LOOP_LINES.passwordApp };
         }
-        if (observation.screen) shots += 1;
+        if (observation.screen) { shots += 1; lastNoChange = null; } // a fresh picture: the AI sees the result itself
         wantShot = false;
         if (stopped) return end('stopped');
         calls += 1;

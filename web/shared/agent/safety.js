@@ -405,7 +405,7 @@ function typedRisk(action, c) {
   return null;
 }
 
-const ACTING = ['click', 'toggle', 'pick', 'click_at', 'keys', 'type', 'set_value', 'drag', 'menu'];
+const ACTING = ['click', 'toggle', 'pick', 'click_at', 'keys', 'type', 'set_value', 'drag', 'menu', 'zoom'];
 
 function baseRisk(action, c) {
   if (isPasswordApp(c.app)) return never("I don't touch password apps");

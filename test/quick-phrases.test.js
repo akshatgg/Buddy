@@ -35,6 +35,11 @@ const FAMILIES = {
       ['notes khol do', open('notes')],
       ['chrome open karo', open('chrome')],
       ['open the calculator app', open('calculator')],
+      ['open chrome browser', open('chrome')],
+      ['open google chrome browser', open('google chrome')],
+      ['chrome browser kholo', open('chrome')],
+      ['open whatsapp application', open('whatsapp')],
+      ['open the safari web browser', open('safari')],
     ],
     no: [
       'open',

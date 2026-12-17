@@ -182,7 +182,7 @@ function stripWake(s, names) {
 function cleanTarget(raw) {
   return raw.trim()
     .replace(/^the(?:\s+|$)/, '')
-    .replace(/\s+(?:app|website|site)$/, '')
+    .replace(/\s+(?:app|application|website|site|(?:web )?browser)$/, '') // "open chrome browser" is Chrome
     .replace(/^(?:app|website|site)$/, '')
     .trim();
 }

@@ -112,7 +112,7 @@ function fakeSpawn(plan = {}) {
     child.pid = 5000 + made.length;
     child.kill = () => {};
     made.push({ file, args, opts, child });
-    if (file === 'powershell.exe' && plan.onRun) setImmediate(() => plan.onRun(child, args));
+    if (/powershell\.exe$/.test(file) && plan.onRun) setImmediate(() => plan.onRun(child, args));
     return child;
   };
   return { spawn, made };
@@ -421,6 +421,56 @@ test('files find: not a shell, a dash is refused, at most 30 hits, depth 6, no l
   assert.strictEqual(spawned.length, 0, 'no program was started');
 });
 
+// A share is reached over the network, and Windows sends the PC's sign-in to it: nothing looks at one before the person says yes.
+function spiedFiles(initial) {
+  const files = fakeFiles(initial);
+  const touched = [];
+  for (const name of ['realpath', 'lstat', 'stat', 'readlink', 'readdir', 'readFile']) {
+    const real = files[name];
+    files[name] = async (p, ...rest) => { touched.push([name, p]); return real(p, ...rest); };
+  }
+  return { files, touched };
+}
+const SHARES = ['\\\\srv\\share\\a.txt', '//srv/share/a.txt', '\\\\?\\UNC\\srv\\share\\a.txt', '\\\\.\\pipe\\x'];
+
+test('a share is never touched to work out its view, its risk or whether it exists', async () => {
+  const { files, touched } = spiedFiles({ [HOME]: null });
+  const { h } = hands({ files });
+  const o = await h.observe({});
+  touched.length = 0;
+  for (const path of SHARES) {
+    const view = await h.canonical({ type: 'files', op: 'write', path, text: 'a' });
+    assert.ok(view.path.startsWith('//'), `${path} -> ${view.path}`);
+    assert.strictEqual(await h.exists(path), false, 'it is not looked for');
+    await h.riskContext({ type: 'files', op: 'write', path }, o);
+    await h.riskContext({ type: 'files', op: 'copy', path: '~/x', to: path }, o);
+    await h.canonical({ type: 'open_file', path });
+  }
+  assert.deepStrictEqual(touched, [], 'no disk call went near a share');
+});
+
+test('a share asks before anything is read, written or opened; nothing reaches it until the yes', async () => {
+  const { files, touched } = spiedFiles({ [HOME]: null });
+  const { h, opened } = hands({ files });
+  const o = await h.observe({});
+  touched.length = 0;
+  for (const a of [{ type: 'files', op: 'read', path: '\\\\srv\\share\\a.txt' }, { type: 'files', op: 'list', path: '//srv/share' }, { type: 'open_file', path: '\\\\srv\\share\\a.pdf' }]) {
+    const r = await h.act(a, o);
+    assert.strictEqual(r.code, 'needs_approval', JSON.stringify(a));
+  }
+  assert.deepStrictEqual(touched, []);
+  assert.deepStrictEqual(opened.filter((x) => x[0] === 'path'), []);
+});
+
+test('after the yes, a share is opened as the person said (the file is not looked for first)', async () => {
+  const { files } = spiedFiles({ [HOME]: null });
+  const { h, opened } = hands({ files });
+  const o = await h.observe({});
+  const r = await h.act({ type: 'open_file', path: '\\\\srv\\share\\a.pdf' }, o, { approved: Q });
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(opened.filter((x) => x[0] === 'path'), [['path', '\\\\srv\\share\\a.pdf']]);
+});
+
 test('the safety view of Windows paths: ~, other drives, UNC and a rename\'s relative new name', async () => {
   const files = fakeFiles({ [HOME]: null, [`${HOME}\\Trip`]: null, [`${HOME}\\Trip\\a.txt`]: 'x', 'C:\\Windows': null });
   const { h } = hands({ files });
@@ -497,7 +547,7 @@ test('run: PowerShell in the home folder, never a console window, with a cut dow
   const r = await h.act({ type: 'run', command: 'Get-ChildItem' }, o);
   assert.deepStrictEqual([r.ok, r.output.trim(), r.note], [true, 'hi', 'done']);
   const run = sp.made[0];
-  assert.strictEqual(run.file, 'powershell.exe');
+  assert.strictEqual(run.file, 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', 'by its full path, never one found in the home folder');
   assert.deepStrictEqual(run.args.slice(0, 4), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command']);
   assert.strictEqual(run.args[4], '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-ChildItem');
   assert.deepStrictEqual([run.opts.cwd, run.opts.windowsHide], [HOME, true]);
@@ -534,7 +584,7 @@ test('run: stopping the job kills the whole tree with taskkill, at once', async 
   setTimeout(() => job.abort(), 20);
   const r = await h.act({ type: 'run', command: 'Start-Sleep 5' }, o, { signal: job.signal, approved: Q });
   assert.deepStrictEqual([r.ok, r.code], [false, 'stopped']);
-  assert.deepStrictEqual(sp.made.map((m) => [m.file, m.args]), [['powershell.exe', sp.made[0].args], ['taskkill', ['/PID', '5000', '/T', '/F']]]);
+  assert.deepStrictEqual(sp.made.map((m) => [m.file, m.args]), [[sp.made[0].file, sp.made[0].args], ['C:\\Windows\\System32\\taskkill.exe', ['/PID', '5000', '/T', '/F']]]);
 });
 
 test('run: a command that runs too long is stopped with code timeout and its tree is killed', async () => {
@@ -543,7 +593,7 @@ test('run: a command that runs too long is stopped with code timeout and its tre
   const o = await h.observe({});
   const r = await h.act({ type: 'run', command: 'Start-Sleep 5' }, o, { approved: Q });
   assert.deepStrictEqual([r.ok, r.code], [false, 'timeout']);
-  assert.strictEqual(sp.made.at(-1).file, 'taskkill');
+  assert.strictEqual(sp.made.at(-1).file, 'C:\\Windows\\System32\\taskkill.exe');
 });
 
 test('run: a job that was already stopped runs nothing', async () => {

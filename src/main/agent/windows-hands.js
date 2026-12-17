@@ -18,6 +18,7 @@ const { formatScreen } = require('../../../shared/agent/prompt');
 const { WINDOWS_PASSWORD_EXES, isPasswordApp, riskOf, KEY_NAMES, KEY_MODIFIERS } = require('../../../shared/agent/safety');
 const { windowsPathView } = require('../../../shared/agent/platform-rules');
 const { toElement, lastLine, STEP_NOTES: MAC_NOTES } = require('./mac-hands');
+const { powershellExe, taskkillExe } = require('../windows-paths');
 
 const win = path.win32;
 const MAX_NODES = 600;
@@ -104,6 +105,7 @@ function createWindowsHands({
 
   /** The disk path with every link followed, also a dangling one (its target, even if missing); a missing tail is kept. */
   async function deepReal(q, hops = 0) {
+    if (isUnc(q)) return q; // a share is reached over the network (and Windows sends the PC's sign-in to it): never looked at before a yes
     try { return await files.realpath(q); } catch (err) {
       if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') return q;
       let link = null;
@@ -120,7 +122,9 @@ function createWindowsHands({
 
   /** `real` is where the step acts; `view` is the same place as the safety core should see it (windowsPathView: "~/x", "/c/Windows/x", "//srv/share"). */
   async function realOf(p, from = null) {
-    const real = await deepReal(resolvePath(p, from));
+    const given = resolvePath(p, from);
+    if (isUnc(given)) return { real: given, view: windowsPathView(given, homePath) }; // the view only: the safety core asks about it
+    const real = await deepReal(given);
     const realHome = await deepReal(homePath);
     return { real, view: windowsPathView(real, realHome) };
   }
@@ -257,7 +261,7 @@ function createWindowsHands({
   function killTree(child) {
     if (!child?.pid) return;
     try {
-      const k = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      const k = spawn(taskkillExe(env), ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
       k?.on?.('error', () => {});
     } catch { try { child.kill(); } catch { /* gone */ } }
   }
@@ -288,7 +292,7 @@ function createWindowsHands({
       const childEnv = {};
       for (const name of SHELL_ENV) if (env[name] !== undefined) childEnv[name] = env[name];
       try {
-        child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${command}`], {
+        child = spawn(powershellExe(env), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${command}`], {
           cwd: home, env: childEnv, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
         });
       } catch (err) { resolve(failed('run_failed', err.message)); return; }
@@ -309,7 +313,9 @@ function createWindowsHands({
 
   async function exists(p, { from = null } = {}) {
     const s = String(p || '').trim();
-    try { await files.lstat(resolvePath(s, from && relative(s) ? from : null)); return true; } catch { return false; }
+    const at = resolvePath(s, from && relative(s) ? from : null);
+    if (isUnc(at)) return false; // not looked for: a share may only be reached after the person said yes
+    try { await files.lstat(at); return true; } catch { return false; }
   }
 
   /** A bounded search in Node (depth 6, 30 hits, 5 s), never a shell: names that hold the query, links not followed. */
@@ -400,7 +406,7 @@ function createWindowsHands({
       }
       case 'open_file': {
         const p = resolvePath(a.path);
-        if (!(await exists(p))) return failed('no_file', `There is no ${a.path}.`);
+        if (!isUnc(p) && !(await exists(p))) return failed('no_file', `There is no ${a.path}.`); // a share was asked about; opening it is the yes
         const before = helper.lastApp?.pid;
         const problem = await shell.openPath(p);
         return problem ? failed('open_failed', problem) : { ok: true, ...(await settle(await frontAfterOpen(before, pid), OPEN_SETTLE_MS)) };

@@ -53,10 +53,12 @@ function textDelta(j) {
 }
 
 // Lines worth reading as JSON: no other line of the stream is parsed (assistant, user and system lines carry whole
-// messages, and a run prints them all).
-const STREAM_EVENT_LINE = /^\{\s*"type"\s*:\s*"stream_event"/;
-const RESULT_LINE = /^\{\s*"type"\s*:\s*"result"/;
-const EVENT_OR_RESULT_LINE = /^\{\s*"type"\s*:\s*"(stream_event|result)"/;
+// messages, and a run prints them all). The key can be anywhere in the line: the real CLI prints its result line with
+// other keys first ({"duration_api_ms":…,"type":"result",…}). A match only picks the line; after parsing, the line's
+// own top-level type decides (an assistant line that quotes these words is parsed and then left).
+const STREAM_EVENT_LINE = /"type"\s*:\s*"stream_event"/;
+const RESULT_LINE = /"type"\s*:\s*"result"/;
+const EVENT_OR_RESULT_LINE = /"type"\s*:\s*"(stream_event|result)"/;
 
 /**
  * Hands the answer's text to `onText` as `j` lines (stream-json) arrive. A run can have several turns of the AI (a
@@ -238,13 +240,17 @@ function createRun({
 
   /** The answer in a stream-json run's output (`--output-format stream-json`): the `result` line, the last one printed. */
   function readStreamed({ code, stdout, stderr }, model) {
-    let last = null;
-    for (const l of stdout.split('\n')) if (RESULT_LINE.test(l)) last = l; // only the last one is parsed
+    // The last line that is a result of its own (from the end: usually the very last line is it).
+    const lines = stdout.split('\n');
     let j = null;
-    try {
-      j = last && JSON.parse(last);
-    } catch {
-      // Not JSON: no answer.
+    for (let i = lines.length - 1; i >= 0 && !j; i -= 1) {
+      if (!RESULT_LINE.test(lines[i])) continue;
+      try {
+        const parsed = JSON.parse(lines[i]);
+        if (parsed?.type === 'result') j = parsed;
+      } catch {
+        // Not JSON: not the answer.
+      }
     }
     return readResult(j, model, code, stderr);
   }

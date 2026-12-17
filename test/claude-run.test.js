@@ -684,3 +684,32 @@ test('runPrompt: a screenshot run reads only the stream_event and result lines a
   parse.mock.restore();
   run.close();
 });
+
+// The real CLI (2.1.x) prints its `result` line with other keys before "type" (seen live: duration_api_ms,
+// stop_reason, session_id, … then type). Reading must not depend on the key order.
+const realOrderReply = (result) => JSON.stringify({
+  duration_api_ms: 812, stop_reason: 'end_turn', session_id: 's1', total_cost_usd: 0.001,
+  usage: { input_tokens: 500, output_tokens: 40 }, modelUsage: {}, permission_denials: [], terminal_reason: 'completed',
+  type: 'result', subtype: 'success', is_error: false, result,
+});
+
+test('runPrompt: a result line whose "type" is not its first key is read (the real CLI order)', async () => {
+  const { run } = setup({ answer: { out: `${realOrderReply('Dear Sir, I need leave tomorrow.')}\n` } });
+  const out = await run.runPrompt(PROMPT);
+  assert.strictEqual(out.text, 'Dear Sir, I need leave tomorrow.');
+  run.close();
+});
+
+test('runPrompt with onText: a result line in the real CLI order ends the run', async () => {
+  const { run } = setup({ answer: { out: `${realOrderReply('{"action":{"type":"wait"}}')}\n` } });
+  const out = await run.runPrompt({ ...PROMPT, onText: () => {} });
+  assert.strictEqual(out.text, '{"action":{"type":"wait"}}');
+  run.close();
+});
+
+test('runPrompt: a screenshot run with onText reads a result line in the real CLI order', async () => {
+  const { run } = setup({ answer: { chunks: [`${realOrderReply('{"action":{"type":"wait"}}')}\n`] } });
+  const out = await run.runPrompt({ ...PROMPT, image: 'aGk=', onText: () => {} });
+  assert.strictEqual(out.text, '{"action":{"type":"wait"}}');
+  run.close();
+});

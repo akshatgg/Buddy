@@ -235,14 +235,24 @@ const EarCore = (() => {
     return {
       async acquire() {
         let handle = null;
-        const raw = await open((chunk) => { if (handle && handle.onChunk) handle.onChunk(chunk); });
+        let lostEarly = false; // the microphone went away before acquire() answered
+        const lost = () => {
+          if (!handle) { lostEarly = true; return; }
+          if (handle.closed || handle.lost) return;
+          handle.lost = true;
+          if (handle.onLost) handle.onLost();
+        };
+        const raw = await open((chunk) => { if (handle && handle.onChunk) handle.onChunk(chunk); }, lost);
         handle = {
           onChunk: null,
+          onLost: null, // set it to hear that the microphone went away (unplugged, AirPods gone): no more sound comes
+          lost: lostEarly,
           closed: false,
           close() {
             if (handle.closed) return;
             handle.closed = true;
             handle.onChunk = null;
+            handle.onLost = null;
             live.delete(handle);
             raw.release();
           },
@@ -254,12 +264,18 @@ const EarCore = (() => {
     };
   }
 
+  /** How long to wait before the wake loop tries the microphone again after its n-th failure in a row (0 is the first). */
+  function retryDelay(n) {
+    const tries = Math.max(0, Math.floor(Number(n) || 0));
+    return Math.min(15000, 1000 * 2 ** Math.min(tries, 4));
+  }
+
   /** The recording of a wake request that a command cut off: sent when a voice was heard in it, else there is nothing to send. */
   function finishRequest(request, audioOf) {
     return request && request.timing.heardVoice() ? audioOf() : null;
   }
 
-  return { isDecisive, createAnswerTurn, createWakeTurn, wakeFrom, WAKE_LEADING_UNK, WAKE_LEADING_UNK_SEC, MY_VOICE_COPY, phraseSpan, pcmBase64, toPcm16, levelsOf, PcmKeeper, createMicPool, finishRequest };
+  return { isDecisive, createAnswerTurn, createWakeTurn, wakeFrom, WAKE_LEADING_UNK, WAKE_LEADING_UNK_SEC, MY_VOICE_COPY, phraseSpan, pcmBase64, toPcm16, levelsOf, PcmKeeper, createMicPool, retryDelay, finishRequest };
 })();
 
 if (typeof module !== 'undefined') module.exports = EarCore;

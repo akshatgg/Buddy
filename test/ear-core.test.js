@@ -189,8 +189,8 @@ test('pcmBase64 is little-endian PCM16 with no header', () => {
 // The microphone: every caller owns its handle and closes only that one.
 function fakeMics() {
   const opened = [];
-  const open = async (deliver) => {
-    const raw = { deliver, stopped: false, release() { raw.stopped = true; } };
+  const open = async (deliver, lost) => {
+    const raw = { deliver, lost, stopped: false, release() { raw.stopped = true; } };
     opened.push(raw);
     return raw;
   };
@@ -231,4 +231,31 @@ test('finishRequest: a request cut off by a command is sent when a voice was hea
   assert.strictEqual(EarCore.finishRequest(heard, () => 'AUDIO'), 'AUDIO');
   assert.strictEqual(EarCore.finishRequest(quiet, () => 'AUDIO'), null);
   assert.strictEqual(EarCore.finishRequest(null, () => 'AUDIO'), null);
+});
+
+test('mic pool: a microphone that goes away tells its own handle once, and never after close', async () => {
+  const { opened, pool } = fakeMics();
+  const a = await pool.acquire();
+  const b = await pool.acquire();
+  const told = { a: 0, b: 0 };
+  a.onLost = () => { told.a += 1; };
+  b.onLost = () => { told.b += 1; };
+  opened[0].lost();
+  opened[0].lost(); // the track's 'ended' and a second sign of it: still once
+  assert.deepStrictEqual(told, { a: 1, b: 0 });
+  assert.strictEqual(a.lost, true);
+  b.close();
+  opened[1].lost();
+  assert.deepStrictEqual(told, { a: 1, b: 0 }, 'a closed handle hears nothing');
+});
+
+test('mic pool: a microphone lost before acquire() answers is marked lost on the handle', async () => {
+  const pool = EarCore.createMicPool(async (deliver, lost) => { lost(); return { release() {} }; });
+  const h = await pool.acquire();
+  assert.strictEqual(h.lost, true);
+});
+
+test('retryDelay: 1 s, 2 s, 4 s, 8 s, then every 15 s', () => {
+  assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 50].map(EarCore.retryDelay), [1000, 2000, 4000, 8000, 15000, 15000, 15000]);
+  assert.strictEqual(EarCore.retryDelay(-1), 1000);
 });

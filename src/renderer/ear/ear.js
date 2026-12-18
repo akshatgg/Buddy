@@ -46,8 +46,13 @@ let queue = Promise.resolve();
 let stopped = 0; // counts stops: a command queued before one never opens the microphone
 
 // Every caller (a command, the wake loop) opens its own microphone and closes only that one (EarCore.createMicPool).
-const mics = EarCore.createMicPool(async (deliver) => {
+const mics = EarCore.createMicPool(async (deliver, lost) => {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  // Unplugged, AirPods gone, the device taken away: no more sound will come from this stream.
+  for (const track of stream.getAudioTracks()) {
+    if (track.readyState === 'ended') lost();
+    else track.addEventListener('ended', lost);
+  }
   const ctx = new AudioContext({ sampleRate: RATE });
   const source = ctx.createMediaStreamSource(stream);
   const processor = ctx.createScriptProcessor(2048, 1, 1);
@@ -260,6 +265,8 @@ let wanted = null; // what main last asked for: { phrases, floor, testOnly, requ
 let wakeRun = null; // the loop running now: { over, stop() }
 let commands = 0; // commands queued or running
 let resumeTimer = null;
+let wakeFails = 0; // the wake loop's failures in a row (the microphone would not open or went away): the next try waits longer
+const DEVICE_SETTLE_MS = 700; // after the Mac's microphones change, before the loop opens the (new) default one
 
 // `finishRequest`: a command is starting while a request after the phrase is being listened to. It is not dropped: what was
 // said so far goes to main as it is (main answers it, or says it is busy). Any other end of the loop cancels it, on purpose.
@@ -297,6 +304,14 @@ function startWake(args) {
     const mic = await openMic();
     run.mic = mic;
     if (run.over) { mic.close(); return; } // stopped while the microphone was being asked for
+    // The microphone went away: what was said after a wake is sent as it is, and the loop starts again on the default one.
+    const onLost = () => {
+      if (wakeRun !== run) return;
+      stopWake({ finishRequest: true });
+      maybeResumeWake(EarCore.retryDelay(wakeFails++));
+    };
+    if (mic.lost) { onLost(); return; }
+    mic.onLost = onLost;
     const keeper = new EarCore.PcmKeeper(WAKE_KEEP_S * RATE);
     run.keeper = keeper;
     const turn = EarCore.createWakeTurn({ phrases: args.phrases, floor: args.floor });
@@ -363,6 +378,7 @@ function startWake(args) {
     fresh();
     mic.onChunk = (chunk) => {
       if (run.over) return;
+      wakeFails = 0; // sound comes in: the microphone works
       keeper.add(EarCore.toPcm16(chunk));
       if (!request) {
         try { run.rec.acceptWaveformFloat(chunk, RATE); } catch { /* the recogniser is gone */ }
@@ -374,7 +390,21 @@ function startWake(args) {
       if (request.timing.feed(level, ms) === 'listen') return;
       sendRequest();
     };
-  })().catch(() => { if (wakeRun === run) stopWake(); });
+  })().catch(() => {
+    // The microphone would not open (busy just after the Mac wakes, a device going away): try again, later each time.
+    if (wakeRun !== run) return;
+    stopWake();
+    maybeResumeWake(EarCore.retryDelay(wakeFails++));
+  });
+}
+
+// A microphone was plugged in or went away (AirPods): the loop moves to the default one, unless a request is being heard.
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+  navigator.mediaDevices.addEventListener('devicechange', () => {
+    if (!wakeRun || wakeRun.request) return;
+    stopWake();
+    maybeResumeWake(DEVICE_SETTLE_MS);
+  });
 }
 
 window.ear.onWake((args) => {

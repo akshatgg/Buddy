@@ -1808,6 +1808,8 @@ function fakeNatural(over = {}) {
     section: () => ({ on: true, state: 'getting', percent: 40, line: 'Getting the natural voice… 40%' }),
     onChange: (fn) => { told = fn; },
     getModel: () => calls.push('getModel'),
+    forgetFailure: () => calls.push('forgetFailure'),
+    fill: () => calls.push('fill'),
     warm: () => calls.push('warm'),
     sleep: () => calls.push('sleep'),
     ...over,
@@ -1834,15 +1836,36 @@ test('without a natural voice (nothing built) the snapshot says null', async () 
   assert.strictEqual((await s.call('settings:get')).naturalVoice, null);
 });
 
-test('switching the natural voice on gets its model and warms the worker; off lets the worker go', async () => {
+test('switching the natural voice on asks for the model again at once while Buddy is on; off lets the worker go; nothing warms the worker', async () => {
   const natural = fakeNatural();
-  const s = setup({ natural, stored: { naturalVoiceOn: false } });
+  const s = setup({ natural, stored: { naturalVoiceOn: false }, buddyOn: true });
   await s.call('settings:set', { naturalVoiceOn: true });
-  assert.deepStrictEqual(natural.calls, ['getModel', 'warm']);
+  assert.deepStrictEqual(natural.calls, ['forgetFailure', 'getModel']);
   await s.call('settings:set', { naturalVoiceOn: false });
-  assert.deepStrictEqual(natural.calls, ['getModel', 'warm', 'sleep']);
+  assert.deepStrictEqual(natural.calls, ['forgetFailure', 'getModel', 'sleep']);
   await s.call('settings:set', { size: 'large' });
   assert.strictEqual(natural.calls.length, 3, 'nothing else touches it');
+});
+
+test('while Buddy is off the switch downloads nothing (Buddy turning on does it), but a failed download is forgotten', async () => {
+  const natural = fakeNatural();
+  const s = setup({ natural, stored: { naturalVoiceOn: false }, buddyOn: false });
+  await s.call('settings:set', { naturalVoiceOn: true });
+  assert.deepStrictEqual(natural.calls, ['forgetFailure']);
+});
+
+test('picking another natural voice has the lines Buddy always says made in it', async () => {
+  const natural = fakeNatural();
+  const s = setup({ natural });
+  await s.call('settings:set', { naturalVoice: 'hm_omega' });
+  assert.deepStrictEqual(natural.calls, ['fill']);
+  await s.call('settings:set', { naturalVoice: 'hm_omega' });
+  assert.deepStrictEqual(natural.calls, ['fill'], 'the same voice again: nothing');
+});
+
+test('the failed-download record is not in the snapshot', async () => {
+  const s = setup({ stored: { naturalFailure: { at: 1, kind: 'other' } } });
+  assert.strictEqual(Object.hasOwn((await s.call('settings:get')).settings, 'naturalFailure'), false);
 });
 
 test('the download\'s progress reaches the open Settings page', async () => {

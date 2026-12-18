@@ -184,6 +184,7 @@ function registerSettingsIpc({
     const settings = store.all();
     delete settings.positions;
     delete settings.lastDisplayId;
+    delete settings.naturalFailure; // the page gets `naturalVoice` (what it means)
     delete settings.myVoiceOn; // the page gets `myVoice` (the voice itself is never in the settings)
     delete settings.cloud; // the server's free-mode settings: the page gets what they mean, in `ai`
     // What Buddy knows about the person, and its switch: the Memory section asks for them (settings:memory).
@@ -301,11 +302,12 @@ function registerSettingsIpc({
     if (changes.wakeOn === false || Object.hasOwn(changes, 'buddyName')) myVoice?.cancel(); // a setup waits on the loop
     if (Object.hasOwn(changes, 'wakeOn') || Object.hasOwn(changes, 'buddyName')) wake?.refresh(); // the ear listens, or not, for the new name
     if (Object.hasOwn(changes, 'naturalVoiceOn')) {
-      if (changes.naturalVoiceOn) { // on: the model is downloaded in the background (until then the system voice speaks), and the worker loaded
-        natural?.getModel();
-        natural?.warm();
+      if (changes.naturalVoiceOn) { // on: asked for again, so a failed download is tried at once (while Buddy is on; else when it turns on)
+        natural?.forgetFailure();
+        if (power.isOn()) natural?.getModel(); // the model is downloaded in the background; until then the system voice speaks
       } else natural?.sleep(); // off: the worker (about 400 MB) goes; the model stays, so that switching back on is at once
     }
+    if (changes.naturalVoice && changes.naturalVoice !== before.naturalVoice) natural?.fill?.(); // the lines Buddy always says, in the new voice
     tagWatch?.refresh(); // "Fix where I type" turned on or off, or the buddy renamed: the tag's names follow
     if (changes.size && changes.size !== before.size) buddy.resize();
     if (changes.buddyId && changes.buddyId !== before.buddyId) buddy.reloadModel();

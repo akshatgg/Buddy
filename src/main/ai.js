@@ -31,6 +31,10 @@ const AI_TIMEOUT_MS = 60_000;
 const FAST_PROVIDERS = ['gemini', 'anthropic', 'openai'];
 const FAST_ACTIONS = ['chat', 'agent'];
 const FAST_FIRST_TOKEN_MS = 8000;
+// Measured (tools/measure-ai.js, 3 rounds, Dec 2026): Gemini flash-lite answers a chat in ~0.6 s to the first text, Claude Code (Opus)
+// in ~1.0 s, Gemini flash (least thinking) in ~3.2 s; for a screen job step with a screenshot flash ~2.8 s, Claude Code ~3.4 s, and
+// flash-lite ~0.9 s but it ranks 'weak' for using a computer. So a chat goes to flash-lite, a job to the person's saved Gemini model.
+const GEMINI_CHAT_MODEL = 'gemini-flash-lite-latest';
 
 // What the server says when it will not answer for free; the settings are fetched again after each.
 const FREE_REFUSALS = ['free_limit', 'free_off', 'blocked', 'free_no_agent'];
@@ -102,7 +106,8 @@ function createAi({
   /**
    * The quick AI that answers `action` in place of Claude Code, or null: only while Claude Code is the chosen AI, the
    * switch (Settings → AI) is not off, the action is a chat or an agent step, and a key is saved for one of
-   * FAST_PROVIDERS (Gemini first). Its model: Gemini's saved one (default gemini-flash-latest), the quick one of the others.
+   * FAST_PROVIDERS (Gemini first). Its model: for a chat Gemini flash-lite; for a job Gemini's saved model (default
+   * gemini-flash-latest); for the others their quick one.
    * A request with a picture goes only to a model that reads pictures.
    */
   function fastTarget(action, input = null) {
@@ -110,7 +115,7 @@ function createAi({
     const providerId = FAST_PROVIDERS.find((id) => secrets.has(id));
     if (!providerId) return null;
     const provider = providers.getProvider(providerId);
-    const model = providerId === 'gemini' ? modelFor(providerId) : provider.fallbackModels[0];
+    const model = providerId !== 'gemini' ? provider.fallbackModels[0] : action === 'chat' ? GEMINI_CHAT_MODEL : modelFor(providerId);
     if (input?.image && !provider.isVisionModel(model)) return null;
     return { providerId, provider, model };
   }
@@ -137,7 +142,7 @@ function createAi({
     const slow = new AbortController();
     const timer = setTimeout(() => slow.abort(), fastFirstTokenMs);
     const request = {
-      apiKey, model, ...prompt, maxTokens: maxTokensFor(action), fetchImpl,
+      apiKey, model, ...prompt, maxTokens: maxTokensFor(action), fetchImpl, thinking: 'min', // the quick route: the least thinking the model takes (Gemini)
       signal: signal ? AbortSignal.any([signal, slow.signal]) : slow.signal,
     };
     try {

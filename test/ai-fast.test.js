@@ -8,6 +8,7 @@ const { BuddyError } = require('../shared/errors');
 const FREE_OFF = { freeOn: false, limitMode: 'daily', limit: 30, usedToday: 0, allowOwnKey: false, blocked: false, isAdmin: false };
 const CLAUDE_IN = { installed: true, loggedIn: true, email: 'a@b.com', plan: 'max' };
 const CHAT = { message: 'what time is it' };
+const JOB = { goal: 'open notes', log: [], step: 1, maxSteps: 20, jobId: 'a'.repeat(16), platform: 'mac', format: 2, coords: 'grid', screen: 'Screen' };
 
 /**
  * createAi with Claude Code picked ("fast answers"): `keys` are the API keys saved (provider ids), `fast` how each quick
@@ -59,17 +60,27 @@ const hang = (opts) => new Promise((_, reject) => {
   opts.signal.addEventListener('abort', () => reject(new BuddyError('cancelled', 'cancelled')), { once: true });
 });
 
-test('Claude Code picked with a Gemini key: a chat goes to Gemini with the saved model, not to Claude Code', async () => {
-  const s = setup({ models: { gemini: 'gemini-flash-lite-latest' } });
+test('Claude Code picked with a Gemini key: a chat goes to Gemini flash-lite (the fastest in the measurements), not to Claude Code', async () => {
+  const s = setup({ models: { gemini: 'gemini-pro-latest' } });
   const out = await s.ai.ask('chat', CHAT);
   assert.strictEqual(out.text, 'gemini fast');
   assert.deepStrictEqual([s.calls.length, s.calls[0].apiKey, s.calls[0].model, s.runs.length], [1, 'key-gemini', 'gemini-flash-lite-latest', 0]);
 });
 
-test('Gemini with no model saved uses gemini-flash-latest', async () => {
+test('a job step uses the saved Gemini model (none saved: gemini-flash-latest), with the least thinking; Claude Code and an own key are asked as before', async () => {
   const s = setup();
-  await s.ai.ask('chat', CHAT);
+  await s.ai.ask('agent', JOB);
   assert.strictEqual(s.calls[0].model, 'gemini-flash-latest');
+  assert.strictEqual(s.calls[0].thinking, 'min');
+  const saved = setup({ models: { gemini: 'gemini-pro-latest' } });
+  await saved.ai.ask('agent', JOB);
+  assert.strictEqual(saved.calls[0].model, 'gemini-pro-latest');
+  const own = setup({ picked: 'gemini' });
+  await own.ai.ask('chat', CHAT);
+  assert.strictEqual(own.calls[0].thinking, undefined);
+  const claude = setup({ fastBrain: 'off' });
+  await claude.ai.ask('chat', CHAT);
+  assert.strictEqual(claude.runs[0].thinking, undefined);
 });
 
 test('the caller still gets the text as it is written', async () => {
@@ -122,9 +133,11 @@ test('another AI picked: nothing changes, that AI answers with its own key', asy
 });
 
 test('a picture goes to the quick AI only when its model reads pictures', async () => {
-  const blind = setup({ models: { gemini: 'text-only' } });
-  assert.strictEqual((await blind.ai.ask('chat', { ...CHAT, image: 'AAAA', step: 2 })).text, 'Claude answer');
+  const shot = { ...JOB, image: 'AAAA', imageSize: { width: 10, height: 10 } };
+  const blind = setup({ models: { gemini: 'text-only' } }); // a job uses the saved model
+  assert.strictEqual((await blind.ai.ask('agent', shot)).text, 'Claude answer');
   const sighted = setup();
+  assert.strictEqual((await sighted.ai.ask('agent', shot)).text, 'gemini fast');
   assert.strictEqual((await sighted.ai.ask('chat', { ...CHAT, image: 'AAAA', step: 2 })).text, 'gemini fast');
 });
 

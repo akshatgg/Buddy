@@ -18,7 +18,7 @@ const { rankVoices, bestVoice, voiceLabel, shortName } = require('../voices');
 const { TTS_VOICES, isTtsVoice, ttsVoice } = require('../../../shared/tts-model');
 const { PROVIDER_ID: CLAUDE_ID, MODELS: CLAUDE_MODELS, MODEL_LABELS, GET_URL } = require('../claude/find');
 
-const SETTABLE = ['buddyId', 'buddyName', 'size', 'shortcut', 'provider', 'models', 'listenOnOpen', 'tagOn', 'agentOn', 'wakeOn', 'wakeFollowOn', 'home', 'notchLook', 'voiceName', 'naturalVoiceOn', 'naturalVoice', 'holdToTalkOn', 'holdKey'];
+const SETTABLE = ['buddyId', 'buddyName', 'size', 'shortcut', 'provider', 'models', 'listenOnOpen', 'tagOn', 'agentOn', 'fastBrain', 'wakeOn', 'wakeFollowOn', 'home', 'notchLook', 'voiceName', 'naturalVoiceOn', 'naturalVoice', 'holdToTalkOn', 'holdKey'];
 // How the keys hold to talk can use are named to the person (the Mac's key caps; Windows' are in the Settings page).
 const HOLD_KEY_NAMES = { RightOption: 'Right ⌥', RightCommand: 'Right ⌘', RightControl: 'Right ⌃', Fn: 'fn' };
 const HOMES = ['notch', 'floating']; // where Buddy lives (src/main/home.js)
@@ -242,6 +242,9 @@ function registerSettingsIpc({
     }
     if (Object.hasOwn(changes, 'agentOn') && typeof changes.agentOn !== 'boolean') {
       throw new BuddyError('bad_request', 'Use my Mac for me must be on or off.');
+    }
+    if (Object.hasOwn(changes, 'fastBrain') && !['auto', 'off'].includes(changes.fastBrain)) {
+      throw new BuddyError('bad_request', 'Fast answers must be on or off.');
     }
     if (Object.hasOwn(changes, 'voiceName') && changes.voiceName !== null && (typeof changes.voiceName !== 'string' || !changes.voiceName || changes.voiceName.length > 100)) {
       throw new BuddyError('bad_request', 'That voice is not valid.');

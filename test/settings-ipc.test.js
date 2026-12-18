@@ -1744,6 +1744,17 @@ test('agentOn: "Use my Mac for me" is on or off, and nothing else; agentAgreed c
   assert.strictEqual(s.store.get('agentAgreed'), false);
 });
 
+test("fastBrain: Settings → AI's \"Fast answers\" is 'auto' (on) or 'off', and nothing else", async () => {
+  const s = setup();
+  assert.strictEqual((await s.call('settings:get')).settings.fastBrain, 'auto');
+  assert.strictEqual((await s.call('settings:set', { fastBrain: 'off' })).settings.fastBrain, 'off');
+  assert.strictEqual(s.store.get('fastBrain'), 'off');
+  assert.strictEqual((await s.call('settings:set', { fastBrain: 'auto' })).settings.fastBrain, 'auto');
+  for (const fastBrain of [true, 'on', '', null, {}]) {
+    assert.deepStrictEqual(await s.call('settings:set', { fastBrain }), refused('bad_request', 'Fast answers must be on or off.'), JSON.stringify(fastBrain));
+  }
+});
+
 // ---- hold to talk ----
 
 test('hold to talk is off by default, on Right Option, and the Settings page gets both', async () => {

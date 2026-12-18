@@ -309,6 +309,9 @@ function renderAi() {
   $('ai-note').textContent = snap.ai.note;
   $('ai-note').hidden = !snap.ai.note;
   $('ai').hidden = !snap.ai.showForm;
+  // Fast answers matter only while Claude Code is the AI; the words say Gemini, the key it needs.
+  $('fast-row').hidden = !snap.ai.showForm || snap.settings.provider !== 'claude-code';
+  $('fast-on').checked = snap.settings.fastBrain !== 'off';
 }
 
 /** Key caps in the Shortcut box; `waiting` adds a faint "…" cap, for the key still to come. */
@@ -848,6 +851,7 @@ $('perm-microphone-btn').addEventListener('click', async () => {
   await renderPermissions(); // how it stands now that macOS has asked (which empties the line under the rows)
   if (!r.ok) showStatus('perm-status', r.error.message, 'error');
 });
+$('fast-on').addEventListener('change', () => save({ fastBrain: $('fast-on').checked ? 'auto' : 'off' }, 'fast-status'));
 $('agent-on').addEventListener('change', () => save({ agentOn: $('agent-on').checked }, 'perm-status'));
 $('listen-on-open').addEventListener('change', () => save({ listenOnOpen: $('listen-on-open').checked }, 'listen-status'));
 $('voice').addEventListener('change', () => save(voiceNatural ? { naturalVoice: $('voice').value } : { voiceName: $('voice').value || null }, 'voice-status'));

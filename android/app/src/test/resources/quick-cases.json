@@ -5209,6 +5209,163 @@
       "expected": null
     },
     {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey Max, volume down.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey, Max. Volume down.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey, Max, volume down",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Max! Open YouTube on Chrome.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "OK Max, mute.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Okay, Max. Mute.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hello Max: scroll down",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "ui",
+        "act": "scroll",
+        "dir": "down",
+        "amount": 2
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey Buddy. What time is it?",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey Buddy, what time is it?",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "hey max what time is it",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey Max. Open github.com.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "github.com"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "open github.com",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "github.com"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Maxwell, volume down",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "hey max.com",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey, Max. How are you?",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
       "family": "searches that are questions or about something said before",
       "text": "search for lofi",
       "names": [],

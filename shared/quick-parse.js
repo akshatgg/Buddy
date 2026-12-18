@@ -180,7 +180,10 @@ function stripWake(s, names) {
     .sort((a, b) => b.length - a.length);
   for (const name of list) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`^(?:(?:hey|ok|okay)\\s+)?${escaped}(?:\\s*,\\s*|\\s+|$)`, 'i');
+    // The speech writer puts commas and full stops where the person only paused: "Hey, Max. Volume down." A full stop
+    // counts only before a space or the end, so "github.com" is left alone.
+    const sep = '(?:[\\s,!?:;-]|\\.(?=\\s|$))+';
+    const re = new RegExp(`^(?:(?:hey|hi|hello|ok|okay)${sep})?${escaped}(?:${sep}|$)`, 'i');
     if (re.test(s)) return s.replace(re, '').trim();
   }
   return s;

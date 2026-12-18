@@ -808,6 +808,28 @@ const EXTRA = {
     ],
     no: ['pehla gaana sunao', 'kesariya me chalao', 'play lofi and open spotify', 'play hold on tight'],
   },
+  // How the speech writer punctuates a spoken name: a comma or a full stop or both after "Hey" and after the name.
+  'the buddy name, punctuated by the speech writer': {
+    yes: [
+      ['Hey Max, volume down.', vol('down'), ['Max']],
+      ['Hey, Max. Volume down.', vol('down'), ['Max']],
+      ['Hey, Max, volume down', vol('down'), ['Max']],
+      ['Max! Open YouTube on Chrome.', open('youtube', 'Google Chrome'), ['Max']],
+      ['OK Max, mute.', vol('mute'), ['Max']],
+      ['Okay, Max. Mute.', vol('mute'), ['Max']],
+      ['Hello Max: scroll down', scroll('down', 2), ['Max']],
+      ['Hey Buddy. What time is it?', now('time'), ['Max']],
+      ['Hey Buddy, what time is it?', now('time')],
+      ['hey max what time is it', now('time'), ['Max']],
+      ['Hey Max. Open github.com.', open('github.com'), ['Max']],
+      ['open github.com', open('github.com'), ['Max']],
+    ],
+    no: [
+      ['Maxwell, volume down', ['Max']],
+      ['hey max.com', ['Max']],
+      ['Hey, Max. How are you?', ['Max']],
+    ],
+  },
 };
 
 // Typed asks that are for the AI, not a search or a song: questions, Hinglish grammar, "it" and "this", roles and games.

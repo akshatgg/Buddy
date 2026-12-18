@@ -492,7 +492,8 @@ function createActions({
         if (c !== chat) return false;
         if (!r.fallthrough) { // fallthrough: the instant command did nothing (it needs a yes, or not a browser): the AI takes it
           if (r.ok && r.ui && c.lastPut) dropUndo(c.lastPut); // it changed the app: Buddy's last text is no longer the last change
-          if (r.ok) add(c, { type: 'event', text: r.event, buttons: [] });
+          if (r.ok && r.answer) add(c, { type: 'buddy', say: '', text: r.answer, notes: [], buttons: ['copy'] }); // the time, the date: said and shown like an answer
+          else if (r.ok) add(c, { type: 'event', text: r.event, buttons: [] });
           else add(c, { type: 'buddy', say: '', text: r.line, notes: [], buttons: [] });
           return r.ok;
         }

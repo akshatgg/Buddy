@@ -3377,3 +3377,17 @@ test('canOpen: yes, unless Buddy is stepping aside in the person\'s app or a job
   const job = setup({ agent: { running: () => true } });
   assert.strictEqual(job.actions.canOpen(), false, 'a job is running');
 });
+
+test('quick: "what time is it" is answered in the chat and said aloud by voice, without calling the AI', async () => {
+  const { createQuick } = require('../src/main/quick');
+  const at = new Date(2026, 11, 18, 16, 35).getTime();
+  const quick = createQuick({ apps: null, openUrl: async () => {}, osascript: async () => {}, system: 'darwin', now: () => at });
+  const s = setup({ quick, talk: {} });
+  await s.actions.open();
+  await s.actions.voice('what time is it');
+  await settle();
+  assert.deepStrictEqual(asked(s.log), []);
+  assert.deepStrictEqual(lastItem(s), { id: 2, type: 'buddy', say: '', text: "It's 4:35 PM.", notes: [], buttons: ['copy'] });
+  assert.ok(s.log.some((l) => l[0] === 'say' && l[1] === "It's 4:35 PM."), 'said aloud');
+  assert.strictEqual(moods(s.log).at(-1), 'happy');
+});

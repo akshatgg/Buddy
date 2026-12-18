@@ -21,7 +21,7 @@ test('shared/quick-parse.js is a plain module: it runs with no Node, Electron or
   vm.runInContext(source, world);
   assert.deepStrictEqual(required, ['./keys']);
   assert.deepStrictEqual(Object.keys(module.exports).sort(), [
-    'AGAIN_MS', 'KEY_MODIFIERS', 'KEY_NAMES', 'MAX_CHAIN', 'MULTI_SPLIT_RE', 'NOT_IN_A_CHAIN', 'SITES', 'clampVolume', 'cleanPhrase', 'normalize', 'parseCleaned', 'parseCommands',
+    'AGAIN_MS', 'KEY_MODIFIERS', 'KEY_NAMES', 'MAX_CHAIN', 'MULTI_SPLIT_RE', 'NOT_IN_A_CHAIN', 'SITES', 'clampVolume', 'cleanPhrase', 'normalize', 'nowAnswer', 'parseCleaned', 'parseCommands',
     'parseQuick', 'parseType', 'searchUrl', 'siteFor',
   ]);
   assert.strictEqual(JSON.stringify(module.exports.parseQuick('open instagram')), JSON.stringify({ kind: 'open', target: 'instagram' })); // (made in another world, so compared as text)

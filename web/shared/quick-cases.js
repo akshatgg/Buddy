@@ -23,6 +23,7 @@ const press = (combo, extra = {}) => ({ kind: 'ui', act: 'keys', combo, pressed:
 const type = (text) => ({ kind: 'ui', act: 'type', text });
 const click = (button = 'left', count = 1) => ({ kind: 'ui', act: 'click', button, count });
 const again = (half = false) => ({ kind: 'again', half });
+const now = (what) => ({ kind: 'now', what });
 const find = (query) => ({ kind: 'ui', act: 'find', query, browser: true });
 
 const PHRASES = {
@@ -451,6 +452,58 @@ const PHRASES = {
       'find the file on the page and open it',
     ],
   },
+
+  // The time and the date, answered at once from the computer's own clock (no AI).
+  'time and date': {
+    yes: [
+      ['what time is it', now('time')],
+      ['What time is it?', now('time')],
+      ["what's the time", now('time')],
+      ['what is the time right now', now('time')],
+      ['what time is it now', now('time')],
+      ['tell me the time', now('time')],
+      ['current time please', now('time')],
+      ['time kya hua', now('time')],
+      ['time kya hua hai', now('time')],
+      ['abhi time kya ho raha hai', now('time')],
+      ['kitne baje hain', now('time')],
+      ['kitne baje hai?', now('time')],
+      ['abhi kitne baje hain', now('time')],
+      ['time batao', now('time')],
+      ['time bata do', now('time')],
+      ["what's the date", now('date')],
+      ["what's today's date", now('date')],
+      ['what is the date today', now('date')],
+      ["today's date", now('date')],
+      ['aaj kya date hai', now('date')],
+      ['aaj ki date kya hai', now('date')],
+      ['aaj kitni tareekh hai', now('date')],
+      ['date batao', now('date')],
+      ['what day is it', now('day')],
+      ['what day is it today?', now('day')],
+      ['which day is it', now('day')],
+      ["what's the day today", now('day')],
+      ['aaj kaun sa din hai', now('day')],
+      ['aaj kaunsa din hai', now('day')],
+      ['aaj kya din hai', now('day')],
+      ['din batao', now('day')],
+    ],
+    no: [
+      'what time is it in Tokyo',
+      'what time does the meeting start',
+      'what time is my flight',
+      'what is the time complexity of quicksort',
+      'what day is the exam',
+      "what's the date of birth of Gandhi",
+      'aaj ka mausam kaisa hai',
+      'kitne baje meeting hai',
+      'time kya hua tha jab maine mail bheja',
+      'set a timer for 5 minutes',
+      'what time should I leave',
+      'date karo',
+      'time',
+    ],
+  },
 };
 
 // The same checks as test/quick.test.js makes of parseQuick: forms, buddy names, politeness, guarded sentences.
@@ -874,4 +927,4 @@ const CASES = Object.entries(FAMILIES).flatMap(([family, { yes, no }]) => [
   }),
 ]);
 
-module.exports = { FAMILIES, PHRASES, CASES, CHAINS, helpers: { open, quit, google, yt, sp, vol, media, keys, scroll, press, type, click, again, find } };
+module.exports = { FAMILIES, PHRASES, CASES, CHAINS, helpers: { now, open, quit, google, yt, sp, vol, media, keys, scroll, press, type, click, again, find } };

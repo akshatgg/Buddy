@@ -7,7 +7,7 @@
 
 const { riskOf, isPasswordApp } = require('../../shared/agent/safety');
 const {
-  parseQuick, parseCommands, siteFor, searchUrl, clampVolume, SITES, AGAIN_MS,
+  parseQuick, parseCommands, siteFor, searchUrl, clampVolume, nowAnswer, SITES, AGAIN_MS,
 } = require('../../shared/quick-parse');
 const { windowsKeyRule } = require('../../shared/agent/platform-rules');
 const { ROLE_NAMES } = require('./agent/mac-hands');
@@ -368,6 +368,8 @@ function createQuick({
   function resolveOne(cmd) {
     if (!cmd) return null;
     if (cmd.kind === 'again') return tryAgain(cmd);
+    // The time and the date: an answer to say and show (not an act), from this computer's clock.
+    if (cmd.kind === 'now') return async () => ({ ok: true, answer: nowAnswer(cmd.what, new Date(now())) });
     if (cmd.kind === 'ui') return tryUi(cmd);
     if (cmd.kind === 'search') return trySearch(cmd);
     if (cmd.kind === 'open') {

@@ -785,3 +785,23 @@ test('createQuick: "X chalao" opens the app when there is one, else plays X on Y
   urls.length = 0;
   assert.deepStrictEqual(await quick.try('arijit singh ke gaane chalao')(), { ok: true, event: '✅ Playing arijit singh on YouTube' });
 });
+
+test('createQuick: the time and the date are answered at once from the clock, in local time, on the Mac and the PC', async () => {
+  const at = new Date(2026, 11, 18, 16, 35, 12); // Friday, 18 December 2026, 4:35 PM here
+  for (const system of ['darwin', 'win32']) {
+    const quick = createQuick({ apps: fakeApps(), openUrl: async () => { throw new Error('nothing opens'); }, osascript: async () => { throw new Error('no script'); }, system, now: () => at.getTime() });
+    assert.deepStrictEqual(await quick.try('what time is it')(), { ok: true, answer: "It's 4:35 PM." }, system);
+    assert.deepStrictEqual(await quick.try('aaj kya date hai')(), { ok: true, answer: "It's Friday, 18 December." }, system);
+    assert.deepStrictEqual(await quick.try('what day is it')(), { ok: true, answer: "It's Friday." }, system);
+  }
+  // Midnight and noon, and the minutes always with two digits.
+  const edge = (h, m) => createQuick({ apps: fakeApps(), openUrl: async () => {}, osascript: async () => {}, system: 'darwin', now: () => new Date(2026, 0, 1, h, m).getTime() });
+  assert.strictEqual((await edge(0, 5).try('what time is it')()).answer, "It's 12:05 AM.");
+  assert.strictEqual((await edge(12, 0).try('what time is it')()).answer, "It's 12:00 PM.");
+  assert.strictEqual((await edge(23, 59).try('what time is it')()).answer, "It's 11:59 PM.");
+});
+
+test('createQuick: the time is not part of a chain', () => {
+  const quick = createQuick({ apps: fakeApps(), openUrl: async () => {}, osascript: async () => {}, system: 'darwin' });
+  assert.strictEqual(quick.try('what time is it and mute'), null);
+});

@@ -234,6 +234,36 @@ function cleanPhrase(text, names = []) {
   return s;
 }
 
+// "What time is it", "kitne baje hain", "what's the date", "aaj kaun sa din hai": answered from the clock, never by the AI.
+// Anchored whole: "what time is it in Tokyo" or "what time does the meeting start" are for the AI.
+const NOW_TAIL = '(?: (?:right|now|right now|today|abhi|please))?';
+const NOW_PATTERNS = [
+  ['time', new RegExp(`^(?:what(?:'s| is|s)? (?:the )?(?:current )?time(?: is it)?|what time is it|tell me the (?:current )?time|(?:the )?current time|(?:abhi )?(?:ka )?time (?:kya (?:hua|ho raha) hai|kya hua|kya hai|kitna hua hai|batao|bata do|bataiye)|(?:abhi )?kitne baje(?: hain| hai| hue hain)?|samay (?:kya hua hai|kya hai|batao))${NOW_TAIL}$`)],
+  ['date', new RegExp(`^(?:what(?:'s| is|s)? (?:the |today's |todays )(?:date|current date)(?: today)?|what is todays date|(?:today's|todays) date|tell me the date|aaj (?:kya date hai|ki date kya hai|ki date batao|kitni tareekh hai|kya tareekh hai|ki tareekh kya hai)|(?:aaj ki )?(?:date|tareekh) (?:batao|bata do|kya hai|kya hai aaj))${NOW_TAIL}$`)],
+  ['day', new RegExp(`^(?:what day is it|which day is it|what(?:'s| is|s)? the day|what(?:'s| is|s)? today|which day is today|tell me the day|aaj (?:kaun ?sa|kon ?sa|kya) din hai|aaj kaun ?sa din|(?:aaj ka )?din batao)${NOW_TAIL}$`)],
+];
+
+/** { kind: 'now', what: 'time' | 'date' | 'day' } when the words ask the time or the date; else null. */
+function matchNow(s) {
+  const t = s.replace(/[‘’]/g, "'");
+  for (const [what, re] of NOW_PATTERNS) if (re.test(t)) return { kind: 'now', what };
+  return null;
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** The answer to a { kind: 'now' } command for `date` (this computer's local time): "It's 4:35 PM.", "It's Thursday, 18 December." */
+function nowAnswer(what, date = new Date()) {
+  if (what === 'time') {
+    const h = date.getHours();
+    return `It's ${h % 12 || 12}:${String(date.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}.`;
+  }
+  const day = WEEKDAYS[date.getDay()];
+  if (what === 'day') return `It's ${day}.`;
+  return `It's ${day}, ${date.getDate()} ${MONTHS[date.getMonth()]}.`;
+}
+
 function matchVolume(s) {
   if (/^(?:volume up|turn up (?:the )?volume|turn (?:the )?volume up|(?:increase|raise) (?:the )?volume|(?:volume|awaaz|aawaz|awaz|sound) (?:badhao|badha do|tez karo|zyada karo|up|increase))$/.test(s)) {
     return { kind: 'volume', change: 'up' };
@@ -607,6 +637,9 @@ function parseType(text, names = []) {
 function parseCleaned(s) {
   if (!s) return null;
 
+  const clock = matchNow(s);
+  if (clock) return clock;
+
   const vol = matchVolume(s);
   if (vol) return vol;
 
@@ -699,11 +732,11 @@ function parseCommands(text, names = []) {
 }
 
 // A chain of asks is for the AI when any one of them is one of these kinds.
-const NOT_IN_A_CHAIN = new Set(['ui', 'again']);
+const NOT_IN_A_CHAIN = new Set(['ui', 'again', 'now']);
 const MAX_CHAIN = 4; // the most commands in one request
 const AGAIN_MS = 15_000; // "again" repeats the last scroll, volume or media act this long after it
 
 module.exports = {
-  parseQuick, parseCommands, parseCleaned, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN, MAX_CHAIN, AGAIN_MS,
+  parseQuick, parseCommands, parseCleaned, nowAnswer, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN, MAX_CHAIN, AGAIN_MS,
   KEY_NAMES, KEY_MODIFIERS,
 };

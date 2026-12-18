@@ -85,3 +85,8 @@ repository root before either (copy it from the Mac). The Mac's list is `docs/ma
 - [ ] The tray menu shows "Update now (Buddy X.Y.Z)" while a newer version is out.
 - [ ] Quitting Buddy with an update downloaded installs it without opening Buddy again.
 
+## Natural voice
+- [ ] Settings → General: "Natural voice" is on; it downloads in the background (about 330 MB, needs Windows 10 or later for `tar.exe`), then Buddy speaks with it. Until then the Windows voice speaks.
+- [ ] The voice list shows Heart, Bella, Michael, Emma, George, Alpha, Beta, Omega, Psi; Play says a line in the one picked.
+- [ ] A Windows user name with letters outside A to Z (e.g. an accent) still gets the natural voice, or falls back to the Windows voice with no error window.
+- [ ] Stop while Buddy is speaking: quiet at once.

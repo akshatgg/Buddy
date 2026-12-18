@@ -184,3 +184,16 @@ test('the vad history gives where voice began after a sample (not the voice that
   assert.strictEqual(h.speechOnsetSince(900 * MS), 900 * MS, 'voice that goes on past the sample starts at the sample');
   assert.strictEqual(h.speechOnsetSince(1100 * MS), null);
 });
+
+test('stripWake: a wake phrase said again at the start of the request is not part of it', () => {
+  const { stripWake } = rules;
+  assert.strictEqual(stripWake('Hey Max, open YouTube', 'Max'), 'open YouTube');
+  assert.strictEqual(stripWake('hey max', 'Max'), '');
+  assert.strictEqual(stripWake('Max.', 'Max'), '');
+  assert.strictEqual(stripWake('ok max open chrome', 'Max'), 'open chrome');
+  assert.strictEqual(stripWake('Hey buddy, what is the time', 'Max'), 'what is the time');
+  assert.strictEqual(stripWake('hey', 'Max'), '', 'a lone "hey"');
+  assert.strictEqual(stripWake('max speed of a car', 'Max'), 'max speed of a car', 'only when it ends there or a comma/pause follows... a plain word after is kept');
+  assert.strictEqual(stripWake('open youtube', 'Max'), 'open youtube');
+  assert.strictEqual(stripWake('  ', 'Max'), '');
+});

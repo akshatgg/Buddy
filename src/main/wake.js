@@ -3,7 +3,7 @@
 const { BuddyError } = require('../../shared/errors');
 const { WAKE_FLOOR, REQUEST, WAKE_LINES, VOICE_LINES, wakePhrase, wakePhrases, wakeNameHeard } = require('../../shared/voice-words');
 const { keywordsText } = require('../../shared/wake-tokens');
-const { wakeSpotPhrases, WAKE_ONE_WORD, FOLLOW, isStopPhrase } = require('../../shared/hearing-rules');
+const { wakeSpotPhrases, WAKE_ONE_WORD, FOLLOW, isStopPhrase, stripWake } = require('../../shared/hearing-rules');
 
 /**
  * "Hey <name>" on the Mac: the ear window listens for the phrase all the time, on the device (nothing leaves the Mac before
@@ -318,8 +318,13 @@ function createWake({
     pauseFollow(); // the phrase was said in the quiet after an answer: this "Yes?" flow takes over
     try {
       if (!(await allowed(msg?.phrase))) return;
-      const r = await askedAndHeard();
-      if (r) await handle(r.audio, r.text);
+      let r = await askedAndHeard();
+      // The name said again for the request ("Hey Max" ... "Hey Max"): it listens once more, without a second "Yes?".
+      for (let again = 0; r; again++) {
+        const out = await handle(r.audio, r.text);
+        if (out !== 'name-only' || again >= 1) break;
+        r = await askedAndHeard({ yes: false });
+      }
     } catch (err) {
       console.warn('[buddy] wake:', err?.code || err?.message);
     } finally {
@@ -331,11 +336,13 @@ function createWake({
   // "Yes?", then the request, with Buddy's listening face from the "Yes?" until the request is in. Null when listening
   // may not go on: the ear page is gone, or Wake went off / the screen locked / the panel records meanwhile (then any
   // audio is dropped, not written down).
-  async function askedAndHeard() {
+  async function askedAndHeard({ yes = true } = {}) {
     feel?.listening(true);
     try {
-      const said = await talkBack.say(WAKE_LINES.yes);
-      if (said?.gone || !mayListen()) return null;
+      if (yes) {
+        const said = await talkBack.say(WAKE_LINES.yes);
+        if (said?.gone || !mayListen()) return null;
+      } else if (!mayListen()) return null;
       const r = await ear.call('listen', { ...MAC_REQUEST, settleMs: YES_SETTLE_MS, early: true });
       return mayListen() ? r || {} : null;
     } finally {
@@ -359,13 +366,18 @@ function createWake({
         if (!follow) feel?.bubble(VOICE_LINES.didntCatch); // shown, not said: the person just says "Hey <name>" again
         return;
       }
+      const said = stripWake(words, name());
+      if (!said) { // only the name again: no request
+        feel?.mood('idle');
+        return 'name-only';
+      }
       // "Thanks", "bas karo": the conversation is over, and Buddy says nothing more.
-      if (follow && isStopPhrase(words, name())) {
+      if (follow && isStopPhrase(said, name())) {
         feel?.mood('idle');
         endConversation();
         return;
       }
-      const r = await actions.voice(words);
+      const r = await actions.voice(said);
       if (r && r.busy) await tell(BUSY_LINE); // the chat got busy while the words were written down: its face stays as it is
       else conv = true; // answered: Buddy listens on for a while after it has spoken it
     } catch (err) {

@@ -34,7 +34,7 @@ function setup(t, { name = 'Rahul', wakeOn = true, mic = 'granted', modelReady =
     wake: (args) => log.push(['wake', args]),
     close: () => log.push(['close']),
     on: (event, fn) => { handlers[event] = fn; },
-    call: async (cmd, args) => { log.push(['call', cmd, args]); talk.onCall?.(); return listenResult; },
+    call: async (cmd, args) => { log.push(['call', cmd, args]); talk.onCall?.(); return typeof listenResult === 'function' ? listenResult() : listenResult; },
   };
   const talk = { said: null };
   const state = { mic, locked, signedIn, buddyOn: true, busy: false, asleepNow: false };
@@ -1091,4 +1091,32 @@ test('a wake that was not a conversation (the request failed to be heard) opens 
   await answered(s);
   t.mock.timers.tick(FOLLOW.settleMs);
   assert.deepStrictEqual(follows(s), []);
+});
+
+
+// ---- the name said again instead of a request ----
+
+test('the name said again in the request ("Hey Max, open YouTube") is not part of the request', async (t) => {
+  const s = setup(t);
+  s.wake.refresh();
+  s.actions.transcribe = async () => ({ text: 'Hey Rahul, open YouTube' });
+  await s.handlers.request({ audio: 'AAAA', phrase: 'AAAA' });
+  assert.deepStrictEqual(voices(s), ['open YouTube']);
+});
+
+test('"Hey Buddy" then "Hey Buddy" again for the request: it listens once more, without a second Yes?, and takes the real request', async (t) => {
+  const heard = [{ text: 'hey rahul' }, { text: 'play arijit singh' }];
+  const s = setup(t, { listenResult: () => heard.shift() });
+  s.wake.refresh();
+  await s.handlers.woke(ASK);
+  assert.deepStrictEqual(order(s), ['say Yes?', 'call listen', 'call listen', 'voice']);
+  assert.deepStrictEqual(voices(s), ['play arijit singh']);
+});
+
+test('the name said again twice: it gives up quietly, no request, no line', async (t) => {
+  const s = setup(t, { listenResult: () => ({ text: 'Rahul' }) });
+  s.wake.refresh();
+  await s.handlers.woke(ASK);
+  assert.deepStrictEqual(order(s), ['say Yes?', 'call listen', 'call listen']);
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'bubble'), []);
 });

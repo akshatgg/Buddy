@@ -75,6 +75,26 @@ function isStopPhrase(text, name = '') {
   return STOP_PHRASES.includes(rest.join(' '));
 }
 
+/**
+ * The request without a wake phrase said again at its start: "Hey Max, open YouTube" is "open YouTube", and "Hey Max" alone is
+ * "". The name counts only after a "hey", "ok", "hi" or "hello", or when a comma, a stop or the end follows it ("max speed of a
+ * car" is kept as it is).
+ */
+function stripWake(text, name = '') {
+  const own = String(name || '').trim().toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(Boolean);
+  const names = [...new Set([...own.slice(0, 1), 'buddy'])];
+  const re = new RegExp(`^\\s*(?:(hey|hi|ok|okay|hello)[\\s,]+)?(?:${names.join('|')})(?:[\\s]+(?:${own.slice(1).join('|') || '(?!)'}))*(?=[\\s,.!?:;-]|$)([\\s,.!?:;-]*)`, 'i');
+  const t = String(text ?? '');
+  if (/^\s*(hey|hi|hello|ok|okay)[\s.,!?]*$/i.test(t)) return '';
+  const m = re.exec(t);
+  if (!m) return t.trim();
+  const rest = t.slice(m[0].length).trim();
+  const greeted = Boolean(m[1]);
+  const punctuated = /[,.!?:;-]/.test(m[2] || '') || rest === '';
+  if (!greeted && !punctuated) return t.trim();
+  return rest;
+}
+
 /** The phrase a label stands for, or null when it is none of `phrases`. */
 function phraseOfLabel(label, phrases) {
   return phrases.find((phrase) => labelOf(phrase) === label) || null;
@@ -158,6 +178,6 @@ function spotSpan(fedSample, timestamps) {
 }
 
 module.exports = {
-  WAKE_KWS, WAKE_QUIET_BEFORE_MS, WAKE_ONE_WORD_RUN_MS, WAKE_ONE_WORD, FOLLOW, isStopPhrase, FOLLOW_WINDOW_MS, FOLLOW_AFTER_MS, VAD, SAMPLES_PER_MS, SPOT_LAG_MS, SPOT_LEAD_MS,
+  WAKE_KWS, WAKE_QUIET_BEFORE_MS, WAKE_ONE_WORD_RUN_MS, WAKE_ONE_WORD, FOLLOW, isStopPhrase, stripWake, FOLLOW_WINDOW_MS, FOLLOW_AFTER_MS, VAD, SAMPLES_PER_MS, SPOT_LAG_MS, SPOT_LEAD_MS,
   labelOf, phraseOfLabel, wakeSpotPhrases, wakeFromSpot, createVadHistory, followDecision, spotSpan,
 };

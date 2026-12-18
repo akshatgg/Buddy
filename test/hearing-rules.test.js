@@ -4,14 +4,15 @@ const test = require('node:test');
 const assert = require('node:assert');
 const rules = require('../shared/hearing-rules');
 
-const { wakeFromSpot, createVadHistory, followDecision, labelOf, phraseOfLabel } = rules;
+const { wakeFromSpot, createVadHistory, followDecision, labelOf, phraseOfLabel, spotSpan } = rules;
 const MS = 16; // samples per millisecond at 16 kHz
 
 test('the tuned numbers are the measured ones', () => {
   assert.deepStrictEqual(rules.WAKE_KWS, { threshold: 0.1, score: 2.5, trailingBlanks: 1, maxActivePaths: 4 });
   assert.strictEqual(rules.WAKE_QUIET_BEFORE_MS, 500);
   assert.strictEqual(rules.FOLLOW_WINDOW_MS, 700);
-  assert.deepStrictEqual(rules.VAD, { threshold: 0.5, minSilence: 0.25, minSpeech: 0.1, window: 512 });
+  assert.deepStrictEqual(rules.VAD, { threshold: 0.5, minSilence: 0.064, minSpeech: 0.1, window: 512 });
+  assert.strictEqual(rules.FOLLOW_AFTER_MS, 300);
 });
 
 test('a phrase and its label map both ways', () => {
@@ -74,9 +75,24 @@ test('the vad history drops windows older than maxSamples behind the newest', ()
 test('follow: speech inside the window after the phrase means the request follows', () => {
   const h = createVadHistory(160000);
   const from = 30000;
-  for (let t = from; t < from + 300 * MS; t += 512) h.add({ from: t, to: t + 512, speech: false });
-  h.add({ from: from + 300 * MS, to: from + 300 * MS + 512, speech: true });
-  assert.strictEqual(followDecision(h, from, from + 400 * MS), 'follows');
+  for (let t = from; t < from + 400 * MS; t += 512) h.add({ from: t, to: t + 512, speech: false });
+  h.add({ from: from + 400 * MS, to: from + 400 * MS + 512, speech: true });
+  assert.strictEqual(followDecision(h, from, from + 500 * MS), 'follows');
+});
+
+test('follow: the phrase\'s own tail (voice in the first 300 ms) is not a request', () => {
+  const h = createVadHistory(160000);
+  const from = 30000;
+  for (let t = from; t < from + 200 * MS; t += 512) h.add({ from: t, to: t + 512, speech: true });
+  for (let t = from + 200 * MS; t < from + 800 * MS; t += 512) h.add({ from: t, to: t + 512, speech: false });
+  assert.strictEqual(followDecision(h, from, from + 800 * MS), 'asks');
+});
+
+test('follow: talking on past the first 300 ms is a request in the same breath', () => {
+  const h = createVadHistory(160000);
+  const from = 30000;
+  for (let t = from; t < from + 500 * MS; t += 512) h.add({ from: t, to: t + 512, speech: true });
+  assert.strictEqual(followDecision(h, from, from + 500 * MS), 'follows');
 });
 
 test('follow: a quiet window of 700 ms means Buddy asks "Yes?"', () => {
@@ -99,4 +115,16 @@ test('follow: speech before the phrase ended does not count', () => {
   h.add({ from: from - 1024, to: from - 512, speech: true });
   for (let t = from; t < from + 800 * MS; t += 512) h.add({ from: t, to: t + 512, speech: false });
   assert.strictEqual(followDecision(h, from, from + 800 * MS), 'asks');
+});
+
+test('spotSpan: the end is the sample of the answer less the lag; the start the phrase\'s length and a lead before it', () => {
+  const span = spotSpan(24000, [0.64, 0.76, 0.96, 1.08, 1.12, 1.16]);
+  assert.strictEqual(span.endSample, 24000 - 250 * MS);
+  assert.strictEqual(span.startSample, Math.round(span.endSample - 0.52 * 16000 - 150 * MS));
+});
+
+test('spotSpan: never before the start of the audio; no token times is a phrase of no length', () => {
+  assert.deepStrictEqual(spotSpan(1000, [0.1, 5]), { startSample: 0, endSample: 0 });
+  const span = spotSpan(48000, undefined);
+  assert.strictEqual(span.endSample - span.startSample, 150 * MS);
 });

@@ -154,6 +154,15 @@ test('"open chrome and play X" opens the video in Chrome; with no Chrome, in the
   assert.strictEqual((await broken.quick.try('play kesariya on youtube on edge')()).ok, true);
 });
 
+test('"open youtube on chrome" opens the site in Chrome; with no Chrome, in the default browser', async () => {
+  const { quick, log } = await make();
+  assert.deepStrictEqual(await quick.try('open youtube on chrome')(), { ok: true, event: '✅ Opened YouTube in Google Chrome' });
+  assert.deepStrictEqual(log, [['openUrlIn', 'Google Chrome', 'https://www.youtube.com']]);
+  const none = await make({ openUrlIn: async () => ({ ok: false }) });
+  assert.deepStrictEqual(await none.quick.try('chrome me youtube kholo')(), { ok: true, event: '✅ Opened YouTube' });
+  assert.deepStrictEqual(none.log.at(-1), ['openUrl', 'https://www.youtube.com']);
+});
+
 test('search: YouTube, Google and Spotify (the app when the PC has it, the web when not)', async () => {
   const { quick, log } = await make();
   assert.deepStrictEqual(await quick.try('play kesariya on spotify')(), { ok: true, event: '✅ Searched Spotify for kesariya' });

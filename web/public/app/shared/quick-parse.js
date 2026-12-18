@@ -408,6 +408,29 @@ function matchPlay(s) {
   return { query, where, browser, play: true };
 }
 
+/**
+ * A website in a named browser: "open youtube on chrome", "open chrome and go to gmail", "chrome me youtube kholo".
+ * Only a known site or a domain (an app "in chrome" is not a thing to open), so anything else still goes to the AI.
+ */
+function matchOpenIn(s) {
+  const B = `(?:the )?(${BROWSER_ALT})(?: (?:web )?browser)?`;
+  const OPEN = '(?:open up|open|launch|start|go to|take me to)';
+  const KHOLO = '(?:kholo|khol do|open karo|open kar do|chalao)';
+  const AND = '(?:and|then|aur|phir|fir)';
+  const m = s.match(new RegExp(`^${OPEN} (.+?) (?:on|in|using|with|via) ${B}$`))
+    || s.match(new RegExp(`^(.+?) ${B} (?:me|mein|pe|par) ${KHOLO}$`));
+  const lead = m ? null : s.match(new RegExp(`^(?:(?:open|launch|start) ${B} ${AND}|${B} ${KHOLO} ${AND}|${B} (?:me|mein|pe|par)) (?:(?:open up|open|go to|take me to) (.+)|(.+) ${KHOLO})$`));
+  let site;
+  let browser;
+  if (m) [, site, browser] = m;
+  else if (lead) {
+    browser = lead[1] || lead[2] || lead[3];
+    site = lead[4] || lead[5];
+  } else return null;
+  const target = cleanTarget(site);
+  return validTarget(target) && siteFor(target) ? { kind: 'open', target, browser: BROWSERS[browser] } : null;
+}
+
 // ---- Keys, scrolling, typing and clicking in the app in front (spec §10) ----
 // Each of these is one act. Anything that reads like a task (a second ask, "to", a comma between two asks) is not
 // matched here, so it goes to the AI as before.
@@ -611,6 +634,9 @@ function parseCleaned(s) {
   }
 
   if (s === 'play store') return { kind: 'open', target: 'play store' };
+
+  const openIn = matchOpenIn(s);
+  if (openIn) return openIn;
 
   const play = matchPlay(s);
   if (play?.orPlayOpen) return { kind: 'open', target: play.orPlayOpen, orPlay: true };

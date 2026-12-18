@@ -50,7 +50,7 @@ function createTtsWorker({ load, post, tick = () => new Promise((resolve) => set
         const t0 = Date.now();
         let made;
         try {
-          made = engine.generate({ text: item.chunks[seq], sid: item.sid, speed: item.speed });
+          made = engine.generate({ text: item.chunks[seq], sid: item.sid, speed: item.speed, enableExternalBuffer: false }); // Electron refuses an external buffer
         } catch {
           post({ type: 'error', what: 'generate', job: item.job });
           return;

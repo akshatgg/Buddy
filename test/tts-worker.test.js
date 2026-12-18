@@ -84,6 +84,7 @@ test('a line is generated chunk by chunk, each sent as soon as it is made; then 
   assert.ok(pcm.every((m) => m.samples instanceof ArrayBuffer), 'a copy that the process owns, never the engine\'s own buffer');
   assert.deepStrictEqual(out.at(-1), { type: 'done', job: 7 });
   assert.deepStrictEqual(engine.calls.map((c) => [c.text, c.sid, c.speed]), [['one', 16, 1.1], ['two two', 16, 1.1], ['three', 16, 1.1]]);
+  assert.ok(engine.calls.every((c) => c.enableExternalBuffer === false), 'Electron refuses a buffer the engine owns');
 });
 
 test('the engine\'s samples are copied, not passed on', async () => {

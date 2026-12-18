@@ -537,6 +537,7 @@ function createActions({
       second = true;
     } else if (reply.kind === 'screen') {
       if (!c.app) return stop(c, 'no_app', 'Open me from the app you want me to check.');
+      if (!(await sureAloud(c, VOICE_LINES.lookOnScreen))) return false; // heard without the wake word: asked first
       if (!present(c)) {
         askAgain(c);
         return false;
@@ -1009,14 +1010,15 @@ function createActions({
   }
 
   /**
-   * A screen job from words heard without the wake word could be side talk or a TV: Buddy asks aloud first and starts
-   * only on a spoken yes. A job after "Hey <name>" starts at once.
+   * Words heard without the wake word could be side talk or a TV, so what looks at the screen or acts on it (a screen job,
+   * a screen read) is asked about aloud first and goes on only on a spoken yes. Answers true on a yes. A no (or nothing
+   * heard) is answered with "Okay." and false; false too, with nothing said, when the chat moved on meanwhile or there is
+   * nothing to ask aloud with. Words after "Hey <name>" need no asking.
    */
-  async function startJob(c, reply) {
-    if (!c.follow) return startDo(c, reply);
-    if (!c.spoken || !talkBack) return false; // nothing to ask aloud with: never started by itself
+  async function sureAloud(c, line) {
+    if (!c.follow) return true;
+    if (!c.spoken || !talkBack) return false;
     const epoch = c.epoch;
-    const line = VOICE_LINES.doOnScreen;
     add(c, { type: 'buddy', say: line, text: '', notes: [], buttons: [], said: true });
     push(c);
     await speak(c, line);
@@ -1031,11 +1033,16 @@ function createActions({
       ui.listening?.(false, 'ear');
     }
     if (c !== chat || c.epoch !== epoch) return false;
-    if (heard === 'yes') return startDo(c, reply);
+    if (heard === 'yes') return true;
     add(c, { type: 'buddy', say: VOICE_LINES.okay, text: '', notes: [], buttons: [], said: true });
     push(c);
     await speak(c, VOICE_LINES.okay);
-    return true;
+    return false;
+  }
+
+  /** A screen job: after "Hey <name>" it starts at once, from a follow-up only on a spoken yes (sureAloud). */
+  async function startJob(c, reply) {
+    return (await sureAloud(c, VOICE_LINES.doOnScreen)) ? startDo(c, reply) : false;
   }
 
   /**

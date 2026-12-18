@@ -45,6 +45,7 @@ const VOICE_LINES = {
   didntSend: "I didn't send it.",
   didntCall: "I didn't call.",
   doOnScreen: 'Should I do that on the screen?', // asked aloud before a screen job that came from words heard without the wake word
+  lookOnScreen: 'Should I look at your screen?', // the same, before a screen read
   okay: 'Okay.',
 };
 

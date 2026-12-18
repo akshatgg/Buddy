@@ -3470,3 +3470,20 @@ test('instant commands (an app, a site, the volume, media, a search) still run a
   assert.deepStrictEqual(asked(s.log), []);
   assert.ok(!s.log.some((l) => l[0] === 'hear'));
 });
+
+test('a follow-up screen read asks aloud first, and looks only on a spoken yes; after the wake word it looks at once', async () => {
+  for (const [heard, looks] of [['yes', true], ['no', false]]) {
+    const looked = [];
+    const s = setup({ eyes: { look: async () => { looked.push(1); return { image: '', screenText: 'a mail' }; } }, talk: { answers: [heard] }, answers: [reply({ kind: 'screen' }), reply({ kind: 'answer', text: 'It says hello.' })] });
+    await s.actions.voice('what does this say', { follow: true });
+    await settle();
+    assert.strictEqual(s.log.filter((l) => l[0] === 'say')[0][1], 'Should I look at your screen?', heard);
+    assert.strictEqual(looked.length === 1, looks, heard);
+  }
+  const looked = [];
+  const s = setup({ eyes: { look: async () => { looked.push(1); return { image: '', screenText: 'a mail' }; } }, talk: {}, answers: [reply({ kind: 'screen' }), reply({ kind: 'answer', text: 'It says hello.' })] });
+  await s.actions.voice('what does this say');
+  await settle();
+  assert.strictEqual(looked.length, 1);
+  assert.ok(!s.log.some((l) => l[0] === 'hear'));
+});

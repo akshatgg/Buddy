@@ -24,6 +24,11 @@ const BUSY_LINE = "I'm still on the last one. Ask me again in a moment.";
 // static list (model.missing). Such a name is not a reason to stop: "Hey Buddy" still wakes it. Under the switch, Settings says what to do when Test it does not hear the person.
 const SPELLING_HINT = WAKE_LINES.spellingHint;
 
+// One line per step of the way from the phrase to the answer, in ms: numbers only, never words or sound.
+function timing(what, since) {
+  console.log(`[buddy] wake-timing: ${what} ${Math.max(0, Date.now() - since)}ms`);
+}
+
 const isOneWord = (phrase) => String(phrase).trim().split(/\s+/).length === 1;
 
 /** The name as shown and said: the same (at most) three words that are listened for. */
@@ -69,6 +74,8 @@ function createWake({
   let handling = 0; // requests being written down or answered (handle())
   let settleTimer = null;
   let windowTimer = null;
+  let wokeAt = 0; // when the page said it heard the phrase (for the timing lines)
+  let requestAt = 0; // when the request came in
   let spotting = false; // the keyword spotter is the one listening (only it sees voice with no phrase)
   let percent = 0; // the model download, while it runs
   const listeners = onChange ? [onChange] : [];
@@ -294,6 +301,7 @@ function createWake({
   }
 
   async function onRequest(msg) {
+    requestAt = Date.now();
     if (asking) return;
     if (msg?.follow) return onFollowRequest(msg);
     if (await allowed(msg?.phrase)) await handle(msg && msg.audio, msg && msg.text);
@@ -345,10 +353,12 @@ function createWake({
     feel?.listening(true);
     try {
       if (yes) {
+        if (wokeAt) timing('wake -> "Yes?" asked for', wokeAt); // the voice check and the checks before it
         const said = await talkBack.say(WAKE_LINES.yes);
         if (said?.gone || !mayListen()) return null;
       } else if (!mayListen()) return null;
       const r = await ear.call('listen', { ...MAC_REQUEST, settleMs: YES_SETTLE_MS, early: true });
+      requestAt = Date.now();
       return mayListen() ? r || {} : null;
     } finally {
       feel?.listening(false);
@@ -364,8 +374,10 @@ function createWake({
     if (!audio && !early) return; // nothing said: stay quiet, the person just says "Hey <name>" again
     feel?.mood('thinking'); // written down, then answered (actions.js takes the face over from there)
     if (!follow) { handling += 1; pauseFollow(); }
+    const began = requestAt || Date.now();
     try {
       const words = early ? String(early).trim() : String((await actions.transcribe(audio, 'audio/wav')).text ?? '').trim();
+      timing(early ? 'request -> words (written down early)' : 'request -> words', began);
       if (!words) {
         feel?.mood('idle');
         if (!follow) feel?.bubble(VOICE_LINES.didntCatch); // shown, not said: the person just says "Hey <name>" again
@@ -382,7 +394,9 @@ function createWake({
         endConversation();
         return;
       }
+      const asked = Date.now();
       const r = await actions.voice(said);
+      timing('words -> answer', asked);
       if (r && r.busy) await tell(BUSY_LINE); // the chat got busy while the words were written down: its face stays as it is
       else conv = true; // answered: Buddy listens on for a while after it has spoken it
     } catch (err) {
@@ -406,6 +420,7 @@ function createWake({
   });
 
   ear.on('woke', async (msg) => {
+    wokeAt = Date.now();
     if (msg?.engine) console.log('[buddy] wake heard by', msg.engine); // which engine, never the words or the sound
     if (clipping) {
       clipping.onClip(msg?.phrase ?? null); // setup takes the phrase's own audio, one take per wake

@@ -1128,3 +1128,22 @@ test('the name said again twice: it gives up quietly, no request, no line', asyn
   assert.deepStrictEqual(order(s), ['say Yes?', 'call listen', 'call listen']);
   assert.deepStrictEqual(s.log.filter((l) => l[0] === 'bubble'), []);
 });
+
+
+// ---- the timing lines ----
+
+test('timing: one line per step, with numbers only (never words)', async (t) => {
+  const lines = [];
+  t.mock.method(console, 'log', (...a) => lines.push(a.join(' ')));
+  const s = setup(t);
+  s.wake.refresh();
+  s.actions.transcribe = async () => ({ text: 'a secret sentence' });
+  await s.handlers.woke(ASK);
+  const timed = lines.filter((l) => l.startsWith('[buddy] wake-timing:'));
+  assert.deepStrictEqual(timed.map((l) => l.replace(/\d+ms$/, 'Nms')), [
+    '[buddy] wake-timing: wake -> "Yes?" asked for Nms',
+    '[buddy] wake-timing: request -> words Nms',
+    '[buddy] wake-timing: words -> answer Nms',
+  ]);
+  assert.ok(!lines.some((l) => l.includes('secret') || l.includes('call mom')));
+});

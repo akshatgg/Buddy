@@ -28,6 +28,8 @@ const FOLLOW_WINDOW_MS = 700;
 // ...but a voice in the first FOLLOW_AFTER_MS is only the phrase's own tail: the end of a spotted phrase is a guess (about
 // +-150 ms) and the voice detector says "voice" a moment after the voice stopped.
 const FOLLOW_AFTER_MS = 300;
+// ...and for a name the recognizer heard (its end is a guess too, measured -205 to +50 ms off), a voice in the first FOLLOW_AFTER_ASR_MS.
+const FOLLOW_AFTER_ASR_MS = 500;
 // The detector keeps saying "voice" for minSilence after the voice stops. 0.25 s (the usual) would still be "voice" when the
 // spotter answers and make every "Hey Buddy" + a pause look like a request, so it is short: measured on speech, it
 // then drops within ~0.1 s of the last sound.
@@ -108,7 +110,7 @@ function wakeFromSpot(spot, phrases) {
   if (!phrase) return null;
   const oneWord = phrase.trim().split(/\s+/).length === 1;
   if (oneWord && spot.via !== 'asr') return null;
-  return { phrase, fromSample: spot.endSample, phraseFrom: spot.startSample, phraseTo: spot.endSample };
+  return { phrase, fromSample: spot.endSample, phraseFrom: spot.startSample, phraseTo: spot.endSample, afterMs: spot.via === 'asr' ? FOLLOW_AFTER_ASR_MS : FOLLOW_AFTER_MS };
 }
 
 /** What the VAD said, window by window: { from, to, speech }. Keeps only the last `maxSamples` of it. */
@@ -138,9 +140,9 @@ function createVadHistory(maxSamples) {
 }
 
 /** After a phrase that ended at `fromSample`: 'follows', 'asks' or 'wait' (the window is not over and nobody spoke yet). */
-function followDecision(history, fromSample, nowSample) {
+function followDecision(history, fromSample, nowSample, afterMs = FOLLOW_AFTER_MS) {
   const windowEnd = fromSample + FOLLOW_WINDOW_MS * SAMPLES_PER_MS;
-  if (history.speechIn(fromSample + FOLLOW_AFTER_MS * SAMPLES_PER_MS, windowEnd)) return 'follows';
+  if (history.speechIn(fromSample + afterMs * SAMPLES_PER_MS, windowEnd)) return 'follows';
   return nowSample >= windowEnd ? 'asks' : 'wait';
 }
 
@@ -157,6 +159,6 @@ function spotSpan(fedSample, timestamps) {
 }
 
 module.exports = {
-  WAKE_KWS, WAKE_QUIET_BEFORE_MS, NAME_CONFIRM_MS, FOLLOW, isStopPhrase, stripWake, FOLLOW_WINDOW_MS, FOLLOW_AFTER_MS, VAD, SAMPLES_PER_MS, SPOT_LAG_MS, SPOT_LEAD_MS,
+  WAKE_KWS, WAKE_QUIET_BEFORE_MS, NAME_CONFIRM_MS, FOLLOW, isStopPhrase, stripWake, FOLLOW_WINDOW_MS, FOLLOW_AFTER_MS, FOLLOW_AFTER_ASR_MS, VAD, SAMPLES_PER_MS, SPOT_LAG_MS, SPOT_LEAD_MS,
   labelOf, phraseOfLabel, wakeSpotPhrases, wakeFromSpot, createVadHistory, followDecision, spotSpan,
 };

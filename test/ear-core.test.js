@@ -267,7 +267,7 @@ const rules = require('../shared/hearing-rules');
 
 test('the page keeps copies of the hearing numbers and rules (shared/hearing-rules.js)', () => {
   assert.deepStrictEqual(EarCore.HEARING_COPY, {
-    followWindowMs: rules.FOLLOW_WINDOW_MS, followAfterMs: rules.FOLLOW_AFTER_MS,
+    followWindowMs: rules.FOLLOW_WINDOW_MS, followAfterMs: rules.FOLLOW_AFTER_MS, followAfterAsrMs: rules.FOLLOW_AFTER_ASR_MS,
   });
   for (const phrase of ['hey buddy', 'Hey  Raju', 'buddy']) assert.strictEqual(EarCore.labelOf(phrase), rules.labelOf(phrase));
   // the same answers for a grid of spots and voice histories

@@ -27,7 +27,7 @@ test('a spot of a two-word phrase wakes, wherever the speech was before it', () 
   const spot = { keyword: 'hey_buddy', startSample: 20000, endSample: 30000 };
   const talkedBefore = () => 5000;
   assert.deepStrictEqual(wakeFromSpot(spot, ['hey buddy', 'buddy'], talkedBefore), {
-    phrase: 'hey buddy', fromSample: 30000, phraseFrom: 20000, phraseTo: 30000,
+    phrase: 'hey buddy', fromSample: 30000, phraseFrom: 20000, phraseTo: 30000, afterMs: 300,
   });
 });
 
@@ -40,7 +40,7 @@ test('a one-word phrase is a wake only when the recognizer heard it (via asr); t
   const spot = { keyword: 'max', startSample: 40000, endSample: 46000 };
   assert.strictEqual(wakeFromSpot(spot, ['max']), null);
   assert.strictEqual(wakeFromSpot({ ...spot, via: 'kws' }, ['max']), null);
-  assert.deepStrictEqual(wakeFromSpot({ ...spot, via: 'asr' }, ['max', 'hey max']), { phrase: 'max', fromSample: 46000, phraseFrom: 40000, phraseTo: 46000 });
+  assert.deepStrictEqual(wakeFromSpot({ ...spot, via: 'asr' }, ['max', 'hey max']), { phrase: 'max', fromSample: 46000, phraseFrom: 40000, phraseTo: 46000, afterMs: 500 });
   assert.strictEqual(wakeFromSpot({ keyword: 'hey_max', startSample: 1, endSample: 9 }, ['max', 'hey max']).phrase, 'hey max', 'a two-word phrase needs no help');
 });
 
@@ -173,4 +173,13 @@ test('stripWake: a wake phrase said again at the start of the request is not par
   assert.strictEqual(stripWake('max speed of a car', 'Max'), 'max speed of a car', 'only when it ends there or a comma/pause follows... a plain word after is kept');
   assert.strictEqual(stripWake('open youtube', 'Max'), 'open youtube');
   assert.strictEqual(stripWake('  ', 'Max'), '');
+});
+
+test('follow: for a name the recognizer heard the tail of the word is given 500 ms, not 300 (its end is a guess too)', () => {
+  const h = createVadHistory(160000);
+  const from = 30000;
+  for (let t = from; t < from + 400 * MS; t += 512) h.add({ from: t, to: t + 512, speech: true });
+  for (let t = from + 400 * MS; t < from + 900 * MS; t += 512) h.add({ from: t, to: t + 512, speech: false });
+  assert.strictEqual(followDecision(h, from, from + 900 * MS), 'follows', 'with the 300 ms of a spotted phrase');
+  assert.strictEqual(followDecision(h, from, from + 900 * MS, rules.FOLLOW_AFTER_ASR_MS), 'asks');
 });

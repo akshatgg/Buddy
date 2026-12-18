@@ -163,7 +163,7 @@ const EarCore = (() => {
   // ---- "Hey Buddy" heard by the keyword spotter (hearing-worker.js) ----
   // Copies of shared/hearing-rules.js (the page cannot load shared/; a test checks that they agree): what a spot means, and
   // whether the request follows in the same breath or Buddy asks "Yes?".
-  const HEARING_COPY = { followWindowMs: 700, followAfterMs: 300 };
+  const HEARING_COPY = { followWindowMs: 700, followAfterMs: 300, followAfterAsrMs: 500 };
   const PER_MS = 16; // samples per millisecond at 16 kHz
   const labelOf = (phrase) => String(phrase).trim().toLowerCase().replace(/\s+/g, '_');
 
@@ -171,7 +171,7 @@ const EarCore = (() => {
     const phrase = spot && spot.keyword ? phrases.find((p) => labelOf(p) === spot.keyword) || null : null;
     if (!phrase) return null;
     if (phrase.trim().split(/\s+/).length === 1 && spot.via !== 'asr') return null; // a bare name is the recognizer's
-    return { phrase, fromSample: spot.endSample, phraseFrom: spot.startSample, phraseTo: spot.endSample };
+    return { phrase, fromSample: spot.endSample, phraseFrom: spot.startSample, phraseTo: spot.endSample, afterMs: spot.via === 'asr' ? HEARING_COPY.followAfterAsrMs : HEARING_COPY.followAfterMs };
   }
 
   function createVadHistory(maxSamples) {
@@ -195,9 +195,9 @@ const EarCore = (() => {
     };
   }
 
-  function followDecision(history, fromSample, nowSample) {
+  function followDecision(history, fromSample, nowSample, afterMs = HEARING_COPY.followAfterMs) {
     const windowEnd = fromSample + HEARING_COPY.followWindowMs * PER_MS;
-    if (history.speechIn(fromSample + HEARING_COPY.followAfterMs * PER_MS, windowEnd)) return 'follows';
+    if (history.speechIn(fromSample + afterMs * PER_MS, windowEnd)) return 'follows';
     return nowSample >= windowEnd ? 'asks' : 'wait';
   }
 
@@ -229,7 +229,7 @@ const EarCore = (() => {
       waiting: () => pending !== null,
       decide(force = false) {
         if (!pending) return null;
-        const verdict = followDecision(history, pending.fromSample, force ? Infinity : history.end());
+        const verdict = followDecision(history, pending.fromSample, force ? Infinity : history.end(), pending.afterMs);
         if (verdict === 'wait') return 'wait';
         const wake = pending;
         pending = null;

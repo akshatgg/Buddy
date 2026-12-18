@@ -172,6 +172,9 @@ test('one log line a request: the route and the first text\'s time, never the wo
   const claude = setup({ fastBrain: 'off' });
   await claude.ai.ask('chat', CHAT, { onText: () => {} });
   assert.match(claude.logs[0], /^\[buddy\] ai: action=chat route=claude-code firstTokenMs=\d+ totalMs=\d+$/);
+  const slowOne = setup({ fast: { gemini: hang }, fastFirstTokenMs: 20 });
+  await slowOne.ai.ask('chat', CHAT);
+  assert.deepStrictEqual(slowOne.logs.map((l) => /route=([^ ]+)/.exec(l)[1]), ['gemini-fast-failed(slow)', 'claude-code']);
   const fell = setup({ fast: { gemini: () => { throw new BuddyError('network', 'down'); } } });
   await fell.ai.ask('chat', CHAT);
   assert.deepStrictEqual(fell.logs.map((l) => /route=([^ ]+)/.exec(l)[1]), ['gemini-fast-failed(network)', 'claude-code']);

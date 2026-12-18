@@ -158,7 +158,7 @@ function createAi({
       return parsed(action, out);
     } catch (err) {
       if (signal?.aborted || first !== null) throw err;
-      logRequest(action, `${providerId}-fast-failed(${err.code || 'error'})`, started, null);
+      logRequest(action, `${providerId}-fast-failed(${slow.signal.aborted ? 'slow' : err.code || 'error'})`, started, null);
       return askClaudeLogged(action, input, options);
     } finally {
       clearTimeout(timer);

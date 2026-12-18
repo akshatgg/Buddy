@@ -186,6 +186,7 @@ function setup({
       },
     },
     keyWatch: realKeyWatch || keyWatch,
+    holdToTalk: { refresh: () => calls.push(['holdRefresh']) },
     // The microphone as macOS sees it (ipc/panel.js createMicrophone): asking it changes nothing once it has asked.
     microphone: {
       status: () => mic,
@@ -1725,4 +1726,63 @@ test('agentOn: "Use my Mac for me" is on or off, and nothing else; agentAgreed c
   }
   await s.call('settings:set', { agentAgreed: true });
   assert.strictEqual(s.store.get('agentAgreed'), false);
+});
+
+// ---- hold to talk ----
+
+test('hold to talk is off by default, on Right Option, and the Settings page gets both', async () => {
+  const s = setup();
+  const r = await s.call('settings:get');
+  assert.strictEqual(r.settings.holdToTalkOn, false);
+  assert.strictEqual(r.settings.holdKey, 'RightOption');
+});
+
+test('hold to talk: the switch must be on or off, the key one of the keys offered; a refused patch changes nothing', async () => {
+  const s = setup();
+  for (const value of ['yes', 1, null]) {
+    assert.deepStrictEqual(await s.call('settings:set', { holdToTalkOn: value }), refused('bad_request', 'Hold to talk must be on or off.'));
+  }
+  for (const key of ['LeftOption', 'Space', '', null, 5]) {
+    assert.deepStrictEqual(await s.call('settings:set', { holdKey: key }), refused('bad_request', 'That key cannot be held to talk.'));
+  }
+  assert.strictEqual(s.store.get('holdToTalkOn'), false);
+  assert.strictEqual(s.store.get('holdKey'), 'RightOption');
+  assert.ok(!s.calls.some(([k]) => k === 'holdRefresh'));
+});
+
+test('hold to talk: a saved switch or key makes the key watch listen again', async () => {
+  const s = setup();
+  assert.strictEqual((await s.call('settings:set', { holdToTalkOn: true })).ok, true);
+  assert.strictEqual(s.store.get('holdToTalkOn'), true);
+  assert.strictEqual((await s.call('settings:set', { holdKey: 'RightCommand' })).ok, true);
+  assert.strictEqual(s.store.get('holdKey'), 'RightCommand');
+  assert.deepStrictEqual(s.calls.filter(([k]) => k === 'holdRefresh').length, 2);
+});
+
+test('hold to talk is on the Mac only', async () => {
+  const s = setup({ platform: 'win32' });
+  assert.deepStrictEqual(await s.call('settings:set', { holdToTalkOn: true }), refused('bad_request', 'Hold to talk is on the Mac only.'));
+  assert.strictEqual(s.store.get('holdToTalkOn'), false);
+  assert.strictEqual((await s.call('settings:set', { holdToTalkOn: false })).ok, true);
+});
+
+test('the key held to talk is never also the key tapped to open the panel', async () => {
+  const tap = setup({ stored: { shortcut: 'Tap:RightOption' } });
+  assert.deepStrictEqual((await tap.call('settings:set', { holdToTalkOn: true })).error.code, 'shortcut_taken', 'on, with its key the tap shortcut');
+  assert.strictEqual(tap.store.get('holdToTalkOn'), false);
+  assert.strictEqual((await tap.call('settings:set', { holdToTalkOn: true, holdKey: 'RightCommand' })).ok, true, 'another key is fine');
+  assert.strictEqual((await tap.call('settings:set', { holdKey: 'RightOption' })).error.code, 'shortcut_taken', 'switching the key onto the tap shortcut');
+  assert.strictEqual(tap.store.get('holdKey'), 'RightCommand');
+  const both = setup({ stored: { shortcut: 'Tap:RightCommand+LeftShift' } });
+  assert.strictEqual((await both.call('settings:set', { holdToTalkOn: true, holdKey: 'RightCommand' })).error.code, 'shortcut_taken', 'one key of a tap of several');
+
+  const hold = setup({ stored: { holdToTalkOn: true } });
+  const refusedShortcut = await hold.call('settings:set', { shortcut: 'Tap:RightOption' });
+  assert.strictEqual(refusedShortcut.error.code, 'shortcut_taken');
+  assert.match(refusedShortcut.error.message, /Right ⌥ is the key you hold to talk/);
+  assert.ok(!hold.calls.some(([k]) => k === 'register'), 'the shortcut was never registered');
+  assert.strictEqual((await hold.call('settings:set', { shortcut: 'Tap:LeftCommand' })).ok, true);
+  const off = setup({ stored: { holdToTalkOn: false } });
+  assert.strictEqual((await off.call('settings:set', { shortcut: 'Tap:RightOption' })).ok, true, 'with hold to talk off, the key is free');
+  assert.strictEqual((await both.call('settings:set', { shortcut: 'Alt+Space', holdToTalkOn: true, holdKey: 'RightCommand' })).ok, true, 'a tap shortcut changed to another kind at the same time as the key');
 });

@@ -35,7 +35,11 @@ const DEFAULT_TIMEOUTS = {
   menu: 6_000,
   keys: 6_000,
   typeText: 30_000,
+  insertText: 30_000,
+  hitTest: 3_000,
   screenshotScreen: 10_000,
+  screenshotRegion: 10_000,
+  settle: 12_000, // longer than the timeoutMs it is sent (up to 4 s for a link or file), so a slow page never kills the helper
   default: 5_000,
 };
 const MAX_RESTART_MS = 30_000;

@@ -20,7 +20,7 @@ function setup({
   freeAsk, signOutDuring = null,
   // The Claude Code route: `picked` 'claude-code' picks it, `claude` is what find.status() says (null: no finder at
   // all, as before this route), `claudeAnswer` what the run answers (or the error it fails with), `alias` the saved model.
-  picked = 'openai', claude = null, claudeAnswer = 'Claude answer', alias,
+  picked = 'openai', claude = null, claudeAnswer = 'Claude answer', alias, streams = false,
 } = {}) {
   const calls = [];
   const cloudCalls = [];
@@ -33,6 +33,13 @@ function setup({
       calls.push(opts);
       return { text: answer, model: opts.model, usage: { inputTokens: 1, outputTokens: 2 } };
     },
+    ...(streams && {
+      async stream(opts) {
+        calls.push({ streamed: true, ...opts });
+        for (const piece of String(answer).match(/.{1,4}/gs) || []) opts.onText(piece);
+        return { text: answer, model: opts.model, usage: { inputTokens: 1, outputTokens: 2 } };
+      },
+    }),
     async listModels(opts) {
       calls.push({ listModels: opts });
       return live;
@@ -59,6 +66,7 @@ function setup({
     async runPrompt(opts) {
       runs.push(opts);
       if (claudeAnswer instanceof Error) throw claudeAnswer;
+      if (typeof opts.onText === 'function') for (const piece of String(claudeAnswer).match(/.{1,4}/gs) || []) opts.onText(piece);
       return { text: claudeAnswer, model: opts.model, usage: { inputTokens: 500, outputTokens: 20 } };
     },
   };
@@ -570,4 +578,107 @@ test('warm: warms Claude Code chat prompt when picked, ignores test fakes withou
   assert.match(warmed[0].system, /"kind"/);
 
   assert.doesNotThrow(() => makeAi('claude-code', () => { throw new Error('boom'); }).warm());
+});
+
+// Streaming: `onText` hands over the answer's text as it is written (own key and Claude Code); the free route stays whole.
+const AGENT_INPUT = { goal: 'x', screen: 'App: A', step: 1, maxSteps: 3, jobId: 'job-12345678', platform: 'mac' };
+
+test('onText: an own key streams, the pieces come in order, and the answer is the whole thing as before', async () => {
+  const { ai, calls } = setup({ streams: true, answer: 'Hello there, friend' });
+  const got = [];
+  const signal = AbortSignal.timeout(AI_TIMEOUT_MS);
+  const out = await ai.ask('fix', { text: 'me go home' }, { signal, onText: (t) => got.push(t) });
+  assert.strictEqual(out.text, 'Hello there, friend');
+  assert.strictEqual(got.join(''), 'Hello there, friend');
+  assert.ok(got.length > 1);
+  assert.strictEqual(calls[0].streamed, true);
+  assert.strictEqual(calls[0].signal, signal);
+  assert.strictEqual(calls[0].user, 'me go home');
+  assert.strictEqual(calls[0].maxTokens, MAX_TOKENS);
+});
+
+test('onText: an agent step streams with the step prompt and the 600 token cap, and its signal still has the timeout', async () => {
+  const { ai, calls } = setup({ streams: true, answer: '{"steps":[]}' });
+  const got = [];
+  const controller = new AbortController();
+  await ai.ask('agent', AGENT_INPUT, { signal: controller.signal, onText: (t) => got.push(t) });
+  assert.strictEqual(got.join(''), '{"steps":[]}');
+  assert.strictEqual(calls[0].maxTokens, 600);
+  controller.abort();
+  assert.strictEqual(calls[0].signal.aborted, true, 'the caller\'s abort reaches the provider');
+});
+
+test('onText: a provider that cannot stream answers whole through complete, and onText is not called', async () => {
+  const { ai, calls } = setup();
+  let called = false;
+  const out = await ai.ask('fix', { text: 'me go home' }, { onText: () => { called = true; } });
+  assert.strictEqual(out.text, 'Fixed text');
+  assert.strictEqual(called, false);
+  assert.strictEqual(calls[0].streamed, undefined);
+});
+
+test('without onText nothing changes: complete answers, even when the provider can stream', async () => {
+  const { ai, calls } = setup({ streams: true });
+  const out = await ai.ask('fix', { text: 'me go home' });
+  assert.strictEqual(out.text, 'Fixed text');
+  assert.strictEqual(calls[0].streamed, undefined);
+  assert.strictEqual('onText' in calls[0], false);
+});
+
+test('onText: the free route answers whole, never calls onText, and the server is not given it', async () => {
+  const { ai, cloudCalls } = setup({ free: FREE_ON, streams: true });
+  const got = [];
+  const signal = AbortSignal.timeout(AI_TIMEOUT_MS);
+  const out = await ai.ask('fix', { text: 'me go' }, { signal, onText: (t) => got.push(t) });
+  assert.deepStrictEqual(out, { text: 'Free answer', model: 'free-model' });
+  assert.deepStrictEqual(got, []);
+  assert.deepStrictEqual(cloudCalls.at(-1), ['cloudAsk', 'fix', { text: 'me go' }, { signal }]);
+});
+
+test('onText: a free refusal goes on with the own key, which streams', async () => {
+  const refuse = () => { throw new BuddyError('free_limit', 'used up'); };
+  const { ai, calls } = setup({ free: { ...FREE_ON, allowOwnKey: true }, freeAsk: refuse, streams: true, answer: 'Own answer' });
+  const got = [];
+  const out = await ai.ask('fix', { text: 'me go' }, { onText: (t) => got.push(t) });
+  assert.strictEqual(out.text, 'Own answer');
+  assert.strictEqual(got.join(''), 'Own answer');
+  assert.strictEqual(calls.at(-1).streamed, true);
+});
+
+test('onText: free mode off, or free AI too weak for agent steps, streams from the own key', async () => {
+  const off = setup({ free: FREE_OFF, streams: true, answer: 'abcdefgh' });
+  const got = [];
+  await off.ai.ask('agent', AGENT_INPUT, { onText: (t) => got.push(t) });
+  assert.strictEqual(got.join(''), 'abcdefgh');
+  const weak = setup({ free: { ...FREE_ON, agentRank: 'weak', allowOwnKey: true }, streams: true, answer: 'abcdefgh' });
+  const got2 = [];
+  await weak.ai.ask('agent', AGENT_INPUT, { onText: (t) => got2.push(t) });
+  assert.strictEqual(got2.join(''), 'abcdefgh');
+  assert.deepStrictEqual(weak.cloudCalls.filter((c) => c[0] === 'cloudAsk'), []);
+});
+
+test('onText: a provider error before any text is the error as today, and onText was not called', async () => {
+  const got = [];
+  const failing = createAi({
+    store: { get: (k) => ({ provider: 'openai', models: {} })[k] },
+    secrets: { get: () => 'k', has: () => true },
+    providers: { getProvider: () => ({ fallbackModels: ['m'], isVisionModel: () => true, stream: async () => { throw new BuddyError('bad_key', 'Your OpenAI key was rejected. Check it in Settings.'); } }) },
+    account: { isSignedIn: () => true },
+    cloud: { settings: async () => FREE_OFF },
+  });
+  await assert.rejects(failing.ask('fix', { text: 'x' }, { onText: (t) => got.push(t) }), { code: 'bad_key' });
+  assert.deepStrictEqual(got, []);
+});
+
+test('onText: Claude Code streams too, the run gets onText and the answer is whole', async () => {
+  const s = setup({ picked: 'claude-code', claude: { installed: true, loggedIn: true }, claudeAnswer: 'Claude says hello' });
+  const got = [];
+  const signal = AbortSignal.timeout(AI_TIMEOUT_MS);
+  const out = await s.ai.ask('fix', { text: 'me go' }, { signal, onText: (t) => got.push(t) });
+  assert.strictEqual(out.text, 'Claude says hello');
+  assert.strictEqual(got.join(''), 'Claude says hello');
+  assert.strictEqual(s.runs[0].signal, signal);
+  const plain = await s.ai.ask('fix', { text: 'me go' });
+  assert.strictEqual(plain.text, 'Claude says hello');
+  assert.strictEqual('onText' in s.runs[1], false, 'no onText, no streaming run');
 });

@@ -10,7 +10,7 @@
  */
 
 const { tapKeys, tapValue } = require('../renderer/common/shortcut-keys');
-const { createTapDetector } = require('./modifier-tap');
+const { createTapDetector, createHoldDetector, HOLD_KEYS } = require('./modifier-tap');
 
 const RETRY_MS = 10_000;
 
@@ -20,6 +20,9 @@ const RETRY_MS = 10_000;
  */
 const NO_KEY_WATCH = Object.freeze({
   setShortcut: (value) => value === null,
+  setHold: (hold) => hold === null,
+  holdConflict: () => false,
+  resetHold() {},
   startRecording() {},
   stopRecording() {},
 });
@@ -28,6 +31,7 @@ function createKeyWatch({ helper, onPress, later = setTimeout, cancelLater = cle
   if (platform !== 'darwin') return NO_KEY_WATCH;
   const detector = createTapDetector();
   let shortcut = null; // the tap that opens the panel, or null
+  let hold = null; // hold to talk: { key, detector } while one is wanted, or null
   let recorder = null; // while Settings records a shortcut: where the taps go
   let listening = false; // does the helper listen? true or false as it said; null when a call ran out of time (not known)
   let telling = null; // the helper is being told; this settles once it has been
@@ -35,7 +39,9 @@ function createKeyWatch({ helper, onPress, later = setTimeout, cancelLater = cle
   let retry = null; // the timer that asks again after the helper could not listen
   let failed = false; // the helper could not listen, and the log says so: it is not said again until it has worked
 
-  const wanted = () => Boolean(shortcut || recorder);
+  const wanted = () => Boolean(shortcut || recorder || hold);
+  // The hold key is never also the tap shortcut's: while it is, the hold is switched off (Settings refuses the pair; this is the second guard).
+  const conflicts = (key) => key !== null && (tapKeys(shortcut) || []).includes(key);
 
   async function tell() {
     do {
@@ -103,8 +109,14 @@ function createKeyWatch({ helper, onPress, later = setTimeout, cancelLater = cle
       // told, so it is told again, and asked again later if that fails too.
       listening = false;
       detector.reset();
+      hold?.detector.reset(); // a key held when the helper lost its tap is not known to be held any more
       sync();
       return;
+    }
+    if (hold) {
+      // Not while Settings records a shortcut, and not for a key that is the tap shortcut too.
+      if (recorder || conflicts(hold.key)) hold.detector.reset();
+      else hold.detector.feed(event);
     }
     const tap = detector.feed(event);
     if (!tap) return;
@@ -115,6 +127,7 @@ function createKeyWatch({ helper, onPress, later = setTimeout, cancelLater = cle
   helper.on('started', () => {
     listening = false;
     detector.reset();
+    hold?.detector.reset();
     sync();
   });
 
@@ -132,10 +145,38 @@ function createKeyWatch({ helper, onPress, later = setTimeout, cancelLater = cle
       sync();
       return true;
     },
+    /**
+     * Hold to talk: `{ key, onStart, onEnd, onSpoil }` ('RightOption', …; modifier-tap.js HOLD_KEYS) listens for that key held on its
+     * own, or none with null. False, changing nothing, for a key that cannot be held to talk or that is part of the tap
+     * shortcut (one key is never both).
+     */
+    setHold(value) {
+      if (value === null) {
+        hold?.detector.reset();
+        hold = null;
+        sync();
+        return true;
+      }
+      if (!value || !HOLD_KEYS.includes(value.key) || conflicts(value.key)) return false;
+      hold?.detector.reset();
+      hold = {
+        key: value.key,
+        detector: createHoldDetector({ key: value.key, onStart: value.onStart, onEnd: value.onEnd, onSpoil: value.onSpoil, later, cancelLater }),
+      };
+      sync();
+      return true;
+    },
+    /** The Mac is going to sleep or locking: a key held for hold to talk is not known to be held any more (ends as lost). */
+    resetHold() {
+      hold?.detector.reset();
+    },
+    /** Whether the tap shortcut uses this key, so that it cannot be the hold key. */
+    holdConflict: (key) => conflicts(key),
     /** While Settings records a shortcut: every tap goes to onTap, and none opens the panel. */
     startRecording(onTap) {
       recorder = onTap;
       detector.reset();
+      hold?.detector.reset(); // a hold going on ends; none starts while a shortcut is recorded
       sync();
     },
     stopRecording() {

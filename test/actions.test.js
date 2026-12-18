@@ -2971,24 +2971,83 @@ test('while a job asks, words typed in the chat answer it and the panel steps as
   assert.strictEqual(entries(s.log, 'ask').length, 0, 'nothing went to the AI');
 });
 
-test('do by voice: its "Theek hai!" is said before the job and its end line after it; nothing is said twice', async () => {
-  let saidAtStart = null;
+test('do by voice: "Theek hai!" is said while the job starts (not before it), the end line after; nothing is said twice', async () => {
   const started = [];
   const agent = {
     running: () => false, reply: () => false, stop: () => {},
     async start(job) {
       started.push(job);
-      saidAtStart = spokenOf(s).slice();
       return { end: 'done', line: 'Dark mode is on.', steps: [] };
     },
   };
-  const s = setup({ agent, talk: {}, answers: [reply({ kind: 'do', say: 'Theek hai!', text: 'Turn on dark mode.' })] });
+  const s = setup({ agent, talk: { holdSay: 1 }, answers: [reply({ kind: 'do', say: 'Theek hai!', text: 'Turn on dark mode.' })] });
   await s.actions.open();
-  await s.actions.send('dark mode on karo', { spoken: true });
+  const sending = s.actions.send('dark mode on karo', { spoken: true });
   await settle();
+  // The voice is still saying the first line, and the job has started anyway.
   assert.deepStrictEqual(started, [{ goal: 'Turn on dark mode.', spoken: true }]);
-  assert.deepStrictEqual(saidAtStart, ['Theek hai!']);
   assert.deepStrictEqual(spokenOf(s), ['Theek hai!', 'Dark mode is on.']);
+  s.talkBack.releaseSay();
+  await sending;
+  assert.deepStrictEqual(spokenOf(s), ['Theek hai!', 'Dark mode is on.']);
+});
+
+test('do by voice: a voice that fails still lets the job run', async () => {
+  const log = [];
+  const agent = fakeAgent(log, [{ end: 'done', line: 'Done.', steps: [] }]);
+  const s = setup({ agent, talk: {}, answers: [reply({ kind: 'do', say: 'Theek hai!', text: 'x' })] });
+  s.talkBack.say = async () => { throw new Error('no voice'); };
+  await s.actions.open();
+  await s.actions.send('x karo', { spoken: true });
+  assert.ok(log.some((l) => l[0] === 'agentStart'));
+});
+
+const EARLY = (app = { name: 'Safari', id: 'com.apple.Safari', pid: 7 }, extra = {}) => ({
+  async observe(o) { EARLY.calls.push(o); return { app, window: { title: 'T' }, focused: null, elements: [], treeQuality: 'good', dialog: '', ...extra }; },
+});
+EARLY.calls = [];
+
+test('do by voice: the app in use is read while the AI decides, and a job that starts soon gets it (elements only)', async () => {
+  EARLY.calls = [];
+  const log = [];
+  const eyes = EARLY();
+  const s = setup({ agent: fakeAgent(log), eyes, talk: {}, answers: [reply({ kind: 'do', say: '', text: 'Open YouTube.' })] });
+  await s.actions.open();
+  await s.actions.send('youtube kholo', { spoken: true });
+  assert.deepStrictEqual(EARLY.calls, [{ screenshot: false }]);
+  const job = log.find((l) => l[0] === 'agentStart')[1];
+  assert.deepStrictEqual([job.goal, job.firstLook.observation.app.name, typeof job.firstLook.at], ['Open YouTube.', 'Safari', 'number']);
+});
+
+test('do by voice: a look older than 5 seconds, a password app or a typed request is not handed over', async () => {
+  const run = async ({ eyes, spoken = true, late = 0, answer = reply({ kind: 'do', say: '', text: 'x' }) }) => {
+    const log = [];
+    const s = setup({ agent: fakeAgent(log), eyes, talk: {}, answers: [(given) => { s.wait(late); void given; return answer; }] });
+    await s.actions.open();
+    await s.actions.send('x karo', { spoken });
+    return log.find((l) => l[0] === 'agentStart')[1];
+  };
+  EARLY.calls = [];
+  assert.ok((await run({ eyes: EARLY(), late: 1000 })).firstLook, 'under 5 s');
+  assert.strictEqual((await run({ eyes: EARLY(), late: 6000 })).firstLook, undefined, 'too old');
+  assert.strictEqual((await run({ eyes: EARLY({ name: '1Password', id: 'com.1password.1password', pid: 9 }) })).firstLook, undefined, 'password app');
+  assert.strictEqual((await run({ eyes: EARLY(undefined, { secureFocused: true }) })).firstLook, undefined, 'a password box has the focus');
+  EARLY.calls = [];
+  assert.strictEqual((await run({ eyes: EARLY(), spoken: false })).firstLook, undefined, 'typed');
+  assert.deepStrictEqual(EARLY.calls, [], 'a typed request reads nothing early');
+});
+
+test('do by voice: a look that fails, or an agent switched off, does not matter; instant commands read nothing', async () => {
+  const log = [];
+  const s = setup({ agent: fakeAgent(log), eyes: { observe: async () => { throw new Error('no access'); } }, talk: {}, answers: [reply({ kind: 'do', say: '', text: 'x' })] });
+  await s.actions.open();
+  await s.actions.send('x karo', { spoken: true });
+  assert.strictEqual(log.find((l) => l[0] === 'agentStart')[1].firstLook, undefined);
+  EARLY.calls = [];
+  const off = setup({ agent: fakeAgent([]), agentOn: false, eyes: EARLY(), talk: {}, answers: [reply({ kind: 'answer', text: 'hi' })] });
+  await off.actions.open();
+  await off.actions.send('hello', { spoken: true });
+  assert.deepStrictEqual(EARLY.calls, []);
 });
 
 test('do: the buddy is happy when the job is done, sad when it could not finish, idle after a stop or a no', async () => {
@@ -3074,6 +3133,66 @@ test('quick: "open insta" adds ✅ Opened Instagram without calling the AI', asy
   assert.deepStrictEqual(urls, ['https://www.instagram.com']);
   assert.deepStrictEqual(lastItem(s), { id: 2, type: 'event', text: '✅ Opened Instagram', buttons: [] });
   assert.strictEqual(moods(s.log).at(-1), 'happy');
+});
+
+test('quick: an instant command that did nothing (it needs a yes) goes on to the AI', async () => {
+  const { createQuick } = require('../src/main/quick');
+  const hands = {
+    observe: async () => ({ app: { name: 'Notes', id: 'com.apple.Notes', pid: 4 }, window: { title: '' }, elements: [], dialog: '', line: '' }),
+    act: async () => ({ ok: false, code: 'needs_approval', note: 'I need a yes first', question: 'Send this?' }),
+    riskContext: async () => ({}),
+  };
+  const quick = createQuick({ apps: null, openUrl: async () => {}, osascript: async () => {}, system: 'darwin', hands });
+  const s = setup({ quick });
+  await s.actions.open();
+  await s.actions.send('press enter');
+  assert.strictEqual(asked(s.log).length, 1, 'the AI was asked');
+});
+
+function quickWithHands(extra = {}) {
+  const { createQuick } = require('../src/main/quick');
+  const acts = [];
+  const hands = {
+    acts,
+    observe: async () => ({ app: { name: 'Notes', id: 'com.apple.Notes', pid: 7 }, window: { title: '' }, focused: 'f', elements: [{ id: 'f', role: 'textfield', name: '', frame: null }], dialog: '', line: '' }),
+    act: async (a) => { acts.push(a); return { ok: true }; },
+    riskContext: async () => ({}),
+  };
+  return { hands, quick: createQuick({ apps: null, openUrl: async () => {}, osascript: async () => {}, system: 'darwin', hands, ...extra }) };
+}
+
+test('quick: "undo" right after Buddy put text in the app undoes that text, with Buddy\'s own undo', async () => {
+  const { hands, quick } = quickWithHands();
+  const s = setup({ quick, answers: [reply({ text: 'Dear Sir,', doIt: true })] });
+  await s.actions.open();
+  await s.actions.send('write it here');
+  await s.actions.open();
+  const from = s.log.length;
+  await s.actions.send('undo');
+  assert.deepStrictEqual(entries(s.log, 'helper').at(-1), ['helper', 'press', { pid: 7, key: 'z', modifiers: ['cmd'] }]);
+  assert.deepStrictEqual(hands.acts, [], 'the app was not sent a second ⌘Z');
+  assert.deepStrictEqual(chatOf(s)[1].buttons, ['copy']);
+  assert.ok(steps(s.log, from).includes('press'));
+});
+
+test('quick: an instant act that changes the app takes the Undo off Buddy\'s last text', async () => {
+  const { quick } = quickWithHands();
+  const s = setup({ quick, answers: [reply({ text: 'Dear Sir,', doIt: true })] });
+  await s.actions.open();
+  await s.actions.send('write it here');
+  assert.deepStrictEqual(chatOf(s)[1].buttons, ['undo', 'copy']);
+  await s.actions.send('type hello');
+  assert.deepStrictEqual(chatOf(s)[1].buttons, ['copy']);
+  assert.strictEqual(chatOf(s).at(-1).text, '✅ Typed');
+});
+
+test('quick: a message with a selection makes the instant commands forget the last act', async () => {
+  let forgot = 0;
+  const quick = { try: () => null, forget: () => { forgot += 1; }, isUndo: () => false, site: () => null };
+  const s = setup({ quick, replies: { captureSelection: { text: 'selected text' } } });
+  await s.actions.open();
+  await s.actions.send('make it shorter');
+  assert.strictEqual(forgot, 1);
 });
 
 test('quick: with a selection set, the AI is asked as before', async () => {
@@ -3204,4 +3323,33 @@ test('mail: with no mail dep, shows the text with copy and opens nothing', async
   ]);
   await s.actions.act(2, 'copy');
   assert.strictEqual(s.clipboard.text, 'Hi,\n\nHello!');
+});
+
+test('a message is not taken while Buddy is off, and nothing of it is asked of the AI', async () => {
+  let on = true;
+  const s = setup({ powerOn: () => on, answers: [reply({ kind: 'answer', text: 'ok' })] });
+  await s.actions.open();
+  on = false;
+  await assert.rejects(s.actions.send('message Rahul I am quitting', { spoken: true }), { message: 'Buddy is off.' });
+  assert.strictEqual(entries(s.log, 'ask').length, 0);
+  assert.strictEqual(chatOf(s).length, 0, 'not in the chat either');
+});
+
+test('canOpen: yes, unless Buddy is stepping aside in the person\'s app or a job runs', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const s = setup({
+    replies: { captureSelection: (args) => (args.selectAll ? gate.then(() => ({ text: 'whole text' })) : { text: '' }) },
+    answers: [reply({ kind: 'box' })],
+  });
+  assert.strictEqual(s.actions.canOpen(), true);
+  await s.actions.open();
+  const sending = s.actions.send('fix my english');
+  while (!entries(s.log, 'hidePanel').length) await new Promise(setImmediate);
+  assert.strictEqual(s.actions.canOpen(), false, 'the panel is hidden on purpose while the box is read');
+  release();
+  await sending;
+  assert.strictEqual(s.actions.canOpen(), true);
+  const job = setup({ agent: { running: () => true } });
+  assert.strictEqual(job.actions.canOpen(), false, 'a job is running');
 });

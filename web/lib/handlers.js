@@ -23,7 +23,7 @@
 const { BuddyError } = require('../shared/errors');
 const { buildPrompt, parseCheck, parseChat, MAX_TOKENS, MESSAGE_ELSEWHERE, ELSEWHERE } = require('../shared/prompts');
 const { PROVIDERS, PROVIDER_IDS } = require('../shared/providers');
-const { agentPrompt, AGENT_MAX_TOKENS } = require('../shared/agent/prompt');
+const { agentPrompt, agentMaxTokens } = require('../shared/agent/prompt');
 const { rankOf, limitsFor, atLeastOk, costOf } = require('../shared/agent/limits');
 const agentFree = require('./agent-free');
 /**
@@ -153,6 +153,7 @@ async function config(req, deps) {
     voiceOn: hasKey('groq'), // voice needs only the server's Groq key, whatever free mode is set to
     agentVision: deps.providers?.getProvider(cfg.provider).isVisionModel(cfg.model) === true, // the desktop sends screenshots only if so
     agentRank: rankOf(cfg.provider, cfg.model), // how well the free AI can use a computer (shared/agent/limits.js)
+    ...(cfg.provider === 'gemini' ? { agentGrid: true } : {}), // Gemini clicks on its own 0-1000 grid (fast-agent spec §8)
     clawdLook: cfg.clawdLook, // where Clawd walks with the buddy while Claude Code works (the admin's choice)
     ...(deps.push ? { pushKey: deps.push.publicKey } : {}), // notifications on the phone (POST /api/push)
   });
@@ -233,7 +234,7 @@ async function ask(req, deps) {
       apiKey: deps.adminKeys[cfg.provider],
       model: cfg.model,
       ...prompt,
-      maxTokens: isAgent ? AGENT_MAX_TOKENS : MAX_TOKENS,
+      maxTokens: isAgent ? agentMaxTokens(body.format) : MAX_TOKENS, // a version 2 reply (format 2) carries up to 5 steps
       fetchImpl: deps.fetchImpl,
       signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
     });

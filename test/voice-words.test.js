@@ -157,6 +157,22 @@ test('the phrases that wake Buddy: "hey <name>" (when it can be heard), then "he
   assert.strictEqual(wakeNameHeard('Buddy', lacks), false);
 });
 
+test('a breath or a noise before the phrase ([unk] first) does not block the wake, but talk before it does', () => {
+  const w = (word, conf, start, end) => ({ word, conf, start, end });
+  const said = (...words) => ({ text: words.map((x) => x.word).join(' '), result: words });
+  const P = ['hey buddy'];
+  // one short [unk]: a breath, a click
+  assert.deepStrictEqual(wakeFrom(said(w('[unk]', 1, 0.1, 0.4), w('hey', 0.9, 0.6, 0.8), w('buddy', 0.9, 0.8, 1.1)), P, 0.6),
+    { startSec: 0.6, endSec: 1.1, follows: false, phrase: 'hey buddy' }, 'the phrase starts at "hey", not at the breath');
+  assert.deepStrictEqual(wakeFrom(said(w('[unk]', 1, 0, 0.2), w('[unk]', 1, 0.2, 0.4), w('hey', 0.9, 0.5, 0.7), w('buddy', 0.9, 0.7, 1), w('open', 0.9, 1.1, 1.3)), P, 0.6),
+    { startSec: 0.5, endSec: 1, follows: true, phrase: 'hey buddy' }, 'two short ones, and the request follows');
+  assert.strictEqual(wakeFrom(said(w('[unk]', 1, 0, 0.2), w('[unk]', 1, 0.2, 0.4), w('[unk]', 1, 0.4, 0.6), w('hey', 0.9, 0.6, 0.8), w('buddy', 0.9, 0.8, 1.1)), P, 0.6), null, 'three is talk');
+  assert.strictEqual(wakeFrom(said(w('[unk]', 1, 0, 1.5), w('hey', 0.9, 1.5, 1.7), w('buddy', 0.9, 1.7, 2)), P, 0.6), null, 'a long [unk] is a sentence');
+  assert.strictEqual(wakeFrom(said(w('[unk]', 1, 0, 0.3), w('call', 0.9, 0.3, 0.5), w('hey', 0.9, 0.5, 0.7), w('buddy', 0.9, 0.7, 1)), P, 0.6), null, 'a real word before it is not a wake');
+  assert.strictEqual(wakeFrom(said(w('[unk]', 1, 0.1, 0.4), w('hey', 0.5, 0.6, 0.8), w('buddy', 0.9, 0.8, 1.1)), P, 0.6), null, 'the confidence floor still holds');
+  assert.strictEqual(wakeFrom(said(w('[unk]', 1, 0, 0.3)), P, 0.6), null, 'a breath alone is nothing');
+});
+
 test('a wake is a phrase as the first words, each sure enough; what follows is the request', () => {
   const w = (word, conf, start, end) => ({ word, conf, start, end });
   const said = (...words) => ({ text: words.map((x) => x.word).join(' '), result: words });

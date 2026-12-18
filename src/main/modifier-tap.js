@@ -125,4 +125,104 @@ function createTapDetector({ tapMs = TAP_MS } = {}) {
   return { feed, reset };
 }
 
-module.exports = { createTapDetector, TAP_MS };
+// ---- hold to talk ----
+
+const HOLD_MS = 300; // a key held this long on its own is a hold (a tap is over within TAP_MS)
+// The keys Settings offers for hold to talk, the default first: single modifiers the helper reports, none of them a letter key.
+const HOLD_KEYS = ['RightOption', 'RightCommand', 'RightControl', 'Fn'];
+const KEY_CODE = Object.fromEntries(Object.entries(MODIFIERS).map(([code, key]) => [key.name, Number(code)]));
+
+/**
+ * Hears one modifier key held on its own (Freefall's push to talk): `onStart()` once it has been down `holdMs` with nothing
+ * else pressed, `onEnd(why)` when it comes up ('release'), or when the detector is reset while it is held ('lost': a new
+ * helper, the shortcut changed). A key that something else is pressed with before the hold time (a shortcut, a chord, a
+
+ * mouse click) never starts. Once started, only its release (or a reset) ends it, but another key or a click then (a ⌘-click
+ * with Right ⌘ held, fn and an arrow, Right ⌥ for a character on a European layout) is told once to `onSpoil()`: the key was
+ * held for something else, and the listener cancels if nothing was said yet. A release that was never heard is
+ * noticed from the flags of the next report, as the tap detector does. Timers are given, so that a test can run them.
+ */
+function createHoldDetector({ key, onStart, onEnd, onSpoil = () => {}, holdMs = HOLD_MS, later = setTimeout, cancelLater = clearTimeout }) {
+  const mine = MODIFIERS[KEY_CODE[key]];
+  if (!mine) throw new Error(`${key} cannot be held to talk`);
+  let down = false;
+  let started = false;
+  let spoiled = false;
+  let told = false; // onSpoil was called for this hold
+  let timer = null;
+
+  function stopTimer() {
+    if (timer !== null) cancelLater(timer);
+    timer = null;
+  }
+
+  function release(why) {
+    const wasStarted = started;
+    down = false;
+    started = false;
+    spoiled = false;
+    told = false;
+    stopTimer();
+    if (wasStarted) onEnd(why);
+  }
+
+  function press(flags) {
+    down = true;
+    started = false;
+    // The other side of the same key, or another kind of modifier, already down: a shortcut, not a hold.
+    spoiled = (flags & HELD_KINDS & ~mine.any) !== 0 || (mine.other !== 0 && (flags & mine.other) !== 0);
+    stopTimer();
+    if (spoiled) return;
+    timer = later(() => {
+      timer = null;
+      if (down && !spoiled && !started) {
+        started = true;
+        onStart();
+      }
+    }, holdMs);
+  }
+
+  function spoil() {
+    if (!down) return;
+    if (started) {
+      if (!told) {
+        told = true;
+        onSpoil();
+      }
+      return;
+    }
+    spoiled = true;
+    stopTimer();
+  }
+
+  function feed(event) {
+    if (!event || typeof event !== 'object') return;
+    if (event.kind === 'other') return spoil();
+    if (event.kind !== 'flags') return;
+    const flags = Number(event.flags) || 0;
+    if (event.keyCode === KEY_CODE[key]) {
+      if (isDown(mine, flags, down)) {
+        if (!down) press(flags); // a report of a key that is down already changes nothing
+      } else if (down) release('release');
+      return;
+    }
+    // Another key: it says (as every report does) whether this one is still down, and, going down, spoils a hold not started.
+    if (down && isUp(mine, flags)) return release('release');
+    if (Object.hasOwn(MODIFIERS, event.keyCode)) spoil();
+  }
+
+  /** A new helper or another shortcut: a hold that was going is over (lost), one that was waiting never starts. */
+  function reset() {
+    if (started) release('lost');
+    else {
+      down = false;
+      spoiled = false;
+      told = false;
+      stopTimer();
+    }
+  }
+
+  return { feed, reset, held: () => started };
+}
+
+module.exports = { createTapDetector, TAP_MS, createHoldDetector, HOLD_MS, HOLD_KEYS };

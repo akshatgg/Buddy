@@ -110,6 +110,9 @@ test('in a quiet room, a soft 0.03 answer sets voice with VoiceTiming and goes t
 test('the wake turn decides as wakeFrom does, for every case Android is checked with', () => {
   const cases = require('../android/app/src/test/resources/voice-cases.json').wake;
   assert.ok(cases.from.length > 3);
+  assert.strictEqual(EarCore.WAKE_LEADING_UNK, cases.leadingUnk.max, 'the copy of the breath allowance');
+  assert.strictEqual(EarCore.WAKE_LEADING_UNK_SEC, cases.leadingUnk.maxSec);
+  assert.ok(cases.from.some((c) => c.wake && c.said.result[0].word === '[unk]'), 'a case with a breath first that wakes');
   for (const c of cases.from) {
     const turn = EarCore.createWakeTurn({ phrases: c.phrases, floor: cases.floor });
     const got = turn.result(c.said, 0);
@@ -119,6 +122,8 @@ test('the wake turn decides as wakeFrom does, for every case Android is checked 
       assert.strictEqual(got.fromSample, Math.round(c.wake.endSec * 16000), JSON.stringify(c.said));
       assert.strictEqual(got.phraseStartSec, c.wake.startSec);
     }
+    // the page's own copy of wakeFrom gives the very same answer as shared/voice-words.js
+    assert.deepStrictEqual(EarCore.wakeFrom(c.said, c.phrases, cases.floor), c.wake, JSON.stringify(c.said));
   }
 });
 

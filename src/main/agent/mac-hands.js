@@ -20,12 +20,26 @@ const RUN_BUFFER = 64 * 1024;
 const READ_MAX = 8000;
 const LIST_MAX = 100;
 const OPEN_WAIT_MS = 6000;
+// Waiting for the screen, not the clock (spec §6.2): the helper's `settle` returns once the app has changed and gone
+// quiet, or at the timeout. A scroll never waits for more than the old fixed pause; a link or file may load a page.
 const SETTLE_MS = 400;
+const SETTLE_TIMEOUT_MS = 1500;
+const OPEN_SETTLE_MS = 4000;
+const SETTLE_QUIET_MS = 150;
+// The acts that wait for the screen afterwards, and for how long at most. The helper keeps the state from before its own
+// acts, so `settle` called right after the act still sees what the act changed.
+const SETTLE_AFTER = { click: SETTLE_TIMEOUT_MS, click_at: SETTLE_TIMEOUT_MS, keys: SETTLE_TIMEOUT_MS, pick: SETTLE_TIMEOUT_MS, toggle: SETTLE_TIMEOUT_MS, menu: SETTLE_TIMEOUT_MS, drag: SETTLE_TIMEOUT_MS, scroll: SETTLE_MS };
+const FRONT_WAIT_MS = 500; // after a link or a file: how long Buddy waits for the app that opens it to come to the front
+const ZOOM_EDGE = 1024;
+const ZOOM_KEEP_MS = 30_000; // a zoomed picture nobody asked for yet is dropped after this
 const STOPPERS = ['no_accessibility', 'no_screen_recording'];
 const STEP_NOTES = {
   focus_unknown: "I can't tell where the cursor is, so I didn't type.",
   secure_field: "I don't type into password fields.",
   stale_id: 'That is not on the screen any more. Look again.',
+  not_inserted: "The text didn't go in.",
+  not_set: "I couldn't replace that text.",
+  not_frontmost: "That app isn't in front, so I didn't type.",
   focus_failed: "I couldn't put the cursor there.",
   press_failed: "I couldn't use that control.",
 };
@@ -86,7 +100,8 @@ function createMacHands({
   helper, apps, shell, fsp: files = fsp, spawn, home, runTimeoutMs = RUN_TIMEOUT_MS,
   sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }), now = Date.now,
 }) {
-  let map = null; // the last screenshot's { origin, pointsPerPixel }
+  let map = null; // the last screenshot's { origin, pointsPerPixel }: click_at, drag and zoom work in its pixels
+  let zoomed = null; // a picture taken by `zoom`, served to the next screenshot look: { shot, at }
 
   const relative = (s) => !path.isAbsolute(s) && s !== '~' && !s.startsWith('~/');
   /** A path as the AI wrote it: ~ is home; a relative one is in the home folder, or in `from`'s folder when given. */
@@ -169,7 +184,7 @@ function createMacHands({
     return helper.lastApp || helper.call('frontmost');
   }
 
-  async function observe({ screenshot = false } = {}) {
+  async function observe({ screenshot = false, full = false } = {}) {
     const app = await target();
     const base = { app: { name: app?.name || '', id: app?.bundleId || '', pid: app?.pid || 0 }, window: { title: '' }, focused: null, secureFocused: false, elements: [], treeQuality: 'none', dialog: '' };
     if (!app?.pid || isPasswordApp(base.app)) return base;
@@ -196,10 +211,16 @@ function createMacHands({
       dialog: dialogAt >= 0 ? elements.slice(dialogAt, dialogAt + 12).map((e) => e.name).filter(Boolean).join(' ').slice(0, 300) : '',
     };
     if (screenshot && !observation.secureFocused) {
-      const shot = await helper.call('screenshotScreen', { pid: app.pid, maxEdge: SHOT_EDGE, excludeBundles: PASSWORD_APPS });
-      observation.screen = { image: shot.image, width: shot.width, height: shot.height };
+      // The look after a zoom is the zoomed picture, once (the point map follows it); the next one is the whole screen.
+      const zoom = zoomed;
+      zoomed = null;
+      const shot = !full && zoom && now() - zoom.at < ZOOM_KEEP_MS
+        ? zoom.shot
+        : await helper.call('screenshotScreen', { pid: app.pid, maxEdge: SHOT_EDGE, excludeBundles: PASSWORD_APPS });
+      // The map goes to formatScreen too (spec §9): it prints each control's centre in this picture's pixels.
+      observation.screen = { image: shot.image, width: shot.width, height: shot.height, origin: shot.origin, pointsPerPixel: shot.pointsPerPixel };
       map = { origin: shot.origin, pointsPerPixel: shot.pointsPerPixel };
-    }
+    } else if (screenshot) zoomed = null;
     return observation;
   }
 
@@ -211,6 +232,31 @@ function createMacHands({
     const under = (observation.elements || []).filter((e) => e.frame && p.x >= e.frame.x && p.x < e.frame.x + e.frame.width && p.y >= e.frame.y && p.y < e.frame.y + e.frame.height);
     under.sort((a, b) => a.frame.width * a.frame.height - b.frame.width * b.frame.height);
     return under[0] || null;
+  }
+
+  /**
+   * Waits for the screen to change and go quiet (spec §6.2). Answers { changed?, ms }: `changed` only when the helper had a
+   * signal to watch (no signal: "nothing changed" means nothing). A helper that cannot settle never fails the step.
+   */
+  async function settle(pid, timeoutMs) {
+    if (!pid) return {};
+    try {
+      const r = await helper.call('settle', { pid, timeoutMs, quietMs: SETTLE_QUIET_MS });
+      const out = {};
+      if (Array.isArray(r?.signals) && r.signals.length && typeof r.changed === 'boolean') out.changed = r.changed;
+      if (Number.isFinite(r?.ms)) out.ms = r.ms;
+      return out;
+    } catch (err) {
+      if (STOPPERS.includes(err?.code)) throw err;
+      return {};
+    }
+  }
+
+  /** The app a link or a file opens in: the one in front now, once a different one has come forward (up to a moment). */
+  async function frontAfterOpen(before, fallback) {
+    const until = now() + FRONT_WAIT_MS;
+    while (helper.lastApp?.pid === before && now() < until) await sleep(100);
+    return helper.lastApp?.pid || fallback;
   }
 
   async function waitForApp(name) {
@@ -332,15 +378,16 @@ function createMacHands({
         let scheme;
         try { scheme = new URL(a.url).protocol; } catch { return failed('bad_url', 'That is not a link.'); }
         if (!URL_SCHEMES.includes(scheme)) return failed('bad_url', 'I only open web, mail and call links.');
+        const before = helper.lastApp?.pid;
         await shell.openExternal(a.url);
-        await sleep(SETTLE_MS * 3);
-        return { ok: true };
+        return { ok: true, ...(await settle(await frontAfterOpen(before, pid), OPEN_SETTLE_MS)) };
       }
       case 'open_file': {
         const p = resolvePath(a.path);
         if (!(await exists(p))) return failed('no_file', `There is no ${a.path}.`);
+        const before = helper.lastApp?.pid;
         const problem = await shell.openPath(p);
-        return problem ? failed('open_failed', problem) : { ok: true };
+        return problem ? failed('open_failed', problem) : { ok: true, ...(await settle(await frontAfterOpen(before, pid), OPEN_SETTLE_MS)) };
       }
       case 'open_settings': {
         if (!Object.hasOwn(SETTINGS_PAGES, a.page)) return failed('no_page', `Pages: ${Object.keys(SETTINGS_PAGES).join(', ')}.`);
@@ -354,10 +401,12 @@ function createMacHands({
         if (!KEY_NAMES.includes(parts.at(-1)) || !parts.slice(0, -1).every((m) => KEY_MODIFIERS.includes(m))) return failed('bad_key', 'I do not know that key.');
         await helper.call('keys', { pid, combo: a.combo }); return { ok: true };
       }
-      case 'type':
-        if (a.id) await ax(a.id, 'focus');
-        await helper.call('typeText', { pid, text: a.text });
-        return { ok: true };
+      case 'type': {
+        // The text goes in through Accessibility where it can, read back by the helper; never sent twice (a
+        // `not_inserted` is the step's failure, never retried).
+        const r = await helper.call('insertText', a.id ? { pid, text: a.text, gen: o.gen, id: a.id } : { pid, text: a.text });
+        return r?.verified === true ? { ok: true } : { ok: true, note: 'typed, not confirmed' };
+      }
       case 'run': return runCommand(a.command, signal);
       case 'files': return filesAct(a, signal);
       case 'click': await ax(a.id, 'press'); return { ok: true };
@@ -371,10 +420,23 @@ function createMacHands({
         await helper.call('scroll', { ...centre(frame), dir: a.dir });
         return { ok: true };
       }
-      case 'click_at':
+      case 'click_at': {
         if (!map) return failed('no_screenshot', 'Needs a screenshot first.');
-        await helper.call('click', { ...toPoints(a.x, a.y), right: a.right === true, count: a.double ? 2 : 1 });
+        const plain = a.right !== true && !a.double;
+        // A plain click is tried inside the app through Accessibility first (the helper, spec §6.4); right and double
+        // clicks are always the real mouse.
+        await helper.call('click', { ...toPoints(a.x, a.y), right: a.right === true, count: a.double ? 2 : 1, ...(plain && pid ? { pid } : {}) });
         return { ok: true };
+      }
+      case 'zoom': {
+        if (!map) return failed('no_screenshot', 'Needs a screenshot first.');
+        const at = toPoints(a.x, a.y);
+        const shot = await helper.call('screenshotRegion', {
+          x: at.x, y: at.y, w: a.w * map.pointsPerPixel, h: a.h * map.pointsPerPixel, maxEdge: ZOOM_EDGE, pid, excludeBundles: PASSWORD_APPS,
+        });
+        zoomed = { shot, at: now() }; // the next look with a picture shows this, and click_at then works in its pixels
+        return { ok: true };
+      }
       case 'drag':
         if (!map) return failed('no_screenshot', 'Needs a screenshot first.');
         await helper.call('drag', { from: toPoints(a.from.x, a.from.y), to: toPoints(a.to.x, a.to.y) });
@@ -400,8 +462,9 @@ function createMacHands({
         return { ok: false, code: 'needs_approval', note: `I need a yes first: ${r.question}`, question: r.question };
       }
       const result = await doAct(real, observation, signal);
-      if (result.ok && !['run', 'files', 'open_app', 'open_settings', 'open_url'].includes(action.type)) await sleep(SETTLE_MS);
-      return result;
+      // Waits for the screen, not the clock: the helper says when the app has changed and gone quiet.
+      if (!result.ok || !SETTLE_AFTER[action.type]) return result; // a failed act does not wait for the screen
+      return { ...result, ...(await settle(observation.app?.pid, SETTLE_AFTER[action.type])) };
     } catch (err) {
       if (STOPPERS.includes(err?.code)) throw err;
       if (err instanceof BuddyError) return failed(err.code, err.message || STEP_NOTES[err.code] || 'It did not work.');
@@ -414,7 +477,7 @@ function createMacHands({
   async function look() {
     let o;
     try {
-      o = await observe({ screenshot: true });
+      o = await observe({ screenshot: true, full: true });
     } catch (err) {
       if (err.code !== 'no_accessibility') throw err;
       // No permission to read the screen as text: the picture alone still helps.

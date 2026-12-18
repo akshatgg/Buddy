@@ -53,7 +53,7 @@ const KEY_NAMES = Object.freeze([
 const KEY_MODIFIERS = ['cmd', 'command', 'ctrl', 'control', 'alt', 'option', 'opt', 'shift', 'fn'];
 const TERMINAL_KEYS = ['up', 'down', 'left', 'right', 'escape', 'esc', 'pageup', 'pagedown', 'page up', 'page down'];
 const PASSWORD_PAGES = /bitwarden|1password|lastpass|dashlane|passwords\.google|google password manager|password manager/i;
-const SAFE_TYPES = ['open_app', 'open_settings', 'look', 'scroll', 'focus', 'wait', 'handover', 'ask_user', 'done', 'stuck'];
+const SAFE_TYPES = ['open_app', 'open_settings', 'look', 'zoom', 'scroll', 'focus', 'wait', 'handover', 'ask_user', 'done', 'stuck'];
 const DOWNLOAD_LINKS = /\.(dmg|pkg|mpkg|exe|msi|apk|zip)(\?|#|$)/i;
 const SAFE_SCHEMES = ['http:', 'https:', 'mailto:', 'x-apple.systempreferences:'];
 
@@ -405,7 +405,7 @@ function typedRisk(action, c) {
   return null;
 }
 
-const ACTING = ['click', 'toggle', 'pick', 'click_at', 'keys', 'type', 'set_value', 'drag', 'menu'];
+const ACTING = ['click', 'toggle', 'pick', 'click_at', 'keys', 'type', 'set_value', 'drag', 'menu', 'zoom'];
 
 function baseRisk(action, c) {
   if (isPasswordApp(c.app)) return never("I don't touch password apps");

@@ -34,6 +34,7 @@ const { createEarWindow } = require('./ear-window');
 const { createLock } = require('./lock');
 const { createTalkBack } = require('./talk-back');
 const { createWake } = require('./wake');
+const { createHoldToTalk } = require('./hold-to-talk');
 const { createQuitGuard, silenceOnQuit } = require('./quit');
 const { createVoiceModel } = require('./voice-model');
 const { createSpeakerModel } = require('./speaker-model');
@@ -275,14 +276,17 @@ async function start(options = {}) {
     showPanel: (state) => panel.show(state, buddy.panelAt()),
     panelState: (state) => panel.send('panel:state', state),
     hidePanel() {
-      panel.hide();
+      panel.hide(); // on purpose: a listening there is cancelled, not sent (panel-window.js)
       ui.listening(false); // a listening ends with the panel (the page says so too, a moment later)
     },
     isPanelVisible: () => panel.isVisible(),
     panelJustClosed: () => panel.justClosed(),
     panelHiddenAt: () => panel.hiddenAt(),
     panelWindowHandle: () => windowHandle(panel.window()), // for the helper on Windows (actions.js)
-    openSettings,
+    openSettings: (section) => {
+      panel.send('panel:cancel-listening'); // Settings takes the focus, which hides the panel: what was said is not sent
+      openSettings(section);
+    },
     bubble: (text) => buddy.say(text),
     // A hands-free answer while the panel is hidden (actions.js quiet chat): its words in the speech bubble, held while
     // Buddy speaks (null keeps what is up), and gone a few seconds after.
@@ -316,6 +320,7 @@ async function start(options = {}) {
     ? createAgentRunner({
       ai, helper, talkBack, ui, store, memory, myVoice,
       lock, // lock.js: locked() before each act, and onLocked (powerMonitor 'lock-screen') stops a running job at once
+      freeGrid: () => cloud.last()?.agentGrid === true, // the free AI is Gemini: jobs point on its 0-1000 grid
       hands: macHands,
       userName: () => (account.user()?.name || '').trim().split(/\s+/)[0],
       onChange: () => tray?.refresh(),
@@ -332,6 +337,7 @@ async function start(options = {}) {
     apps: macApps,
     openUrl: (u) => shell.openExternal(u),
     osascript: (args) => runOsascript('osascript', args, { timeout: 5000 }),
+    execFile: (file, args) => runOsascript(file, args, { timeout: 5000 }),
     fetchText: async (url, { timeoutMs } = {}) => {
       const res = await fetch(url, {
         signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
@@ -345,6 +351,12 @@ async function start(options = {}) {
     },
     system: process.platform,
     buddyName: () => String(store.get('buddyName') ?? ''),
+    // Scroll, keys, typing and a click at the pointer in the app in front (spec §10): through the agent's hands and risk checks.
+    hands: macHands,
+    click: (args) => helper.call('click', args),
+    hitTest: (args) => helper.call('hitTest', args),
+    scroll: (args) => helper.call('scroll', args),
+    pointer: () => screen.getCursorScreenPoint(),
   });
   const actions = createActions({
     helper,
@@ -367,6 +379,7 @@ async function start(options = {}) {
     }),
     // The panel greets the person by their first name, and the AI knows it.
     userName: () => (account.user()?.name || '').trim().split(/\s+/)[0],
+    powerOn: () => power.isOn(), // read lazily: power is made after the actions
     ui,
     talkBack, // Buddy's voice for a spoken chat (null on Windows)
     lock, // whether the Mac is locked, for a send or call that waits for the unlock
@@ -440,6 +453,8 @@ async function start(options = {}) {
   // tapped on its own ("Tap:RightOption") is heard through the helper; any other shortcut is registered with the system.
   const keyWatch = createKeyWatch({ helper, onPress: onCall });
   const shortcut = createShortcut({ globalShortcut, keyWatch, onPress: onCall });
+  // Hold to talk (hold-to-talk.js): a key held on its own listens in the panel, and sends when it is let go; off until Settings turns it on.
+  const holdToTalk = createHoldToTalk({ store, keyWatch, power: { isOn: () => power.isOn() }, actions, panel, powerMonitor });
   function takeShortcut() {
     const accelerator = store.get('shortcut');
     if (!shortcut.register(accelerator)) console.warn(`[buddy] could not register the shortcut ${accelerator}`);
@@ -452,11 +467,13 @@ async function start(options = {}) {
     onChange(on) {
       if (on) {
         takeShortcut();
+        holdToTalk.refresh();
         buddy.show();
         feelings.mood('wave'); // a use, like every mood: a buddy that fell asleep while it was off wakes up to wave
         startWatch();
       } else {
         shortcut.unregister();
+        holdToTalk.refresh(); // Buddy is off: no key is listened for
         // Through actions, as closing the panel does: the chat ends, and an answer still on its way does nothing.
         actions.dismiss().catch((err) => console.error('[buddy] could not close the panel', err));
         watch.stop(); // the buddy goes idle if Claude Code had moved it
@@ -540,7 +557,7 @@ async function start(options = {}) {
     ipcMain, panel, actions, openSettings, microphone, ui, shell, askAccessibility: () => helper.call('requestAccessibility'), claudeMode,
   });
   const settingsIpc = registerSettingsIpc({
-    ipcMain, windows, store, secrets, ai, characters, helper, buddy, power, shortcut, keyWatch, tagWatch, wake, myVoice, talkBack,
+    ipcMain, windows, store, secrets, ai, characters, helper, buddy, power, shortcut, keyWatch, holdToTalk, tagWatch, wake, myVoice, talkBack,
     account, cloud, memory, memorySync, microphone, canSignIn: Boolean(cloudConfig),
     home: buddy, // Settings → Buddy → Where Buddy lives: whether there is a notch, and moving Buddy when it changes
     find, // Claude Code on this computer: the fifth AI choice, with no key

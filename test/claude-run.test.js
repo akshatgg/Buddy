@@ -494,3 +494,222 @@ test('spare: stdout and stderr emitted while idle are drained so pipes never blo
   assert.strictEqual(calls.length, 2, 'idle spare was still usable');
   run.close();
 });
+
+// Streaming: `onText` gets the answer's text deltas from the stream_event lines (--include-partial-messages).
+const delta = (text, extra = {}) => `${JSON.stringify({
+  type: 'stream_event', session_id: 's1', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }, ...extra,
+})}\n`;
+const assistant = (text) => `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } })}\n`;
+const STREAMED = [
+  `${JSON.stringify({ type: 'system', subtype: 'init' })}\n`,
+  `${JSON.stringify({ type: 'stream_event', event: { type: 'message_start', message: {} } })}\n`,
+  `${JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'hmm' } } })}\n`,
+  delta('{"steps":'),
+  delta('ignored sub-agent text', { parent_tool_use_id: 'toolu_1' }),
+  delta('[]}'),
+  assistant('{"steps":[]}'),
+  `${reply('{"steps":[]}')}\n`,
+];
+
+test('runPrompt: with onText a text run adds --include-partial-messages, hands over each text delta in order, and answers once', async () => {
+  const { run, calls } = setup({ answer: { chunks: STREAMED } });
+  const got = [];
+  const out = await run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) });
+  assert.deepStrictEqual(got, ['{"steps":', '[]}']);
+  assert.deepStrictEqual(out, { text: '{"steps":[]}', model: 'sonnet', usage: { inputTokens: 500, outputTokens: 40 } });
+  assert.strictEqual(calls[0].args.at(-1), '--include-partial-messages');
+  assert.strictEqual(calls[0].killed, true, 'the child is stopped on the result, as before');
+  run.close();
+});
+
+test('runPrompt: without onText the flag is not used and stream_event lines are ignored', async () => {
+  const { run, calls } = setup({ answer: { chunks: STREAMED } });
+  const out = await run.runPrompt(PROMPT);
+  assert.strictEqual(out.text, '{"steps":[]}');
+  assert.ok(!calls[0].args.includes('--include-partial-messages'));
+  run.close();
+});
+
+test('runPrompt: a delta line split over chunks, or two lines in one chunk, still comes out whole and in order', async () => {
+  const joined = STREAMED.join('');
+  const pieces = [];
+  for (let i = 0; i < joined.length; i += 11) pieces.push(joined.slice(i, i + 11));
+  const { run } = setup({ answer: { chunks: pieces } });
+  const got = [];
+  const out = await run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) });
+  assert.deepStrictEqual(got, ['{"steps":', '[]}']);
+  assert.strictEqual(out.text, '{"steps":[]}');
+  run.close();
+  const together = setup({ answer: { chunks: [`${delta('a')}${delta('b')}`, `${delta('c')}${reply('abc')}\n`] } });
+  const got2 = [];
+  assert.strictEqual((await together.run.runPrompt({ ...PROMPT, onText: (t) => got2.push(t) })).text, 'abc');
+  assert.deepStrictEqual(got2, ['a', 'b', 'c']);
+  together.run.close();
+});
+
+test('runPrompt: a failing streamed run is the same error as before, with no text handed over', async () => {
+  const { run } = setup({ answer: { chunks: [`${reply('Usage limit reached', { is_error: true })}\n`] } });
+  const got = [];
+  await assert.rejects(run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) }), { code: 'claude_limit' });
+  assert.deepStrictEqual(got, []);
+  run.close();
+});
+
+test('runPrompt: a cancel mid-stream kills the run at once and no text comes after it', async () => {
+  const controller = new AbortController();
+  const got = [];
+  const s = setup({
+    answer: (call, child) => {
+      child.stdout.write(delta('first'));
+      child.stdout.write(delta('second'));
+      return 'hang';
+    },
+  });
+  const pending = s.run.runPrompt({ ...PROMPT, signal: controller.signal, onText: (t) => { got.push(t); controller.abort(); } });
+  await assert.rejects(pending, (err) => err.name === 'AbortError');
+  assert.deepStrictEqual(got, ['first'], 'the second delta, read in the same chunk, is not handed over');
+  assert.strictEqual(s.calls[0].killed, true);
+  assert.ok(!s.fs.files.has(SYSTEM_FILE));
+  s.run.close();
+});
+
+test('runPrompt: an onText that throws stops the run with that error', async () => {
+  const s = setup({ answer: { chunks: STREAMED } });
+  const boom = new Error('consumer broke');
+  await assert.rejects(s.run.runPrompt({ ...PROMPT, onText: () => { throw boom; } }), (err) => err === boom);
+  assert.strictEqual(s.calls[0].killed, true);
+  s.run.close();
+});
+
+test('warm: a spare started without the flag is not used by a streamed run, and the spare after a streamed run is one', async () => {
+  const s = setup({ answer: { chunks: STREAMED } });
+  s.run.warm({ system: PROMPT.system, model: PROMPT.model });
+  assert.strictEqual(s.calls.length, 1);
+  assert.ok(!s.calls[0].args.includes('--include-partial-messages'));
+  const got = [];
+  await s.run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) });
+  assert.deepStrictEqual(got, ['{"steps":', '[]}']);
+  assert.strictEqual(s.calls[0].killed, true, 'the spare without the flag was put away');
+  assert.ok(s.calls[1].args.includes('--include-partial-messages'), 'a run with the flag');
+  assert.ok(s.calls[2].args.includes('--include-partial-messages'), 'and the new spare has it too');
+  const again = [];
+  await s.run.runPrompt({ ...PROMPT, onText: (t) => again.push(t) });
+  assert.strictEqual(s.calls.length, 4, 'the second streamed run used the spare, and a new spare was started');
+  assert.deepStrictEqual(again, ['{"steps":', '[]}']);
+  s.run.close();
+});
+
+test('runPrompt: a streamed screenshot run reads stream-json from a one-shot process, hands over the deltas, and answers once', async () => {
+  const fs = fakeFs();
+  const { run, calls } = setup({ fs, answer: { chunks: STREAMED } });
+  const got = [];
+  const out = await run.runPrompt({ ...PROMPT, image: Buffer.from('jpeg bytes').toString('base64'), onText: (t) => got.push(t) });
+  assert.deepStrictEqual(got, ['{"steps":', '[]}']);
+  assert.strictEqual(out.text, '{"steps":[]}');
+  assert.deepStrictEqual(out.usage, { inputTokens: 500, outputTokens: 40 });
+  assert.strictEqual(calls.length, 1);
+  const { args } = calls[0];
+  assert.deepStrictEqual(args.slice(0, 4), ['-p', '--output-format', 'stream-json', '--verbose']);
+  assert.ok(!args.includes('--input-format'));
+  assert.deepStrictEqual(args.slice(args.indexOf('--tools'), args.indexOf('--tools') + 2), ['--tools', 'Read']);
+  assert.strictEqual(args.at(-1), '--include-partial-messages');
+  assert.strictEqual(fs.files.size, 0, 'the screenshot is deleted');
+  run.close();
+});
+
+test('runPrompt: a streamed screenshot run that fails, or is cancelled, is the same error as before', async () => {
+  const bad = setup({ answer: { out: `${reply('Not logged in', { is_error: true })}\n`, code: 1 } });
+  await assert.rejects(bad.run.runPrompt({ ...PROMPT, image: 'aGk=', onText: () => {} }), { code: 'claude_signed_out' });
+  const hang = setup({ answer: 'hang' });
+  const controller = new AbortController();
+  const pending = hang.run.runPrompt({ ...PROMPT, image: 'aGk=', signal: controller.signal, onText: () => {} });
+  setTimeout(() => controller.abort(), 5);
+  await assert.rejects(pending, (err) => err.name === 'AbortError');
+  assert.strictEqual(hang.calls[0].killed, true);
+  assert.strictEqual(hang.fs.files.size, 0);
+});
+
+// A screenshot run reads with the Read tool, so it has several assistant turns: only the last one is the answer.
+const se = (event) => `${JSON.stringify({ type: 'stream_event', event, parent_tool_use_id: null, session_id: 's1' })}\n`;
+const turn = (text) => [se({ type: 'message_start', message: {} }), delta(text), se({ type: 'message_stop' })];
+const STEP_REPLY = '{"action":{"type":"click","id":"e14"}}\n{"action":{"type":"keys","combo":"enter"}}';
+const PREAMBLE_RUN = [
+  `${JSON.stringify({ type: 'system', subtype: 'init' })}\n`,
+  ...turn("I'll read the screenshot first."),
+  assistant("I'll read the screenshot first."),
+  `${JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result' }] } })}\n`,
+  se({ type: 'message_start', message: {} }), delta(STEP_REPLY.slice(0, 20)), delta(STEP_REPLY.slice(20)), se({ type: 'message_stop' }),
+  `${reply(STEP_REPLY)}\n`,
+];
+
+test('runPrompt: a screenshot run with a preamble turn keeps the turns apart, so the first step line is not glued to it', async () => {
+  const { createStepReader, MAC_ABILITIES } = require('../shared/agent/actions');
+  const { run } = setup({ answer: { chunks: PREAMBLE_RUN } });
+  const got = [];
+  const reader = createStepReader({ abilities: MAC_ABILITIES });
+  const events = [];
+  const out = await run.runPrompt({ ...PROMPT, image: 'aGk=', onText: (t) => { got.push(t); events.push(...reader.push(t)); } });
+  events.push(...reader.end());
+  assert.strictEqual(got.join(''), `I'll read the screenshot first.\n${STEP_REPLY}`);
+  assert.strictEqual(out.text, STEP_REPLY);
+  assert.deepStrictEqual(events.filter((e) => e.step).map((e) => e.step.action?.type), ['click', 'keys']);
+  assert.ok(!events.some((e) => e.bad));
+  run.close();
+});
+
+test('runPrompt: the same for a text run, and a turn that wrote nothing adds no break', async () => {
+  const { run } = setup({ answer: { chunks: [...turn('thinking aloud'), ...turn('second'), se({ type: 'message_start', message: {} }), se({ type: 'message_stop' }), `${reply('second')}\n`] } });
+  const got = [];
+  await run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) });
+  assert.strictEqual(got.join(''), 'thinking aloud\nsecond');
+  run.close();
+});
+
+test('runPrompt: a sub-agent turn does not start a new line, and nothing is added before the first text', async () => {
+  const sub = (event) => `${JSON.stringify({ type: 'stream_event', event, parent_tool_use_id: 'toolu_1' })}\n`;
+  const { run } = setup({ answer: { chunks: [se({ type: 'message_start', message: {} }), delta('a'), sub({ type: 'message_start', message: {} }), delta('b'), `${reply('ab')}\n`] } });
+  const got = [];
+  await run.runPrompt({ ...PROMPT, onText: (t) => got.push(t) });
+  assert.deepStrictEqual(got, ['a', 'b']);
+  run.close();
+});
+
+test('runPrompt: a screenshot run reads only the stream_event and result lines as JSON, and the last result wins', async (t) => {
+  const parse = t.mock.method(JSON, 'parse');
+  const { run } = setup({ answer: { chunks: [...PREAMBLE_RUN.slice(0, -1), `${reply('older')}\n`, `${reply(STEP_REPLY)}\n`] } });
+  const out = await run.runPrompt({ ...PROMPT, image: 'aGk=', onText: () => {} });
+  const parsed = parse.mock.calls.map((c) => c.arguments[0]).filter((a) => typeof a === 'string');
+  assert.strictEqual(out.text, STEP_REPLY);
+  assert.ok(!parsed.some((a) => a.startsWith('{"type":"assistant"') || a.startsWith('{"type":"system"') || a.startsWith('{"type":"user"')));
+  parse.mock.restore();
+  run.close();
+});
+
+// The real CLI (2.1.x) prints its `result` line with other keys before "type" (seen live: duration_api_ms,
+// stop_reason, session_id, … then type). Reading must not depend on the key order.
+const realOrderReply = (result) => JSON.stringify({
+  duration_api_ms: 812, stop_reason: 'end_turn', session_id: 's1', total_cost_usd: 0.001,
+  usage: { input_tokens: 500, output_tokens: 40 }, modelUsage: {}, permission_denials: [], terminal_reason: 'completed',
+  type: 'result', subtype: 'success', is_error: false, result,
+});
+
+test('runPrompt: a result line whose "type" is not its first key is read (the real CLI order)', async () => {
+  const { run } = setup({ answer: { out: `${realOrderReply('Dear Sir, I need leave tomorrow.')}\n` } });
+  const out = await run.runPrompt(PROMPT);
+  assert.strictEqual(out.text, 'Dear Sir, I need leave tomorrow.');
+  run.close();
+});
+
+test('runPrompt with onText: a result line in the real CLI order ends the run', async () => {
+  const { run } = setup({ answer: { out: `${realOrderReply('{"action":{"type":"wait"}}')}\n` } });
+  const out = await run.runPrompt({ ...PROMPT, onText: () => {} });
+  assert.strictEqual(out.text, '{"action":{"type":"wait"}}');
+  run.close();
+});
+
+test('runPrompt: a screenshot run with onText reads a result line in the real CLI order', async () => {
+  const { run } = setup({ answer: { chunks: [`${realOrderReply('{"action":{"type":"wait"}}')}\n`] } });
+  const out = await run.runPrompt({ ...PROMPT, image: 'aGk=', onText: () => {} });
+  assert.strictEqual(out.text, '{"action":{"type":"wait"}}');
+  run.close();
+});

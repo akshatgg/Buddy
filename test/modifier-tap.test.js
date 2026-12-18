@@ -223,3 +223,154 @@ test('other key codes and other reports are ignored', () => {
     change(0, CMD | L_CMD, 1000), { kind: 'mystery' }, {}, change(55, CMD | L_CMD, 2000), change(55, 0, 2100),
   ]), ['Tap:LeftCommand']);
 });
+
+// ---- hold to talk ----
+
+const { createHoldDetector, HOLD_MS, HOLD_KEYS } = require('../src/main/modifier-tap');
+
+/** A hold detector with fake timers: `fire()` is the hold time passing; `log` is what it started and ended. */
+function holder(key = 'RightOption') {
+  const log = [];
+  let timer = null;
+  const detector = createHoldDetector({
+    key,
+    onStart: () => log.push('start'),
+    onEnd: (why) => log.push(`end:${why}`),
+    later: (fn) => { timer = fn; return 1; },
+    cancelLater: () => { timer = null; },
+  });
+  return { detector, log, fire: () => { const fn = timer; timer = null; fn?.(); }, waiting: () => timer !== null };
+}
+
+test('hold keys: Right Option is the default and first; the keys are modifiers the helper reports', () => {
+  assert.strictEqual(HOLD_KEYS[0], 'RightOption');
+  assert.deepStrictEqual(HOLD_KEYS, ['RightOption', 'RightCommand', 'RightControl', 'Fn']);
+  assert.ok(HOLD_MS >= 200 && HOLD_MS <= 400);
+});
+
+test('a key held on its own starts after the hold time, and the release ends it', () => {
+  const h = holder();
+  h.detector.feed(change(61, OPT | R_OPT, 1000));
+  assert.deepStrictEqual(h.log, []);
+  assert.strictEqual(h.waiting(), true);
+  h.fire();
+  assert.deepStrictEqual(h.log, ['start']);
+  h.detector.feed(change(61, 0, 3000));
+  assert.deepStrictEqual(h.log, ['start', 'end:release']);
+});
+
+test('a tap shorter than the hold time never starts anything', () => {
+  const h = holder();
+  h.detector.feed(change(61, OPT | R_OPT, 1000));
+  h.detector.feed(change(61, 0, 1100));
+  assert.strictEqual(h.waiting(), false, 'the timer is cancelled');
+  h.fire();
+  assert.deepStrictEqual(h.log, []);
+});
+
+test('another key or a click while it is down (a shortcut, a chord) spoils it: nothing starts', () => {
+  for (const spoil of [OTHER, change(55, OPT | R_OPT | CMD | L_CMD, 1050), change(56, OPT | R_OPT | SHIFT | L_SHIFT, 1050)]) {
+    const h = holder();
+    h.detector.feed(change(61, OPT | R_OPT, 1000));
+    h.detector.feed(spoil);
+    h.fire();
+    assert.deepStrictEqual(h.log, [], JSON.stringify(spoil));
+  }
+});
+
+test('another modifier already held when it goes down spoils it, the other side of the same key too', () => {
+  const h = holder();
+  h.detector.feed(change(55, CMD | L_CMD, 900));
+  h.detector.feed(change(61, CMD | L_CMD | OPT | R_OPT, 1000));
+  h.fire();
+  assert.deepStrictEqual(h.log, []);
+  const both = holder();
+  both.detector.feed(change(58, OPT | L_OPT, 900));
+  both.detector.feed(change(61, OPT | L_OPT | R_OPT, 1000));
+  both.fire();
+  assert.deepStrictEqual(both.log, []);
+});
+
+test('once it has started, other keys do not stop it, but each hold says once that something else was pressed', () => {
+  const log = [];
+  let timer = null;
+  const detector = createHoldDetector({
+    key: 'RightOption', onStart: () => log.push('start'), onEnd: (why) => log.push(`end:${why}`), onSpoil: () => log.push('spoil'),
+    later: (fn) => { timer = fn; return 1; }, cancelLater: () => { timer = null; },
+  });
+  detector.feed(change(61, OPT | R_OPT, 1000));
+  timer();
+  detector.feed(OTHER);
+  detector.feed(change(55, OPT | R_OPT | CMD | L_CMD, 1500));
+  detector.feed(change(55, OPT | R_OPT, 1600));
+  assert.deepStrictEqual(log, ['start', 'spoil'], 'told once, and the hold goes on');
+  detector.feed(change(61, 0, 2000));
+  assert.deepStrictEqual(log, ['start', 'spoil', 'end:release']);
+  // a new hold is told again
+  detector.feed(change(61, OPT | R_OPT, 3000));
+  timer();
+  detector.feed(OTHER);
+  assert.deepStrictEqual(log.slice(3), ['start', 'spoil']);
+});
+
+test('a spoil before the hold started tells nobody: it never started', () => {
+  const log = [];
+  let timer = null;
+  const detector = createHoldDetector({
+    key: 'RightOption', onStart: () => log.push('start'), onEnd: () => log.push('end'), onSpoil: () => log.push('spoil'),
+    later: (fn) => { timer = fn; return 1; }, cancelLater: () => { timer = null; },
+  });
+  detector.feed(change(61, OPT | R_OPT, 1000));
+  detector.feed(OTHER);
+  assert.strictEqual(timer, null);
+  assert.deepStrictEqual(log, []);
+});
+
+test('the other keys are not the hold key; and a different key chosen is the one that works', () => {
+  const h = holder('RightCommand');
+  h.detector.feed(change(61, OPT | R_OPT, 1000));
+  h.fire();
+  assert.deepStrictEqual(h.log, []);
+  h.detector.feed(change(61, 0, 1100));
+  h.detector.feed(change(54, CMD | R_CMD, 2000));
+  h.fire();
+  h.detector.feed(change(54, 0, 3000));
+  assert.deepStrictEqual(h.log, ['start', 'end:release']);
+});
+
+test('a release that was never heard is noticed from the flags of the next report', () => {
+  const h = holder();
+  h.detector.feed(change(61, OPT | R_OPT, 1000));
+  h.fire();
+  h.detector.feed(change(55, CMD | L_CMD, 5000)); // the flags say Right Option is not down any more
+  assert.deepStrictEqual(h.log, ['start', 'end:release']);
+});
+
+test('reset (a new helper, the shortcut changed) ends a hold that is going, as lost', () => {
+  const h = holder();
+  h.detector.feed(change(61, OPT | R_OPT, 1000));
+  h.fire();
+  h.detector.reset();
+  assert.deepStrictEqual(h.log, ['start', 'end:lost']);
+  h.detector.reset();
+  assert.deepStrictEqual(h.log, ['start', 'end:lost'], 'once');
+  const waiting = holder();
+  waiting.detector.feed(change(61, OPT | R_OPT, 1000));
+  waiting.detector.reset();
+  waiting.fire();
+  assert.deepStrictEqual(waiting.log, [], 'a reset before the hold time never starts it');
+});
+
+test('a key that is down again without its release heard is a new press', () => {
+  const h = holder();
+  h.detector.feed(change(61, OPT | R_OPT, 1000));
+  h.fire();
+  h.detector.feed(change(61, OPT | R_OPT, 2000)); // still reported down: nothing new, it keeps going
+  assert.deepStrictEqual(h.log, ['start']);
+});
+
+test('garbage events are ignored', () => {
+  const h = holder();
+  for (const e of [null, undefined, 5, {}, { kind: 'flags' }, { kind: 'lost' }]) h.detector.feed(e);
+  assert.deepStrictEqual(h.log, []);
+});

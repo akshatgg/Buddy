@@ -12,7 +12,8 @@
 //
 // Commands run one at a time on a background queue; the main thread only runs
 // the run loop, so NSWorkspace notifications keep arriving while a command
-// waits. When stdin closes (Buddy quit) the helper exits.
+// waits. The one exception is settle (it waits up to seconds for an app to go quiet): it runs on a queue of its own,
+// so other commands do not wait behind it. When stdin closes (Buddy quit) the helper exits.
 
 import AppKit
 import ApplicationServices
@@ -1262,6 +1263,8 @@ func handle(_ msg: [String: Any]) {
             result = try menu(args)
         case "click":
             result = try click(args)
+        case "hitTest":
+            result = try hitTest(args)
         case "drag":
             result = try drag(args)
         case "scroll":
@@ -1270,6 +1273,12 @@ func handle(_ msg: [String: Any]) {
             result = try keys(args)
         case "typeText":
             result = try typeText(args)
+        case "insertText":
+            result = try insertText(args)
+        case "settle":
+            result = try settle(args)
+        case "screenshotRegion":
+            result = try screenshotRegion(args)
         case "screenshotScreen":
             result = try screenshotScreen(args)
         case "watchStop":
@@ -1296,9 +1305,64 @@ func handle(_ msg: [String: Any]) {
 
 let buddyEventMark: Int64 = 0x42554459 // "BUDY"
 let axTreeLock = NSLock()
-var axTreeGen = 0
-var axTreePid: pid_t = 0
-var axTreeRefs: [String: AXUIElement] = [:]
+// Looks are numbered from the time, so that after the helper restarts an id of the old helper is never a new look's.
+var axTreeGen = Int(Date().timeIntervalSince1970 * 1000)
+
+/// What an element was when it was read: enough to tell, right before acting, that the id still names the same thing.
+/// The name is the title, description or placeholder, never the value of a text field, so that typing does not make a
+/// field stale. `owner` is the process the element lives in (AXUIElementGetPid), which for a sandboxed Open panel or
+/// web content is not the app asked about. `extra` tells a recycled row from the one that was read: the value of
+/// anything that is not a text field, and a short digest of the text inside a row, cell or group (nil: not recorded).
+struct AXSnap {
+    let role: String
+    let name: String
+    let frame: CGRect?
+    let owner: pid_t
+    var extra: String?
+}
+
+let axDigestRoles: Set<String> = ["AXRow", "AXCell", "AXGroup"]
+
+/// The first words of the text inside `e`, a few levels down and a few elements wide: cheap.
+func axDigest(_ e: AXUIElement) -> String {
+    var parts: [String] = []
+    var seen = 0
+    func visit(_ n: AXUIElement, _ depth: Int) {
+        if seen >= 12 || depth > 3 || parts.count >= 6 { return }
+        seen += 1
+        let text = [axString(n, kAXTitleAttribute), axString(n, kAXDescriptionAttribute), axRawString(n, kAXValueAttribute) ?? ""]
+            .first { !$0.isEmpty }
+        if let text { parts.append(String(text.prefix(30))) }
+        for kid in axKids(n) { visit(kid, depth + 1) }
+    }
+    for kid in axKids(e) { visit(kid, 1) }
+    return parts.joined(separator: "|")
+}
+
+/// The `extra` of a snapshot (see AXSnap): nil for a text field (typing must not make it stale) and for a password field.
+func axExtra(_ e: AXUIElement, role: String, value: String?, digest: Bool) -> String? {
+    if axTextRoles.contains(role) || role == "AXSecureTextField" { return nil }
+    if axDigestRoles.contains(role) { return digest ? axDigest(e) : nil }
+    return String((value ?? "").prefix(200))
+}
+
+/// One look (one axTree call): the elements by id, and what each one was.
+final class AXLook {
+    let gen: Int
+    let pid: pid_t
+    let refs: [String: AXUIElement]
+    let snaps: [String: AXSnap]
+    init(gen: Int, pid: pid_t, refs: [String: AXUIElement], snaps: [String: AXSnap]) {
+        self.gen = gen
+        self.pid = pid
+        self.refs = refs
+        self.snaps = snaps
+    }
+}
+
+/// The last looks, oldest first. An id from one of these still works while its element is the same one (axRef).
+let axLooksKept = 8
+var axLooks: [AXLook] = []
 let flattenRoles: Set<String> = ["AXGroup", "AXScrollArea", "AXSplitGroup", "AXLayoutArea", "AXUnknown"]
 
 func markOwn(_ event: CGEvent?) {
@@ -1344,6 +1408,79 @@ func axValueText(_ e: AXUIElement) -> String? {
     return nil
 }
 
+let axTextRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"]
+let axPressRoles: Set<String> = [
+    "AXButton", "AXCheckBox", "AXRadioButton", "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXLink",
+    "AXDisclosureTriangle", "AXMenuBarItem", "AXTab",
+]
+
+func axSettable(_ e: AXUIElement, _ name: String) -> Bool {
+    var settable = DarwinBoolean(false)
+    return AXUIElementIsAttributeSettable(e, name as CFString, &settable) == .success && settable.boolValue
+}
+
+func axActionNames(_ e: AXUIElement) -> [String] {
+    var names: CFArray?
+    guard AXUIElementCopyActionNames(e, &names) == .success, let list = names as? [String] else { return [] }
+    return list
+}
+
+/// The value as a string, empty included; nil when the element has none or it is not text.
+func axRawString(_ e: AXUIElement, _ name: String) -> String? { axAttr(e, name) as? String }
+
+/// Text as an app may report it: line ends as \n, no-break spaces as spaces.
+func normalizeAXText(_ s: String) -> String {
+    s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").replacingOccurrences(of: "\u{00A0}", with: " ")
+}
+
+func occurrences(of needle: String, in haystack: String) -> Int {
+    guard !needle.isEmpty else { return 0 }
+    var count = 0
+    var from = haystack.startIndex
+    while let r = haystack.range(of: needle, range: from..<haystack.endIndex) {
+        count += 1
+        from = r.upperBound
+    }
+    return count
+}
+
+/// Did `text` go into a field that read `before` and now reads `after`? An empty text block that Electron apps report as
+/// "\n" is not text; a text that was already there must have come one more time.
+func didInsert(_ text: String, before: String?, after: String, replacedSelection: String?) -> Bool {
+    let wanted = normalizeAXText(text)
+    let now = normalizeAXText(after)
+    guard !wanted.isEmpty, now.contains(wanted) else { return false }
+    guard let before else { return true }
+    let was = normalizeAXText(before)
+    if now == was { return replacedSelection.map(normalizeAXText) == wanted } // the same text put over itself
+    return !was.contains(wanted) || occurrences(of: wanted, in: now) > occurrences(of: wanted, in: was)
+        || replacedSelection.map(normalizeAXText) == wanted
+}
+
+enum InsertVerdict { case landed, unreadable, unchanged, differs }
+
+/// Reads the value of `e` every 10 ms, for up to `within` seconds, until `text` is in it.
+///   landed      the text is there
+///   unreadable  the value cannot be read, or it reads as an empty block before and after (the Electron quirk): no answer
+///   unchanged   the value is readable and is what it was: nothing went in
+///   differs     the value changed but does not hold the text as it was (an app that rewrites what is typed)
+func verifyInsert(_ e: AXUIElement, text: String, before: String?, replacedSelection: String?, within: Double = 0.5) -> InsertVerdict {
+    let end = Date().addingTimeInterval(within)
+    var last: String?
+    repeat {
+        if let after = axRawString(e, kAXValueAttribute) {
+            last = after
+            if didInsert(text, before: before, after: after, replacedSelection: replacedSelection) { return .landed }
+        }
+        usleep(10_000)
+    } while Date() < end
+    guard let after = last else { return .unreadable }
+    let empty = { (s: String?) in s.map { normalizeAXText($0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? true }
+    if empty(after) && empty(before) { return .unreadable }
+    if let before, normalizeAXText(before) == normalizeAXText(after) { return .unchanged }
+    return .differs
+}
+
 func axIsSecure(_ e: AXUIElement) -> Bool {
     axString(e, kAXRoleAttribute) == "AXSecureTextField" || axString(e, kAXSubroleAttribute) == "AXSecureTextField"
 }
@@ -1363,9 +1500,10 @@ func axTree(_ args: [String: Any]) throws -> [String: Any] {
     guard let window = axElement(app, kAXFocusedWindowAttribute) ?? axElement(app, kAXMainWindowAttribute) else {
         axTreeLock.lock()
         axTreeGen += 1
-        axTreeRefs = [:]
+        let emptyGen = axTreeGen
+        keepLook(AXLook(gen: emptyGen, pid: pid, refs: [:], snaps: [:]))
         axTreeLock.unlock()
-        return ["gen": axTreeGen, "title": "", "nodes": [], "focused": NSNull(), "secureFocused": false, "truncated": false]
+        return ["gen": emptyGen, "title": "", "nodes": [], "focused": NSNull(), "secureFocused": false, "truncated": false]
     }
     let focusedElement = axElement(app, kAXFocusedUIElementAttribute)
     let deadline = Date().addingTimeInterval(5)
@@ -1376,14 +1514,18 @@ func axTree(_ args: [String: Any]) throws -> [String: Any] {
     CGGetActiveDisplayList(16, &displayIds, &displayCount)
     let displayRects = displayIds.prefix(Int(displayCount)).map { CGDisplayBounds($0) }
     var refs: [String: AXUIElement] = [:]
+    var snaps: [String: AXSnap] = [:]
     var nodes: [[String: Any]] = []
     var focusedId: String?
+    var digestsLeft = 150 // rows, cells and groups whose text is digested, so that a big list stays cheap
     func walk(_ e: AXUIElement, _ depth: Int) {
         if nodes.count >= maxNodes || depth > maxDepth || truncated { return }
         if Date() > deadline { truncated = true; return }
         let role = axString(e, kAXRoleAttribute)
-        let name = [axString(e, kAXTitleAttribute), axString(e, kAXDescriptionAttribute), axString(e, "AXPlaceholderValue"),
-                    axString(e, kAXHelpAttribute)].first { !$0.isEmpty } ?? ""
+        let title = axString(e, kAXTitleAttribute)
+        let description = axString(e, kAXDescriptionAttribute)
+        let placeholder = axString(e, "AXPlaceholderValue")
+        let name = [title, description, placeholder, axString(e, kAXHelpAttribute)].first { !$0.isEmpty } ?? ""
         let frame = axFrame(e)
         let visible = frame.map { f in
             f.width > 0 && f.height > 0 && (windowFrame.map { f.intersects($0) } ?? true)
@@ -1395,9 +1537,16 @@ func axTree(_ args: [String: Any]) throws -> [String: Any] {
             let id = "e\(nodes.count + 1)"
             refs[id] = e
             let secure = axIsSecure(e)
+            let valueText = secure ? nil : axValueText(e)
+            var owner: pid_t = pid
+            AXUIElementGetPid(e, &owner)
+            let digest = digestsLeft > 0 && axDigestRoles.contains(role)
+            if digest { digestsLeft -= 1 }
+            snaps[id] = AXSnap(role: role, name: [title, description, placeholder].first { !$0.isEmpty } ?? "", frame: frame, owner: owner,
+                               extra: axExtra(e, role: role, value: valueText, digest: digest))
             var node: [String: Any] = ["id": id, "role": role, "subrole": axString(e, kAXSubroleAttribute),
                                        "name": String(name.prefix(200)), "depth": depth]
-            if secure { node["secure"] = true } else if let value = axValueText(e) { node["value"] = String(value.prefix(300)) }
+            if secure { node["secure"] = true } else if let value = valueText { node["value"] = String(value.prefix(300)) }
             if let enabled = axAttr(e, kAXEnabledAttribute) as? Bool, !enabled { node["disabled"] = true }
             if let selected = axAttr(e, kAXSelectedAttribute) as? Bool, selected { node["selected"] = true }
             if let f = frame { node["frame"] = ["x": f.minX, "y": f.minY, "width": f.width, "height": f.height] }
@@ -1411,24 +1560,61 @@ func axTree(_ args: [String: Any]) throws -> [String: Any] {
     axTreeLock.lock()
     axTreeGen += 1
     let gen = axTreeGen
-    axTreeRefs = refs
-    axTreePid = pid
+    keepLook(AXLook(gen: gen, pid: pid, refs: refs, snaps: snaps))
     axTreeLock.unlock()
     let secureFocused = focusedElement.map(axIsSecure) ?? false
     return ["gen": gen, "title": axString(window, kAXTitleAttribute), "nodes": nodes,
             "focused": focusedId ?? NSNull(), "secureFocused": secureFocused, "truncated": truncated]
 }
 
+/// Remembers a look and forgets the ones before the last 8. Call with axTreeLock held.
+func keepLook(_ look: AXLook) {
+    axLooks.append(look)
+    if axLooks.count > axLooksKept { axLooks.removeFirst(axLooks.count - axLooksKept) }
+}
+
+/// A short, plain refusal for an id that no longer names what the AI saw. The reason is for the person's log and the AI.
+func staleId(_ reason: String) -> HelperError {
+    HelperError(code: "stale_id", message: "That is not on the screen any more (\(reason)). Look again.")
+}
+
+/// The element now, as an AXSnap, or nil when it is gone (its role cannot be read). `extra` is only read when the
+/// snapshot it is compared to has one.
+func axReadSnap(_ e: AXUIElement, wantExtra: Bool) -> AXSnap? {
+    var owner: pid_t = 0
+    var role: CFTypeRef?
+    guard AXUIElementGetPid(e, &owner) == .success, AXUIElementCopyAttributeValue(e, kAXRoleAttribute as CFString, &role) == .success,
+          let roleName = role as? String else { return nil }
+    let name = [axString(e, kAXTitleAttribute), axString(e, kAXDescriptionAttribute), axString(e, "AXPlaceholderValue")]
+        .first { !$0.isEmpty } ?? ""
+    let extra = wantExtra ? axExtra(e, role: roleName, value: axValueText(e), digest: true) : nil
+    return AXSnap(role: roleName, name: name, frame: axFrame(e), owner: owner, extra: extra)
+}
+
+/// The element of `{gen, id}` when it is still the one that was read: the look is one of the last 8, the element is
+/// still there, in the same process, with the same role and name (and value or text inside, for what is not a text
+/// field), and has not moved more than 2 points. Otherwise stale_id.
 func axRef(_ args: [String: Any], pid: pid_t) throws -> AXUIElement {
     guard let gen = args["gen"] as? Int, let id = args["id"] as? String else {
         throw HelperError(code: "bad_request", message: "gen and id are required")
     }
     axTreeLock.lock()
-    defer { axTreeLock.unlock() }
-    guard pid == axTreePid else { throw HelperError(code: "stale_id", message: "That is a different app now. Look again.") }
-    guard gen == axTreeGen, let e = axTreeRefs[id] else {
-        throw HelperError(code: "stale_id", message: "That is not on the screen any more. Look again.")
+    let look = axLooks.first { $0.gen == gen }
+    axTreeLock.unlock()
+    guard let look, let e = look.refs[id], let snap = look.snaps[id] else { throw staleId("an old look") }
+    guard look.pid == pid else { throw staleId("another app") }
+    guard let now = axReadSnap(e, wantExtra: snap.extra != nil) else { throw staleId("gone") }
+    guard now.owner == snap.owner else { throw staleId("another app") }
+    guard now.role == snap.role else { throw staleId("its kind changed") }
+    guard now.name == snap.name else { throw staleId("its name changed") }
+    switch (snap.frame, now.frame) {
+    case let (was?, at?):
+        let moved = max(abs(at.minX - was.minX), abs(at.minY - was.minY)) // the corner: a field may grow as text goes in
+        if moved > 2 { throw staleId("it moved") }
+    case (nil, nil): break
+    default: throw staleId("it moved") // its place could be read once and not now, or the other way round
     }
+    if let was = snap.extra, was != now.extra { throw staleId("it changed") }
     return e
 }
 
@@ -1498,14 +1684,39 @@ func axAct(_ args: [String: Any]) throws -> [String: Any] {
     try needAccessibility()
     let e = try axRef(args, pid: pid)
     guard ensureFront(pid) != nil else { throw HelperError(code: "not_frontmost", message: "Could not switch to that app.") }
-    switch args["op"] as? String ?? "" {
+    var result: [String: Any] = ["ok": true]
+    let op = args["op"] as? String ?? ""
+    if ["press", "toggle", "pick"].contains(op) { recordBefore(pid) } // what settle compares the screen to
+    switch op {
     case "press":
         try press(e)
     case "setValue":
         if axIsSecure(e) { throw HelperError(code: "secure_field", message: "I don't type into password fields.") }
         guard let text = args["value"] as? String else { throw HelperError(code: "bad_request", message: "value is required") }
+        let valueBefore = axRawString(e, kAXValueAttribute)
         if AXUIElementSetAttributeValue(e, kAXValueAttribute as CFString, text as CFTypeRef) != .success {
             throw HelperError(code: "not_settable", message: "I couldn't type there.")
+        }
+        // Read it back for up to 500 ms. Only a value that can be read and is what it was before means nothing was
+        // replaced (not_set); one that changed into something else is let through, as verified:false.
+        let wanted = normalizeAXText(text)
+        let isWanted = { (seen: String) in normalizeAXText(seen) == wanted || (wanted.isEmpty && normalizeAXText(seen) == "\n") }
+        let end = Date().addingTimeInterval(0.5)
+        var now = axRawString(e, kAXValueAttribute)
+        while let seen = now, !isWanted(seen), Date() < end {
+            usleep(10_000)
+            now = axRawString(e, kAXValueAttribute)
+        }
+        if let seen = now {
+            if isWanted(seen) {
+                result["verified"] = true
+            } else if let before = valueBefore, normalizeAXText(before) == normalizeAXText(seen) {
+                throw HelperError(code: "not_set", message: "I couldn't replace that text.")
+            } else {
+                result["verified"] = false
+            }
+        } else {
+            result["verified"] = NSNull()
         }
     case "focus":
         if AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue) != .success {
@@ -1521,7 +1732,7 @@ func axAct(_ args: [String: Any]) throws -> [String: Any] {
     default:
         throw HelperError(code: "bad_request", message: "op must be press, setValue, focus, toggle or pick")
     }
-    return ["ok": true]
+    return result
 }
 
 func menu(_ args: [String: Any]) throws -> [String: Any] {
@@ -1562,6 +1773,82 @@ func pointArg(_ value: Any?) throws -> CGPoint {
     return CGPoint(x: x, y: y)
 }
 
+/// The process that owns the topmost window at `point`, not counting Buddy's own windows: whoever would get a real
+/// click there. nil when no window is there.
+func topWindowOwner(at point: CGPoint) -> pid_t? {
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
+    for info in list { // front to back
+        guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+              let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.contains(point),
+              (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+              let owner = info[kCGWindowOwnerPID as String] as? Int else { continue }
+        if owner == Int(ownerPid) || owner == Int(getpid()) { continue }
+        return pid_t(owner)
+    }
+    return nil
+}
+
+/// A click by point inside the app, through Accessibility: what is at the point in the app `pid` (a hit test the app
+/// answers itself), then up to 4 parents. Only a button-like element (axPressRoles, not too big) is pressed. Returns
+/// its role, or nil when the real mouse must click instead:
+///   - another window is on top at that point (the app's own element under it is hidden, and a click there would land
+///     on that window: a permission prompt, a notification, another app);
+///   - a text field (a real click puts the cursor where it was clicked; focusing it would select all of its text);
+///   - something else that can be pressed (a row, a group, the web area: AXPress has no point, and a calendar grid, a
+///     map or a seek bar needs the point), or nothing there that can.
+func axClickAt(_ point: CGPoint, pid: pid_t) -> String? {
+    guard topWindowOwner(at: point) == pid else { return nil }
+    let app = AXUIElementCreateApplication(pid)
+    var found: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &found) == .success, let hit = found else { return nil }
+    var node: AXUIElement? = hit
+    for _ in 0...4 {
+        guard let n = node else { break }
+        let role = axString(n, kAXRoleAttribute)
+        if role == "AXApplication" || role.isEmpty { return nil } // an app that answers with its menu bar or itself
+        // The point must be inside what was found: an app that is not in front may answer with something else.
+        if let f = axFrame(n), !f.insetBy(dx: -1, dy: -1).contains(point) { return nil }
+        if axIsSecure(n) || axTextRoles.contains(role) { return nil }
+        if axActionNames(n).contains(kAXPressAction as String) {
+            guard axPressRoles.contains(role) else { return nil }
+            if let f = axFrame(n), f.width > 600 || f.height > 400 { return nil }
+            return AXUIElementPerformAction(n, kAXPressAction as CFString) == .success ? role : nil
+        }
+        node = axElement(n, kAXParentAttribute)
+    }
+    return nil
+}
+
+/// What is under a point on the screen, in any app (read only, it never acts): the app's pid, the element's role,
+/// subrole and name (title, then description, then placeholder; never the value), whether it is a password field, and
+/// up to four parents (role and name), so that the caller can judge a control whose label is on its parent.
+func hitTest(_ args: [String: Any]) throws -> [String: Any] {
+    try needAccessibility()
+    let point = try pointArg(args)
+    var found: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &found) == .success,
+          let hit = found else {
+        throw HelperError(code: "no_element", message: "There is nothing I can see there.")
+    }
+    func name(_ e: AXUIElement) -> String {
+        for attr in [kAXTitleAttribute, kAXDescriptionAttribute, "AXPlaceholderValue"] {
+            let text = axString(e, attr).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { return String(text.prefix(120)) }
+        }
+        return ""
+    }
+    var pid: pid_t = 0
+    AXUIElementGetPid(hit, &pid)
+    var ancestors: [[String: Any]] = []
+    var node = axElement(hit, kAXParentAttribute)
+    while let n = node, ancestors.count < 4 {
+        ancestors.append(["role": axString(n, kAXRoleAttribute), "name": name(n)])
+        node = axElement(n, kAXParentAttribute)
+    }
+    return ["pid": Int(pid), "role": axString(hit, kAXRoleAttribute), "subrole": axString(hit, kAXSubroleAttribute),
+            "name": name(hit), "secure": axIsSecure(hit), "ancestors": ancestors]
+}
+
 func click(_ args: [String: Any]) throws -> [String: Any] {
     try needAccessibility()
     let point = try pointArg(args)
@@ -1570,8 +1857,16 @@ func click(_ args: [String: Any]) throws -> [String: Any] {
        let hit, axIsSecure(hit) {
         throw HelperError(code: "secure_field", message: "I don't click into password fields.")
     }
-    postClick(point, right: args["right"] as? Bool == true, count: args["count"] as? Int ?? 1)
-    return ["ok": true]
+    let right = args["right"] as? Bool == true
+    let count = args["count"] as? Int ?? 1
+    let pid = (args["pid"] as? Int).map { pid_t($0) }.flatMap { $0 > 0 ? $0 : nil }
+    if let pid { recordBefore(pid) } // what settle compares the screen to
+    // A single left click in a known app goes through Accessibility first; a right or double click is always real.
+    if let pid, !right, count <= 1, let role = axClickAt(point, pid: pid) {
+        return ["ok": true, "via": "ax", "role": role]
+    }
+    postClick(point, right: right, count: count)
+    return ["ok": true, "via": "mouse"]
 }
 
 func drag(_ args: [String: Any]) throws -> [String: Any] {
@@ -1667,6 +1962,7 @@ func keys(_ args: [String: Any]) throws -> [String: Any] {
     if try strictFocusSecure(pid) && !(flags.isEmpty && [0x24, 0x30, 0x35].contains(key)) {
         throw HelperError(code: "secure_field", message: "I don't type into password fields.")
     }
+    recordBefore(pid) // what settle compares the screen to
     postKey(key, flags)
     return ["ok": true]
 }
@@ -1677,6 +1973,13 @@ func typeText(_ args: [String: Any]) throws -> [String: Any] {
     guard let text = args["text"] as? String, !text.isEmpty, text.count <= 4000 else {
         throw HelperError(code: "bad_request", message: "text is required")
     }
+    try typeKeys(pid, text)
+    return ["ok": true]
+}
+
+/// Types `text` with key events: the app is brought to the front, and the password check is made before every line and
+/// every chunk.
+func typeKeys(_ pid: pid_t, _ text: String) throws {
     guard ensureFront(pid) != nil else { throw HelperError(code: "not_frontmost", message: "Could not switch to that app.") }
     let source = CGEventSource(stateID: .combinedSessionState)
     let clean = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
@@ -1708,50 +2011,183 @@ func typeText(_ args: [String: Any]) throws -> [String: Any] {
             usleep(12_000)
         }
     }
-    return ["ok": true]
 }
 
-func captureScreen(pid: pid_t?, maxEdge: Int, excludeBundles: [String] = []) async throws -> [String: Any] {
+/// Is the field `e` a password field? Fails closed: a field whose kind cannot be read counts as one.
+func axIsSecureStrict(_ e: AXUIElement) -> Bool {
+    var role: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(e, kAXRoleAttribute as CFString, &role) == .success, let name = role as? String else { return true }
+    if name == "AXSecureTextField" { return true }
+    var sub: CFTypeRef?
+    let status = AXUIElementCopyAttributeValue(e, kAXSubroleAttribute as CFString, &sub)
+    if status == .success { return (sub as? String) == "AXSecureTextField" }
+    return status != .noValue && status != .attributeUnsupported
+}
+
+/// Text into a field, checked (spec §6.3). The target is element `{gen, id}` (it must still be the same element, as for
+/// axAct, and gets the focus) or else the focused element, read once. A text field takes the text through Accessibility
+/// (AXSelectedText: at the caret, or over the selection) without bringing the app to the front; the keys are typed, as
+/// typeText does, only when no Accessibility insertion was sent: the field cannot take it, or the app answered that it
+/// does not know the attribute and the value is unchanged. Then the value is read back for up to 500 ms:
+///   {via: "ax"|"keys", verified: true}   the text is in the field
+///   {via, verified: null}                no answer: the field cannot be read, is an empty block that always reads empty,
+///                                        the app did not answer the insertion (it may still apply it), or it did not
+///                                        show the text yet (Chromium applies it a moment later)
+///   {via, verified: false}               the field changed but does not hold the text as sent (the app rewrote it)
+///   error not_inserted                   after typing the keys, the field can be read and nothing went in
+/// Nothing here ever retries what may have gone in: the text must never be typed twice.
+func insertText(_ args: [String: Any]) throws -> [String: Any] {
+    let pid = try pidArg(args)
+    try needAccessibility()
+    guard let raw = args["text"] as? String, !raw.isEmpty, raw.count <= 4000 else {
+        throw HelperError(code: "bad_request", message: "text is required")
+    }
+    let text = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+    let secure = HelperError(code: "secure_field", message: "I don't type into password fields.")
+    let app = AXUIElementCreateApplication(pid)
+    let hasId = args["id"] is String // an id that is null is no id
+    var target: AXUIElement?
+    if hasId {
+        let e = try axRef(args, pid: pid)
+        if axIsSecureStrict(e) { throw secure }
+        let set = AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        // The focus must really be there: it was set, or that element is what the app says has it.
+        let landed = set == .success || axElement(app, kAXFocusedUIElementAttribute).map { CFEqual($0, e) } == true
+        if !landed { throw HelperError(code: "focus_failed", message: "I couldn't put the cursor there.") }
+        target = e
+    } else {
+        var value: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &value) {
+        case .success:
+            guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { throw secure }
+            target = (value as! AXUIElement)
+        case .noValue, .attributeUnsupported:
+            target = nil // nothing has the focus
+        default:
+            throw HelperError(code: "focus_unknown", message: "I can't tell where the cursor is, so I didn't type.")
+        }
+        if let t = target, axIsSecureStrict(t) { throw secure }
+    }
+    let before = target.flatMap { axRawString($0, kAXValueAttribute) }
+    let replaced = target.flatMap { axRawString($0, kAXSelectedTextAttribute) }
+    // Through Accessibility, for a text field that lets its selected text be set.
+    if let t = target, axTextRoles.contains(axString(t, kAXRoleAttribute)), axSettable(t, kAXSelectedTextAttribute) {
+        // Right before the set, once more: still not a password field, and (without an id) still the focused element.
+        if axIsSecureStrict(t) { throw secure }
+        if !hasId, axElement(app, kAXFocusedUIElementAttribute).map({ CFEqual($0, t) }) != true {
+            throw HelperError(code: "focus_unknown", message: "I can't tell where the cursor is, so I didn't type.")
+        }
+        let status = AXUIElementSetAttributeValue(t, kAXSelectedTextAttribute as CFString, text as CFTypeRef)
+        if status == .success {
+            switch verifyInsert(t, text: text, before: before, replacedSelection: replaced) {
+            case .landed: return ["via": "ax", "verified": true]
+            case .differs: return ["via": "ax", "verified": false]
+            case .unreadable, .unchanged: return ["via": "ax", "verified": NSNull()] // Chromium applies it a moment later
+            }
+        }
+        // Only an app that says it does not know the attribute, and whose value is what it was, has surely not taken
+        // the text. Any other answer (busy, no answer) may come with a text that is applied later: not typed again.
+        let unsupported = status == .attributeUnsupported || status == .illegalArgument
+        guard unsupported, let was = before, let now = axRawString(t, kAXValueAttribute), normalizeAXText(was) == normalizeAXText(now) else {
+            return ["via": "ax", "verified": NSNull()]
+        }
+    }
+    // The keys, with the app in front, as before. They go where the focus is, so that is where it is read back.
+    let field = axElement(app, kAXFocusedUIElementAttribute)
+    let fieldBefore = field.flatMap { axIsSecureStrict($0) ? nil : axRawString($0, kAXValueAttribute) }
+    let fieldSelected = field.flatMap { axIsSecureStrict($0) ? nil : axRawString($0, kAXSelectedTextAttribute) }
+    try typeKeys(pid, text)
+    guard let field, !axIsSecureStrict(field), let after = axElement(app, kAXFocusedUIElementAttribute), CFEqual(after, field) else {
+        return ["via": "keys", "verified": NSNull()]
+    }
+    switch verifyInsert(field, text: text.replacingOccurrences(of: "\t", with: " "), before: fieldBefore, replacedSelection: fieldSelected) {
+    case .landed: return ["via": "keys", "verified": true]
+    case .unreadable: return ["via": "keys", "verified": NSNull()]
+    case .differs: return ["via": "keys", "verified": false]
+    case .unchanged: throw HelperError(code: "not_inserted", message: "The text didn't go in.")
+    }
+}
+
+/// A picture of the screen; with `region` (screen points) of just that part, blown up to at most 4 times, with its long
+/// edge at most `maxEdge`. The answer has the same shape either way: origin (the screen point of the picture's top
+/// left) and pointsPerPixel map a pixel of the picture back to a screen point.
+func captureScreen(pid: pid_t?, maxEdge: Int, excludeBundles: [String] = [], region: CGRect? = nil) async throws -> [String: Any] {
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     var display = content.displays.first
-    if let pid, let windowId = frontWindowId(pid), let window = content.windows.first(where: { $0.windowID == windowId }) {
+    if let region {
+        let centre = CGPoint(x: region.midX, y: region.midY)
+        display = content.displays.first(where: { $0.frame.contains(centre) })
+            ?? content.displays.first(where: { $0.frame.intersects(region) }) ?? display
+    } else if let pid, let windowId = frontWindowId(pid), let window = content.windows.first(where: { $0.windowID == windowId }) {
         display = content.displays.first(where: { $0.frame.intersects(window.frame) }) ?? display
     }
     guard let display else { throw HelperError(code: "no_window", message: "No screen to capture.") }
     let own = content.applications.filter { $0.processID == ownerPid || $0.processID == getpid() || excludeBundles.contains($0.bundleIdentifier) }
     let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
     let scale = CGFloat(filter.pointPixelScale)
+    let config = SCStreamConfiguration()
+    config.showsCursor = false
+    var shown = display.frame // the part of the screen the picture shows, in screen points
     var width = display.frame.width * scale
     var height = display.frame.height * scale
-    let longEdge = max(width, height)
-    if longEdge > CGFloat(maxEdge) {
-        width *= CGFloat(maxEdge) / longEdge
-        height *= CGFloat(maxEdge) / longEdge
+    if let region {
+        shown = region.intersection(display.frame)
+        guard !shown.isNull, shown.width >= 1, shown.height >= 1 else {
+            throw HelperError(code: "bad_request", message: "That part is not on the screen.")
+        }
+        let blowUp = min(4, CGFloat(maxEdge) / max(shown.width, shown.height))
+        width = max(1, (shown.width * blowUp).rounded())
+        height = max(1, (shown.height * blowUp).rounded())
+        config.sourceRect = CGRect(x: shown.minX - display.frame.minX, y: shown.minY - display.frame.minY,
+                                   width: shown.width, height: shown.height)
+    } else {
+        let longEdge = max(width, height)
+        if longEdge > CGFloat(maxEdge) {
+            width *= CGFloat(maxEdge) / longEdge
+            height *= CGFloat(maxEdge) / longEdge
+        }
     }
-    let config = SCStreamConfiguration()
     config.width = Int(width)
     config.height = Int(height)
-    config.showsCursor = false
     let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.7]) else {
         throw HelperError(code: "capture_failed", message: "Could not encode the screenshot.")
     }
     return ["image": jpeg.base64EncodedString(), "width": Int(width), "height": Int(height),
-            "origin": ["x": display.frame.minX, "y": display.frame.minY],
-            "pointsPerPixel": display.frame.width / CGFloat(Int(width))]
+            "origin": ["x": shown.minX, "y": shown.minY],
+            "pointsPerPixel": shown.width / CGFloat(Int(width))]
 }
 
 func screenshotScreen(_ args: [String: Any]) throws -> [String: Any] {
+    let pid = (args["pid"] as? Int).map { pid_t($0) }
+    let maxEdge = min(max(args["maxEdge"] as? Int ?? 1280, 320), 1568)
+    return try takeScreenshot(pid: pid, maxEdge: maxEdge, excludeBundles: (args["excludeBundles"] as? [String]) ?? [], region: nil)
+}
+
+/// `screenshotRegion {x, y, w, h, maxEdge = 1024, pid?, excludeBundles?}`: the part of the screen at (x, y) that is w by h
+/// points, in the same answer as screenshotScreen (image, width, height, origin, pointsPerPixel), so that a point in the
+/// picture maps back as origin + pixel * pointsPerPixel. Blown up to at most 4 times, long edge at most maxEdge.
+func screenshotRegion(_ args: [String: Any]) throws -> [String: Any] {
+    guard let x = (args["x"] as? NSNumber)?.doubleValue, let y = (args["y"] as? NSNumber)?.doubleValue,
+          let w = (args["w"] as? NSNumber)?.doubleValue, let h = (args["h"] as? NSNumber)?.doubleValue,
+          x.isFinite, y.isFinite, w.isFinite, h.isFinite, w >= 1, h >= 1 else {
+        throw HelperError(code: "bad_request", message: "a region needs x, y, w and h")
+    }
+    let maxEdge = min(max(args["maxEdge"] as? Int ?? 1024, 64), 1568)
+    return try takeScreenshot(pid: (args["pid"] as? Int).map { pid_t($0) }, maxEdge: maxEdge,
+                              excludeBundles: (args["excludeBundles"] as? [String]) ?? [], region: CGRect(x: x, y: y, width: w, height: h))
+}
+
+func takeScreenshot(pid: pid_t?, maxEdge: Int, excludeBundles: [String], region: CGRect?) throws -> [String: Any] {
     if !CGPreflightScreenCaptureAccess() {
         throw HelperError(code: "no_screen_recording", message: "Buddy needs Screen Recording permission to see your screen. Open Settings (⚙︎) to allow it.")
     }
-    let pid = (args["pid"] as? Int).map { pid_t($0) }
-    let maxEdge = min(max(args["maxEdge"] as? Int ?? 1280, 320), 1568)
-    let excludeBundles = (args["excludeBundles"] as? [String]) ?? []
     let box = DictBox()
     let done = DispatchSemaphore(value: 0)
     Task {
-        do { box.value = .success(try await captureScreen(pid: pid, maxEdge: maxEdge, excludeBundles: excludeBundles)) } catch { box.value = .failure(error) }
+        do {
+            box.value = .success(try await captureScreen(pid: pid, maxEdge: maxEdge, excludeBundles: excludeBundles, region: region))
+        } catch { box.value = .failure(error) }
         done.signal()
     }
     done.wait()
@@ -1763,6 +2199,285 @@ func screenshotScreen(_ args: [String: Any]) throws -> [String: Any] {
         throw HelperError(code: "capture_failed", message: "Could not take the screenshot. Try again.")
     case nil: throw HelperError(code: "capture_failed", message: "No screenshot.")
     }
+}
+
+// MARK: - settle: wait for the screen, not the clock (spec §6.2)
+
+/// What settle has seen so far, written by the AXObserver callback (main run loop) and the picture watcher (a Task),
+/// read by the waiting command.
+final class SettleBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastChange: Date?
+    private var stopped = false
+    private var frames = 0
+    func touch() { lock.lock(); lastChange = Date(); lock.unlock() }
+    func sawFrame() { lock.lock(); frames += 1; lock.unlock() }
+    func stop() { lock.lock(); stopped = true; lock.unlock() }
+    var isStopped: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
+    var framesSeen: Int { lock.lock(); defer { lock.unlock() }; return frames }
+    var changedAt: Date? { lock.lock(); defer { lock.unlock() }; return lastChange }
+}
+
+let settleCallback: AXObserverCallback = { _, _, _, refcon in
+    guard let refcon else { return }
+    Unmanaged<SettleBox>.fromOpaque(refcon).takeUnretainedValue().touch()
+}
+
+let settleNotifications: [String] = [
+    kAXFocusedUIElementChangedNotification, kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification,
+    kAXValueChangedNotification, kAXTitleChangedNotification, kAXWindowCreatedNotification, kAXSheetCreatedNotification,
+    kAXUIElementDestroyedNotification, kAXLayoutChangedNotification, kAXSelectedTextChangedNotification,
+    kAXSelectedChildrenChangedNotification, kAXSelectedRowsChangedNotification, kAXRowCountChangedNotification,
+    kAXMenuOpenedNotification, kAXMenuClosedNotification,
+]
+
+/// The grey picture of a window, 64 x 40, as one byte a pixel.
+func greyThumbnail(_ image: CGImage) -> [UInt8]? {
+    let w = 64
+    let h = 40
+    var pixels = [UInt8](repeating: 0, count: w * h)
+    let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+        guard let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return true
+    }
+    return drawn ? pixels : nil
+}
+
+/// Did the picture change? One cell far off, or three a little: a blinking text cursor (one or two cells, slightly)
+/// does not count.
+func thumbnailChanged(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+    guard a.count == b.count else { return true }
+    var mild = 0
+    for i in 0..<a.count {
+        let d = abs(Int(a[i]) - Int(b[i]))
+        if d > 40 { return true }
+        if d > 10 { mild += 1 }
+    }
+    return mild >= 3
+}
+
+/// The pictures settle keeps, by window: the last one seen (so that the next settle in that window can tell what changed
+/// between the two, when it is fresh) and the filter that takes it. Only in memory.
+let thumbLock = NSLock()
+var thumbLast: [CGWindowID: (grey: [UInt8], at: Date)] = [:]
+var thumbFilters: [CGWindowID: SCContentFilter] = [:]
+
+func cachedThumbFilter(_ windowId: CGWindowID) -> SCContentFilter? { thumbLock.withLock { thumbFilters[windowId] } }
+
+func thumbnailFilter(window windowId: CGWindowID) async -> SCContentFilter? {
+    if let cached = cachedThumbFilter(windowId) { return cached }
+    guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true),
+          let window = content.windows.first(where: { $0.windowID == windowId }) else { return nil }
+    let filter = SCContentFilter(desktopIndependentWindow: window)
+    thumbLock.withLock {
+        if thumbFilters.count > 12 { thumbFilters.removeAll() }
+        thumbFilters[windowId] = filter
+    }
+    return filter
+}
+
+/// The picture settle saw last in that window, when it is fresh enough to be what the screen was before the act.
+func freshThumbnail(_ windowId: CGWindowID) -> [UInt8]? {
+    thumbLock.withLock {
+        guard let last = thumbLast[windowId], Date().timeIntervalSince(last.at) < 1.5 else { return nil }
+        return last.grey
+    }
+}
+
+func rememberThumbnail(_ windowId: CGWindowID, _ grey: [UInt8]) {
+    thumbLock.withLock {
+        if thumbLast.count > 12 { thumbLast = thumbLast.filter { Date().timeIntervalSince($0.value.at) < 10 } }
+        thumbLast[windowId] = (grey, Date())
+    }
+}
+
+/// One 64 x 40 grey picture of a window; nil when it cannot be taken.
+func captureGrey(window windowId: CGWindowID) async -> [UInt8]? {
+    guard let filter = await thumbnailFilter(window: windowId) else { return nil }
+    let config = SCStreamConfiguration()
+    config.width = 128
+    config.height = 80
+    config.showsCursor = false
+    guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) else { return nil }
+    return greyThumbnail(image)
+}
+
+final class GreyBox: @unchecked Sendable {
+    var value: [UInt8]?
+}
+
+/// captureGrey for a command that cannot wait long: nil when it takes more than `limit` seconds.
+func captureGreyBlocking(window windowId: CGWindowID, limit: Double) -> [UInt8]? {
+    let box = GreyBox()
+    let done = DispatchSemaphore(value: 0)
+    Task {
+        box.value = await captureGrey(window: windowId)
+        done.signal()
+    }
+    return done.wait(timeout: .now() + limit) == .success ? box.value : nil
+}
+
+/// What can be told about an app cheaply: its windows, which one is in front, which element has the focus, and the
+/// title of the window. settle compares the state before an act with the state after it.
+struct AppState {
+    var windows: Set<CGWindowID> = []
+    var front: CGWindowID?
+    var focus: CFHashCode?
+    var title = ""
+    var grey: [UInt8]?
+}
+
+func windowIds(of pid: pid_t) -> Set<CGWindowID> {
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return [] }
+    return Set(list.compactMap { info in
+        guard (info[kCGWindowOwnerPID as String] as? Int) == Int(pid), (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+              let number = info[kCGWindowNumber as String] as? Int else { return nil }
+        return CGWindowID(number)
+    })
+}
+
+func appState(_ pid: pid_t, timeout: Float = 1.0) -> AppState {
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, timeout)
+    var state = AppState()
+    state.windows = windowIds(of: pid)
+    state.front = frontWindowId(pid)
+    state.focus = axElement(app, kAXFocusedUIElementAttribute).map { CFHash($0) }
+    state.title = axElement(app, kAXFocusedWindowAttribute).map { axString($0, kAXTitleAttribute) } ?? ""
+    return state
+}
+
+let beforeLock = NSLock()
+var settleBefore: [pid_t: (state: AppState, at: Date)] = [:]
+
+/// Called right before an act that settle will follow (a click, a key, a press, a toggle, a pick): the state of the app
+/// and, when Screen Recording is allowed, its picture. Without it settle could only see what changes after it starts,
+/// and an instant change (a switch, a sheet opening) would look like no change. Costs a few ms, up to 250 ms the first
+/// time in a window.
+func recordBefore(_ pid: pid_t) {
+    var state = appState(pid)
+    if CGPreflightScreenCaptureAccess(), let front = state.front {
+        state.grey = freshThumbnail(front) ?? captureGreyBlocking(window: front, limit: 0.25)
+    }
+    beforeLock.withLock {
+        if settleBefore.count > 8 { settleBefore = settleBefore.filter { Date().timeIntervalSince($0.value.at) < 10 } }
+        settleBefore[pid] = (state, Date())
+    }
+}
+
+/// The state recorded before the act that this settle follows: used once, and only when it is recent.
+func takeBefore(_ pid: pid_t) -> AppState? {
+    beforeLock.withLock {
+        guard let entry = settleBefore.removeValue(forKey: pid), Date().timeIntervalSince(entry.at) < 10 else { return nil }
+        return entry.state
+    }
+}
+
+/// Looks at the front window of the app every 80 ms until stopped, and says when it changed. The pictures are 64 x 40
+/// grey values that stay in memory only for the next settle; nothing is saved or sent. `base` is the picture the first
+/// one is compared to (the one from before the act), when there is one.
+func watchThumbnail(window windowId: CGWindowID, base start: [UInt8]?, box: SettleBox) async {
+    var base = start ?? freshThumbnail(windowId)
+    while !box.isStopped {
+        if let grey = await captureGrey(window: windowId) {
+            box.sawFrame()
+            if let was = base {
+                // The picture they are compared to stays the old one until a change is seen, so slow changes add up.
+                if thumbnailChanged(was, grey) { box.touch(); base = grey }
+            } else {
+                base = grey
+            }
+            rememberThumbnail(windowId, grey)
+        }
+        try? await Task.sleep(nanoseconds: 80_000_000)
+    }
+}
+
+/// `settle {pid, timeoutMs = 1500, quietMs = 150}` waits until the app has changed and then stayed quiet for quietMs
+/// (changed: true), or until timeoutMs passes with nothing changed (changed: false). `ms` is how long it waited.
+/// What counts as a change: anything that differs from the state recorded right before the act (recordBefore: windows,
+/// front window, focused element, title, picture), and then anything seen while waiting: the app's AXObserver
+/// notifications (focus, window, value, title, layout, selection, menus) and, when Screen Recording is allowed, a
+/// 64 x 40 grey picture of the front window every 80 ms. An app that is too busy to be asked counts as changing.
+/// `signals` says which of the two were really watching ("ax", "pixels"); with none, changed:false means nothing.
+/// The observer's run loop source is on the main run loop, which is free while commands wait on their own queues, so
+/// nothing here can block it. settle runs on its own queue: other commands are not held up while it waits.
+func settle(_ args: [String: Any]) throws -> [String: Any] {
+    let pid = try pidArg(args)
+    try needAccessibility()
+    let timeout = Double(min(max(args["timeoutMs"] as? Int ?? 1500, 50), 10_000)) / 1000
+    let quiet = Double(min(max(args["quietMs"] as? Int ?? 150, 10), 3000)) / 1000
+    let started = Date()
+    let deadline = started.addingTimeInterval(timeout)
+    let box = SettleBox()
+    let refcon = Unmanaged.passRetained(box).toOpaque()
+    let before = takeBefore(pid)
+    // The pictures first: they do not wait for the app to answer.
+    let windowId = frontWindowId(pid)
+    if CGPreflightScreenCaptureAccess(), let windowId {
+        let base = before?.front == windowId ? before?.grey : nil
+        Task { await watchThumbnail(window: windowId, base: base, box: box) }
+    }
+    // The observer, on the app only (it hears its elements), with a short wait for each call to an app that is slow to
+    // answer: one that does not answer in time is busy, which is a change.
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 0.25)
+    var observer: AXObserver?
+    var source: CFRunLoopSource?
+    var added: [String] = []
+    var busy = false
+    if AXObserverCreate(pid, settleCallback, &observer) == .success, let observer {
+        for name in settleNotifications where Date() < deadline {
+            let status = AXObserverAddNotification(observer, app, name as CFString, refcon)
+            if status == .success { added.append(name) } else if status == .cannotComplete { busy = true; break }
+        }
+        if !added.isEmpty {
+            source = AXObserverGetRunLoopSource(observer)
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+            CFRunLoopWakeUp(CFRunLoopGetMain())
+        }
+    }
+    if busy { box.touch() }
+    // What differs from before the act already happened.
+    if let before, !busy {
+        let now = appState(pid, timeout: 0.25)
+        if now.windows != before.windows || now.front != before.front || now.focus != before.focus || now.title != before.title {
+            box.touch()
+        }
+    }
+    var changed = false
+    withExtendedLifetime(observer) {
+        while true {
+            let now = Date()
+            if let at = box.changedAt {
+                changed = true
+                if now.timeIntervalSince(at) >= quiet { break }
+            }
+            if now >= deadline { break }
+            usleep(10_000)
+        }
+    }
+    box.stop()
+    var signals: [String] = []
+    if let observer {
+        for name in added { AXObserverRemoveNotification(observer, app, name as CFString) }
+    }
+    if let source {
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        CFRunLoopSourceInvalidate(source)
+        // Callbacks run on the main thread: once this empty block has run, none is still using the box.
+        DispatchQueue.main.sync {}
+        // The app element hears focus and window changes; what it hears of the elements inside depends on the app.
+        if added.contains(where: { [kAXFocusedUIElementChangedNotification, kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification].contains($0) }) {
+            signals.append("ax")
+        }
+    }
+    if box.framesSeen > 0 { signals.append("pixels") }
+    Unmanaged<SettleBox>.fromOpaque(refcon).release()
+    return ["changed": changed, "ms": Int(Date().timeIntervalSince(started) * 1000), "signals": signals]
 }
 
 var stopTap: CFMachPort?
@@ -1830,6 +2545,8 @@ func watchStop(_ args: [String: Any]) throws -> [String: Any] {
 AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)
 
 let work = DispatchQueue(label: "buddy.helper.work")
+// settle waits for an app to go quiet (up to seconds), so it has a queue of its own: a call made meanwhile is not held up.
+let settleQueue = DispatchQueue(label: "buddy.helper.settle", attributes: .concurrent)
 
 NSWorkspace.shared.notificationCenter.addObserver(
     forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
@@ -1842,7 +2559,7 @@ Thread {
     while let line = readLine() {
         guard let data = line.data(using: .utf8),
               let msg = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
-        work.async { handle(msg) }
+        (msg["cmd"] as? String == "settle" ? settleQueue : work).async { handle(msg) }
     }
     exit(0)
 }.start()

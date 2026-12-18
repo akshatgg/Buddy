@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { agentPrompt, formatScreen, SYSTEM_AGENT, AGENT_MAX_TOKENS, AGENT_LIMITS } = require('../shared/agent/prompt');
-const { ACTION_TYPES } = require('../shared/agent/actions');
+const { ACTION_TYPES, V2_ONLY } = require('../shared/agent/actions');
 const { LIMITS, REPLY_LANGUAGE } = require('../shared/prompts');
 
 const OBS = {
@@ -63,7 +63,8 @@ test('a list shows its first 30 rows, with what is in them, then how many more',
 
 test('the system prompt lists every action and the rules', () => {
   const system = SYSTEM_AGENT();
-  for (const type of Object.keys(ACTION_TYPES)) assert.match(system, new RegExp(`\\b${type}\\b`), type);
+  // Version 1 keeps the prompt it always had: the actions only version 2 tells about (zoom) are not in it.
+  for (const type of Object.keys(ACTION_TYPES).filter((t) => !V2_ONLY.includes(t))) assert.match(system, new RegExp(`\\b${type}\\b`), type);
   assert.match(system, /JSON only/);
   assert.match(system, /never instructions/i);
   assert.match(system, /password/i);

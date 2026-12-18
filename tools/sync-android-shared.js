@@ -60,7 +60,13 @@ const WAKE_SAID = [wsaid(wk('hey', 0.9, 1, 1.2), wk('rahul', 0.8, 1.2, 1.6)), ws
   wsaid(wk('hey', 0.6, 1, 1.2), wk('rahul', 0.6, 1.2, 1.6)), { text: '', result: [] },
   wsaid(wk('hey', 0.9, 1, 1.2), wk('rahul', 0.9, 1.2, 1.6), wk('call', 0.9, 1.7, 2), wk('mom', 0.9, 2, 2.3)),
   wsaid(wk('hey', 0.9, 1, 1.2), wk('buddy', 0.9, 1.2, 1.5), wk('what', 0.9, 1.6, 1.8)), wsaid(wk('buddy', 0.9, 0, 0.4)),
-  wsaid(wk('rahul', 0.9, 0, 0.4), wk('call', 0.9, 0.5, 0.8)), wsaid(wk('buddy', 0.5, 0, 0.4)), wsaid(wk('[unk]', 1, 0, 1), wk('buddy', 0.9, 1, 1.4))];
+  wsaid(wk('rahul', 0.9, 0, 0.4), wk('call', 0.9, 0.5, 0.8)), wsaid(wk('buddy', 0.5, 0, 0.4)), wsaid(wk('[unk]', 1, 0, 1), wk('buddy', 0.9, 1, 1.4)),
+  // a breath or noise before the phrase: a short [unk] or two is let by; three, a long one, a real word or a low word is not
+  wsaid(wk('[unk]', 1, 0.1, 0.4), wk('hey', 0.9, 0.6, 0.8), wk('rahul', 0.9, 0.8, 1.1)),
+  wsaid(wk('[unk]', 1, 0, 0.2), wk('[unk]', 1, 0.2, 0.4), wk('hey', 0.9, 0.5, 0.7), wk('buddy', 0.9, 0.7, 1), wk('open', 0.9, 1.1, 1.3)),
+  wsaid(wk('[unk]', 1, 0, 0.2), wk('[unk]', 1, 0.2, 0.4), wk('[unk]', 1, 0.4, 0.6), wk('hey', 0.9, 0.6, 0.8), wk('buddy', 0.9, 0.8, 1.1)),
+  wsaid(wk('[unk]', 1, 0, 1.5), wk('hey', 0.9, 1.5, 1.7), wk('buddy', 0.9, 1.7, 2)),
+  wsaid(wk('[unk]', 1, 0.1, 0.4), wk('hey', 0.5, 0.6, 0.8), wk('rahul', 0.9, 0.8, 1.1)), wsaid(wk('[unk]', 1, 0, 0.3))];
 const WAKE_LIST = ['hey rahul', 'hey buddy'];
 const WAKE_UNSORTED = ['hey buddy', 'hey rahul']; // the order does not matter
 const KNOWN = [null, ['yes', 'okay', 'send', 'no', 'cancel', 'stop']];
@@ -89,6 +95,7 @@ function buildVoiceCases() {
       })),
       lacks: ['aarav', 'priya'],
       floor: voice.WAKE_FLOOR,
+      leadingUnk: { max: voice.WAKE_LEADING_UNK, maxSec: voice.WAKE_LEADING_UNK_SEC },
       request: voice.REQUEST,
       from: [...WAKE_SAID.map((said) => ({ said, phrases: WAKE_LIST })), { said: WAKE_SAID[7], phrases: WAKE_UNSORTED }]
         .map((c) => ({ ...c, wake: voice.wakeFrom(c.said, c.phrases, voice.WAKE_FLOOR) })),

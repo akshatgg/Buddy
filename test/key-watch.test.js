@@ -309,3 +309,125 @@ test('on Windows nothing is asked of the helper, and a single-key shortcut is re
   assert.strictEqual(helper.listenerCount('keys'), 0);
   assert.deepStrictEqual(presses, []);
 });
+
+// ---- hold to talk ----
+
+const rightCommand = (t) => [change(54, 0x100010, t), change(54, 0, t + 100)];
+
+function holdWatch(t, key = 'RightOption') {
+  const s = setup(t);
+  const log = [];
+  const ok = s.watch.setHold({ key, onStart: () => log.push('start'), onEnd: (why) => log.push(`end:${why}`) });
+  return { ...s, log, ok };
+}
+
+test('hold to talk: the helper listens for it even with no tap shortcut, and stops when it is none', async (t) => {
+  const s = holdWatch(t);
+  assert.strictEqual(s.ok, true);
+  await tick();
+  assert.deepStrictEqual(s.told(), [true]);
+  assert.strictEqual(s.watch.setHold(null), true);
+  await tick();
+  assert.deepStrictEqual(s.told(), [true, false]);
+});
+
+test('hold to talk: a key held on its own starts after the hold time, and is over when it comes up', (t) => {
+  const s = holdWatch(t);
+  s.press(change(61, 0x80040, 1000));
+  assert.deepStrictEqual(s.log, []);
+  s.fireTimer();
+  assert.deepStrictEqual(s.log, ['start']);
+  s.press(change(61, 0, 4000));
+  assert.deepStrictEqual(s.log, ['start', 'end:release']);
+  assert.deepStrictEqual(s.presses, [], 'a hold is no tap: the panel is not opened by the tap shortcut');
+});
+
+test('hold to talk: a quick tap of the key is no hold', (t) => {
+  const s = holdWatch(t);
+  s.press(rightOption(1000));
+  assert.deepStrictEqual(s.log, []);
+});
+
+test('hold to talk with another key as the tap shortcut: both work, each by itself', (t) => {
+  const s = holdWatch(t);
+  s.watch.setShortcut('Tap:RightCommand');
+  s.press(rightCommand(1000));
+  assert.deepStrictEqual(s.presses, ['open']);
+  assert.deepStrictEqual(s.log, []);
+  s.press(change(61, 0x80040, 5000));
+  s.fireTimer();
+  s.press(change(61, 0, 6000));
+  assert.deepStrictEqual(s.log, ['start', 'end:release']);
+  assert.deepStrictEqual(s.presses, ['open'], 'the hold opened nothing through the tap');
+});
+
+test('the hold key is never also the tap shortcut: it is refused, and a tap shortcut taking it switches the hold off', (t) => {
+  const s = setup(t);
+  s.watch.setShortcut('Tap:RightOption');
+  assert.strictEqual(s.watch.holdConflict('RightOption'), true);
+  assert.strictEqual(s.watch.holdConflict('RightCommand'), false);
+  assert.strictEqual(s.watch.setHold({ key: 'RightOption', onStart() {}, onEnd() {} }), false, 'refused');
+  assert.strictEqual(s.watch.setHold({ key: 'RightCommand', onStart() {}, onEnd() {} }), true);
+  const log = [];
+  const w = setup(t);
+  w.watch.setHold({ key: 'RightOption', onStart: () => log.push('start'), onEnd: (why) => log.push(`end:${why}`) });
+  w.watch.setShortcut('Tap:RightOption'); // taken by the tap afterwards
+  w.press(change(61, 0x80040, 1000));
+  assert.deepStrictEqual(w.timers.size, 0, 'no hold timer is even set: the tap shortcut has the key');
+  assert.deepStrictEqual(log, []);
+});
+
+test('hold to talk: keys that cannot be held to talk are refused', (t) => {
+  const s = setup(t);
+  for (const key of ['LeftOption', 'Space', 'CapsLock', '', null, undefined]) assert.strictEqual(s.watch.setHold({ key, onStart() {}, onEnd() {} }), false, String(key));
+  assert.strictEqual(s.watch.setHold(undefined), false);
+});
+
+test('hold to talk: while Settings records a shortcut, no hold starts, and one going ends as lost', (t) => {
+  const s = holdWatch(t);
+  s.press(change(61, 0x80040, 1000));
+  s.fireTimer();
+  s.watch.startRecording(() => {});
+  assert.deepStrictEqual(s.log, ['start', 'end:lost']);
+  s.press(change(61, 0, 1500));
+  s.press(change(61, 0x80040, 2000));
+  assert.strictEqual(s.timers.size, 0, 'no hold while recording');
+  s.watch.stopRecording();
+  s.press(change(61, 0, 2500));
+  s.press(change(61, 0x80040, 3000));
+  s.fireTimer();
+  assert.deepStrictEqual(s.log, ['start', 'end:lost', 'start']);
+});
+
+test('hold to talk: a new helper, or one that lost its tap, ends a hold that was going as lost', (t) => {
+  const s = holdWatch(t);
+  s.press(change(61, 0x80040, 1000));
+  s.fireTimer();
+  s.helper.emit('started');
+  assert.deepStrictEqual(s.log, ['start', 'end:lost']);
+  s.press(change(61, 0x80040, 2000));
+  s.fireTimer();
+  s.helper.emit('keys', { kind: 'lost' });
+  assert.deepStrictEqual(s.log, ['start', 'end:lost', 'start', 'end:lost']);
+});
+
+test('on Windows there is no hold to talk: it is refused, and none is fine', () => {
+  const helper = new EventEmitter();
+  const keyWatch = createKeyWatch({ helper, onPress() {}, platform: 'win32' });
+  assert.strictEqual(keyWatch.setHold({ key: 'RightOption', onStart() {}, onEnd() {} }), false);
+  assert.strictEqual(keyWatch.setHold(null), true);
+  assert.strictEqual(keyWatch.holdConflict('RightOption'), false);
+});
+
+test('hold to talk: something else pressed after the hold started is told once; resetHold ends a hold as lost', (t) => {
+  const s = setup(t);
+  const log = [];
+  s.watch.setHold({ key: 'RightOption', onStart: () => log.push('start'), onEnd: (why) => log.push(`end:${why}`), onSpoil: () => log.push('spoil') });
+  s.press(change(61, 0x80040, 1000));
+  s.fireTimer();
+  s.press({ kind: 'other' });
+  s.press({ kind: 'other' });
+  assert.deepStrictEqual(log, ['start', 'spoil']);
+  s.watch.resetHold(); // the Mac is going to sleep, or locks
+  assert.deepStrictEqual(log, ['start', 'spoil', 'end:lost']);
+});

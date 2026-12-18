@@ -136,8 +136,34 @@ function createWake({
     await Promise.resolve(talkBack?.say(line)).catch(() => {});
   }
 
+  // Only my voice is checked once for a phrase, whether the check is asked for by the early writing down or by the request.
+  let voiceCheck = null; // { phrase, answer } of the last check
+  function voiceAllows(phrase) {
+    if (!myVoice?.on()) return Promise.resolve(true);
+    if (voiceCheck && voiceCheck.phrase === phrase) return voiceCheck.answer;
+    const answer = Promise.resolve(myVoice.allows(phrase));
+    voiceCheck = { phrase, answer };
+    return answer;
+  }
+
+  /** Whether Buddy is on and the Mac is awake and unlocked: nothing is written down or acted on otherwise, whatever the ear sends. */
+  const awake = () => power.isOn() && !locked && !asleep && !lock?.locked();
+
+  /**
+   * Whether a request that is still being spoken may be written down early: the same rules `allowed()` applies to a request,
+   * but it only answers (nothing is said, no job is stopped): a request that would be refused is not sent anywhere early,
+   * as it would not be sent at the end. The "Yes?" flow has been through `allowed()` before its listening begins.
+   */
+  async function mayWriteEarly(phrase) {
+    if (!awake()) return false;
+    if (asking) return true;
+    if (clipping || testing || store.get('wakeOn') !== true || agent?.running() || turns > 0 || busy()) return false;
+    return voiceAllows(phrase);
+  }
+
   /** Only my voice, then the busy line: whether a wake may go on to a request. Anyone else gets silence, the busy get the busy line. */
   async function allowed(phrase) {
+    if (!awake()) return false; // a request that arrives after Buddy went off, or the screen locked, is dropped
     if (clipping || testing) return false; // a test, or setting up Only my voice, never acts on what follows
     if (store.get('wakeOn') !== true) return false;
     // A job is running (the computer agent): "Hey <name>" stops it at once, whatever follows and whosever voice it is
@@ -147,7 +173,7 @@ function createWake({
       return false;
     }
     // Only my voice: anyone else gets silence -- not transcribed, not sent anywhere, not even the busy line.
-    if (myVoice?.on() && !(await myVoice.allows(phrase))) return false;
+    if (!(await voiceAllows(phrase))) return false;
     // A spoken turn or the chat is busy: nothing is sent to be written down, and the person is told, not ignored.
     if (turns > 0 || busy()) {
       await tell(BUSY_LINE);
@@ -158,7 +184,7 @@ function createWake({
 
   async function onRequest(msg) {
     if (asking) return;
-    if (await allowed(msg?.phrase)) await handle(msg && msg.audio);
+    if (await allowed(msg?.phrase)) await handle(msg && msg.audio, msg && msg.text);
   }
 
   // The phrase came with nothing after it: say "Yes?", then listen for the request the same way (the ear page leaves the
@@ -169,7 +195,7 @@ function createWake({
     try {
       if (!(await allowed(msg?.phrase))) return;
       const r = await askedAndHeard();
-      if (r) await handle(r.audio);
+      if (r) await handle(r.audio, r.text);
     } catch (err) {
       console.warn('[buddy] wake:', err?.code || err?.message);
     } finally {
@@ -185,7 +211,7 @@ function createWake({
     try {
       const said = await talkBack.say(WAKE_LINES.yes);
       if (said?.gone || !mayListen()) return null;
-      const r = await ear.call('listen', { ...MAC_REQUEST, settleMs: YES_SETTLE_MS });
+      const r = await ear.call('listen', { ...MAC_REQUEST, settleMs: YES_SETTLE_MS, early: true });
       return mayListen() ? r || {} : null;
     } finally {
       feel?.listening(false);
@@ -195,11 +221,13 @@ function createWake({
   // Whether listening is still allowed between the steps of "Yes?" (the turn rule aside: the say and the listen are Buddy's own turn).
   const mayListen = () => shouldListen({ ...inputs(), turn: false });
 
-  async function handle(audio) {
-    if (!audio) return; // nothing said: stay quiet, the person just says "Hey <name>" again
+  // `early`: the words, when the ear page had them written down while the person paused (then there is no audio): they are
+  // used as they are, once, and nothing is written down a second time.
+  async function handle(audio, early = null) {
+    if (!audio && !early) return; // nothing said: stay quiet, the person just says "Hey <name>" again
     feel?.mood('thinking'); // written down, then answered (actions.js takes the face over from there)
     try {
-      const words = String((await actions.transcribe(audio, 'audio/wav')).text ?? '').trim();
+      const words = early ? String(early).trim() : String((await actions.transcribe(audio, 'audio/wav')).text ?? '').trim();
       if (!words) {
         feel?.mood('idle');
         feel?.bubble(VOICE_LINES.didntCatch); // shown, not said: the person just says "Hey <name>" again
@@ -234,6 +262,17 @@ function createWake({
     t.onHeard?.(t.count);
   });
   ear.on('request', onRequest);
+  // A request still being spoken, written down early (the ear page: voice-early.js). The words go back to the page, never
+  // anywhere else: only the request itself, once it ends, sends them on.
+  ear.on('early', async (msg) => {
+    try {
+      if (!msg?.audio || !(await mayWriteEarly(msg.phrase))) return { ok: false };
+      const r = await actions.transcribe(msg.audio, 'audio/wav');
+      return { ok: true, text: String(r?.text ?? '') };
+    } catch {
+      return { ok: false }; // the whole recording is written down at the end, and any error is said then
+    }
+  });
   // The ear's page crashed or was closed under the loop: ask for it again a little later (not at once: a page that will not load would loop).
   ear.on('gone', () => {
     sent = null;

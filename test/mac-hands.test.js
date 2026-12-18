@@ -21,7 +21,8 @@ const TREE = {
   ],
 };
 
-function fakeHelper({ tree = TREE, last = TEXTEDIT, fail = {} } = {}) {
+const SETTLED = { changed: true, ms: 120, signals: ['ax', 'pixels'] };
+function fakeHelper({ tree = TREE, last = TEXTEDIT, fail = {}, settle = SETTLED, insert = { via: 'ax', verified: true } } = {}) {
   const calls = [];
   return {
     calls,
@@ -31,7 +32,10 @@ function fakeHelper({ tree = TREE, last = TEXTEDIT, fail = {} } = {}) {
       if (fail[cmd]) throw fail[cmd];
       if (cmd === 'axTree') return tree;
       if (cmd === 'frontmost') return last;
+      if (cmd === 'settle') return settle;
+      if (cmd === 'insertText') return insert;
       if (cmd === 'screenshotScreen') return { image: 'IMG', width: 1280, height: 800, origin: { x: 0, y: 0 }, pointsPerPixel: 1.125 };
+      if (cmd === 'screenshotRegion') return { image: 'ZOOM', width: 800, height: 500, origin: { x: args.x, y: args.y }, pointsPerPixel: args.w / 800 };
       return { ok: true };
     },
   };
@@ -82,7 +86,7 @@ test('observe: the app, the window, short roles, states, a password field withou
 test('observe with a screenshot; none while a password field has the focus', async () => {
   const { h } = hands();
   const o = await h.observe({ screenshot: true });
-  assert.deepStrictEqual(o.screen, { image: 'IMG', width: 1280, height: 800 });
+  assert.deepStrictEqual(o.screen, { image: 'IMG', width: 1280, height: 800, origin: { x: 0, y: 0 }, pointsPerPixel: 1.125 });
   const secret = hands({ helper: fakeHelper({ tree: { ...TREE, secureFocused: true } }) });
   assert.strictEqual((await secret.h.observe({ screenshot: true })).screen, undefined);
 });
@@ -103,13 +107,12 @@ test('element acts go to axAct with the tree\'s gen; type into an element focuse
   await h.act({ type: 'pick', id: 'e2', option: 'Dark' }, o);
   await h.act({ type: 'set_value', id: 'e3', text: 'Hi' }, o);
   await h.act({ type: 'type', text: 'abc', id: 'e3' }, o);
-  assert.deepStrictEqual(helper.calls.filter((c) => c[0] !== 'axTree').map((c) => [c[0], c[1]]), [
+  assert.deepStrictEqual(helper.calls.filter((c) => c[0] !== 'axTree' && c[0] !== 'settle').map((c) => [c[0], c[1]]), [
     ['axAct', { pid: 42, gen: 7, id: 'e2', op: 'press' }],
     ['axAct', { pid: 42, gen: 7, id: 'e4', op: 'toggle', value: false }],
     ['axAct', { pid: 42, gen: 7, id: 'e2', op: 'pick', value: 'Dark' }],
     ['axAct', { pid: 42, gen: 7, id: 'e3', op: 'setValue', value: 'Hi' }],
-    ['axAct', { pid: 42, gen: 7, id: 'e3', op: 'focus' }],
-    ['typeText', { pid: 42, text: 'abc' }],
+    ['insertText', { pid: 42, text: 'abc', gen: 7, id: 'e3' }],
   ]);
 });
 
@@ -117,7 +120,7 @@ test('click_at maps screenshot pixels to screen points; elementAt finds the smal
   const { h, helper } = hands();
   const o = await h.observe({ screenshot: true });
   await h.act({ type: 'click_at', x: 100, y: 60, double: true }, o);
-  assert.deepStrictEqual(helper.calls.at(-1), ['click', { x: 112.5, y: 67.5, right: false, count: 2 }]);
+  assert.deepStrictEqual(helper.calls.find((c) => c[0] === 'click'), ['click', { x: 112.5, y: 67.5, right: false, count: 2 }]);
   assert.strictEqual((await h.elementAt(100, 60, o)).id, 'e2');
   assert.strictEqual((await h.elementAt(1000, 700, o)), null);
 });
@@ -129,7 +132,7 @@ test('scroll at an element\'s centre, or the window\'s; keys and menu go to the 
   await h.act({ type: 'scroll', dir: 'up' }, o);
   await h.act({ type: 'keys', combo: 'cmd+t' }, o);
   await h.act({ type: 'menu', path: ['Format', 'Font'] }, o);
-  assert.deepStrictEqual(helper.calls.slice(-4), [
+  assert.deepStrictEqual(helper.calls.filter((c) => c[0] !== 'axTree' && c[0] !== 'settle'), [
     ['scroll', { x: 500, y: 350, dir: 'down' }], ['scroll', { x: 500, y: 350, dir: 'up' }],
     ['keys', { pid: 42, combo: 'cmd+t' }], ['menu', { pid: 42, path: ['Format', 'Font'] }],
   ]);
@@ -228,8 +231,8 @@ test('a password app is never looked at or acted in', async () => {
 });
 
 test('helper error codes become clear step results', async () => {
-  for (const code of ['focus_unknown', 'secure_field', 'stale_id', 'focus_failed', 'press_failed']) {
-    const x = hands({ helper: fakeHelper({ fail: { typeText: new BuddyError(code, '') } }) });
+  for (const code of ['focus_unknown', 'secure_field', 'stale_id', 'focus_failed', 'press_failed', 'not_inserted', 'not_frontmost']) {
+    const x = hands({ helper: fakeHelper({ fail: { insertText: new BuddyError(code, '') } }) });
     const o = await x.h.observe({});
     const r = await x.h.act({ type: 'type', text: 'a' }, o);
     assert.strictEqual(r.ok, false);
@@ -517,4 +520,135 @@ test('screenshots leave out Buddy and the password apps (the list goes to the he
   const shot = helper.calls.find(([cmd]) => cmd === 'screenshotScreen');
   assert.deepStrictEqual(shot[1].excludeBundles, PASSWORD_APPS);
   assert.ok(shot[1].excludeBundles.includes('com.1password.1password'));
+});
+
+// ---- the fast agent's hands (spec §6): settle, insertText, AX-first click_at, zoom ----
+
+const callsOf = (helper, ...names) => helper.calls.filter((c) => names.includes(c[0]));
+
+test('type goes through insertText, never typeText; an element is named with its gen; unconfirmed text is still ok', async () => {
+  const { h, helper } = hands({ helper: fakeHelper({ insert: { via: 'keys', verified: null } }) });
+  const o = await h.observe({});
+  assert.deepStrictEqual(await h.act({ type: 'type', text: 'abc' }, o), { ok: true, note: 'typed, not confirmed' });
+  const sure = hands();
+  assert.deepStrictEqual(await sure.h.act({ type: 'type', text: 'abc', id: 'e3' }, await sure.h.observe({})), { ok: true });
+  assert.deepStrictEqual(callsOf(helper, 'insertText', 'typeText'), [['insertText', { pid: 42, text: 'abc' }]]);
+  assert.deepStrictEqual(callsOf(sure.helper, 'insertText')[0], ['insertText', { pid: 42, text: 'abc', gen: 7, id: 'e3' }]);
+  assert.strictEqual(callsOf(sure.helper, 'settle').length, 0, 'typing does not settle');
+});
+
+test('not_inserted is a failed step with its own words and is never tried again', async () => {
+  const { h, helper } = hands({ helper: fakeHelper({ fail: { insertText: new BuddyError('not_inserted', "The text didn't go in.") } }) });
+  const o = await h.observe({});
+  assert.deepStrictEqual(await h.act({ type: 'type', text: 'abc' }, o), { ok: false, code: 'not_inserted', note: "The text didn't go in." });
+  assert.strictEqual(callsOf(helper, 'insertText', 'typeText').length, 1);
+});
+
+test('settle replaces the fixed pause: 1500 ms after click, click_at, keys, pick, toggle; none for type, set_value, focus', async () => {
+  const slept = [];
+  const { h, helper } = hands({ sleep: async (ms) => { slept.push(ms); } });
+  const o = await h.observe({ screenshot: true });
+  for (const a of [{ type: 'click', id: 'e2' }, { type: 'click_at', x: 10, y: 10 }, { type: 'keys', combo: 'cmd+t' },
+    { type: 'pick', id: 'e2', option: 'x' }, { type: 'toggle', id: 'e4', on: true }]) {
+    const r = await h.act(a, o);
+    assert.deepStrictEqual([r.ok, r.changed, r.ms], [true, true, 120], a.type);
+  }
+  assert.deepStrictEqual(callsOf(helper, 'settle').map((c) => c[1]), Array(5).fill({ pid: 42, timeoutMs: 1500, quietMs: 150 }));
+  await h.act({ type: 'set_value', id: 'e3', text: 'x' }, o);
+  await h.act({ type: 'focus', id: 'e3' }, o);
+  await h.act({ type: 'type', text: 'x' }, o);
+  assert.strictEqual(callsOf(helper, 'settle').length, 5);
+  assert.deepStrictEqual(slept, [], 'no fixed pause any more');
+});
+
+test('settle: changed false is reported; with no signals "changed" means nothing and is left out; a failed settle never fails the step', async () => {
+  const quiet = hands({ helper: fakeHelper({ settle: { changed: false, ms: 1500, signals: ['ax'] } }) });
+  const o = await quiet.h.observe({});
+  assert.deepStrictEqual(await quiet.h.act({ type: 'click', id: 'e2' }, o), { ok: true, changed: false, ms: 1500 });
+  const blind = hands({ helper: fakeHelper({ settle: { changed: false, ms: 1500, signals: [] } }) });
+  const r = await blind.h.act({ type: 'click', id: 'e2' }, await blind.h.observe({}));
+  assert.deepStrictEqual(r, { ok: true, ms: 1500 });
+  assert.ok(!('changed' in r));
+  const broken = hands({ helper: fakeHelper({ fail: { settle: new BuddyError('failed', 'x') } }) });
+  assert.deepStrictEqual(await broken.h.act({ type: 'click', id: 'e2' }, await broken.h.observe({})), { ok: true });
+});
+
+test('a failed act does not wait for the screen', async () => {
+  const { h, helper } = hands({ helper: fakeHelper({ fail: { axAct: new BuddyError('press_failed', '') } }) });
+  const r = await h.act({ type: 'click', id: 'e2' }, await h.observe({}));
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(callsOf(helper, 'settle').length, 0);
+});
+
+test('open_url and open_file settle up to 4 s on the app that opens them, instead of a fixed wait', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hands-'));
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
+  const slept = [];
+  const helper = fakeHelper();
+  const { h } = hands({ helper, home: dir, sleep: async (ms) => { slept.push(ms); } });
+  const o = await h.observe({});
+  const r = await h.act({ type: 'open_url', url: 'https://youtube.com' }, o);
+  assert.deepStrictEqual([r.ok, r.changed], [true, true]);
+  await h.act({ type: 'open_file', path: '~/a.txt' }, o);
+  assert.deepStrictEqual(callsOf(helper, 'settle').map((c) => c[1].timeoutMs), [4000, 4000]);
+  assert.ok(!slept.includes(1200), 'no fixed 1.2 s wait');
+});
+
+test('stale_id from the helper comes back as stale_id with the helper\'s own words', async () => {
+  const words = 'That is not on the screen any more (the button moved). Look again.';
+  const { h } = hands({ helper: fakeHelper({ fail: { axAct: new BuddyError('stale_id', words) } }) });
+  assert.deepStrictEqual(await h.act({ type: 'click', id: 'e2' }, await h.observe({})), { ok: false, code: 'stale_id', note: words });
+});
+
+test('click_at: a plain click carries the pid so the helper tries Accessibility first; right and double clicks stay the mouse', async () => {
+  const { h, helper } = hands();
+  const o = await h.observe({ screenshot: true });
+  await h.act({ type: 'click_at', x: 100, y: 60 }, o);
+  await h.act({ type: 'click_at', x: 100, y: 60, right: true }, o);
+  await h.act({ type: 'click_at', x: 100, y: 60, double: true }, o);
+  assert.deepStrictEqual(callsOf(helper, 'click').map((c) => c[1]), [
+    { x: 112.5, y: 67.5, right: false, count: 1, pid: 42 },
+    { x: 112.5, y: 67.5, right: true, count: 1 },
+    { x: 112.5, y: 67.5, right: false, count: 2 },
+  ]);
+});
+
+test('zoom: a region of the picture is looked at in full detail, the next screenshot look serves it and the map follows it, then the screen returns', async () => {
+  const { h, helper } = hands();
+  const o = await h.observe({ screenshot: true });
+  assert.deepStrictEqual((await h.act({ type: 'zoom', x: 400, y: 80, w: 400, h: 250 }, o)).ok, true);
+  assert.deepStrictEqual(callsOf(helper, 'screenshotRegion')[0][1], {
+    x: 450, y: 90, w: 450, h: 281.25, maxEdge: 1024, pid: 42, excludeBundles: require('../shared/agent/safety').PASSWORD_APPS,
+  });
+  assert.strictEqual(callsOf(helper, 'settle').length, 0);
+  const zoomed = await h.observe({ screenshot: true });
+  assert.deepStrictEqual(zoomed.screen, { image: 'ZOOM', width: 800, height: 500, origin: { x: 450, y: 90 }, pointsPerPixel: 450 / 800 });
+  assert.strictEqual(callsOf(helper, 'screenshotScreen').length, 1, 'no full-screen picture for the zoomed look');
+  // click_at now uses the zoom's pixels: (800, 500) is the region's bottom-right corner in points.
+  await h.act({ type: 'click_at', x: 400, y: 250 }, zoomed);
+  assert.deepStrictEqual(callsOf(helper, 'click')[0][1], { x: 450 + 400 * (450 / 800), y: 90 + 250 * (450 / 800), right: false, count: 1, pid: 42 });
+  const back = await h.observe({ screenshot: true });
+  assert.deepStrictEqual([back.screen.image, back.screen.width], ['IMG', 1280]);
+});
+
+test('zoom needs a picture first; a password app is never zoomed; a look made for the chat is always the whole screen', async () => {
+  const { h, helper } = hands();
+  const o = await h.observe({});
+  assert.strictEqual((await h.act({ type: 'zoom', x: 1, y: 1, w: 5, h: 5 }, o)).code, 'no_screenshot');
+  await h.observe({ screenshot: true });
+  await h.act({ type: 'zoom', x: 1, y: 1, w: 5, h: 5 }, o);
+  assert.strictEqual((await h.look()).image, 'IMG');
+  assert.strictEqual(callsOf(helper, 'screenshotRegion').length, 1);
+  const pw = hands({ helper: fakeHelper({ last: { pid: 9, bundleId: 'com.1password.1password', name: '1Password' } }) });
+  assert.strictEqual((await pw.h.act({ type: 'zoom', x: 1, y: 1, w: 5, h: 5 }, await pw.h.observe({}))).code, 'password_app');
+});
+
+test('the screen carries its map and element frames in points, so formatScreen v2 can print each centre', async () => {
+  const { formatScreen } = require('../shared/agent/prompt');
+  const { h } = hands();
+  const o = await h.observe({ screenshot: true });
+  const text = formatScreen(o, undefined, { version: 2, coords: 'pixels' });
+  assert.match(text, /e2 button "Bold" @/);
+  const grid = formatScreen(o, undefined, { version: 2, coords: 'grid' });
+  assert.match(grid, /e2 button "Bold" @\d+,\d+/);
 });

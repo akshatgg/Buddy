@@ -368,7 +368,9 @@ const EarCore = (() => {
   function looksComplete(text) {
     const t = String(text || '').trim().replace(/["'”’)\]]+$/, '');
     if (!/[.?!]$/.test(t) || /(\.\.\.|…)$/.test(t)) return false;
-    return t.split(/\s+/).filter(Boolean).length >= 2;
+    const words = t.split(/\s+/).filter(Boolean);
+    // Two words at least; or a one-word goodbye or answer, which is a whole turn of its own.
+    return words.length >= 2 || /^(thanks|thank|stop|bas|bye|okay|ok|yes|no|yeah|sure|done)[.?!]$/i.test(t);
   }
 
   /**

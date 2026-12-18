@@ -400,7 +400,7 @@ test('VoiceTiming takes the voice history\'s 1 and 0: a request ends 1.5 s after
 // ---- ending a request sooner when it is plainly finished ----
 
 test('looksComplete: a finished sentence ends in . ? or !, has two words at least, and does not trail off', () => {
-  for (const said of ['Open YouTube on Chrome.', 'What is the time?', 'Call mom!', 'Turn it down.”', 'Volume down.']) assert.strictEqual(EarCore.looksComplete(said), true, said);
+  for (const said of ['Open YouTube on Chrome.', 'What is the time?', 'Call mom!', 'Turn it down.”', 'Volume down.', 'Thanks.', 'Stop.', 'Yes!']) assert.strictEqual(EarCore.looksComplete(said), true, said);
   for (const said of ['Open YouTube on', 'Open YouTube and...', 'and then…', 'Hmm.', '', null, 'Can you tell me', 'I want to,']) assert.strictEqual(EarCore.looksComplete(said), false, String(said));
 });
 

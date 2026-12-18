@@ -18,8 +18,8 @@ const MS = 16;
  * A stand-in for sherpa-onnx-node. A spot is scripted by `spotAt` (how many samples a stream has been fed -> a result);
  * the voice by `speechAt` (the window's first sample -> boolean).
  */
-function fakeSherpa({ spotAt = () => null, speechAt = () => false, throwOn = null } = {}) {
-  const log = { spotters: [], streams: [], vads: [], vadWindows: [], keywords: [] };
+function fakeSherpa({ spotAt = () => null, speechAt = () => false, throwOn = null, say = null } = {}) {
+  const log = { spotters: [], streams: [], vads: [], vadWindows: [], keywords: [], recognizers: [], nameStreams: [] };
   class Stream {
     constructor() { this.fed = 0; this.ready = false; log.streams.push(this); }
     acceptWaveform({ samples, sampleRate }) { this.fed += samples.length; this.rate = sampleRate; this.ready = true; this.last = samples; }
@@ -50,7 +50,23 @@ function fakeSherpa({ spotAt = () => null, speechAt = () => false, throwOn = nul
     pop() { this.segments -= 1; this.popped += 1; }
     reset() { this.resets += 1; this.fedTotal = 0; this.detected = false; }
   }
-  return { sherpa: { KeywordSpotter, Vad }, log };
+  // The streaming recognizer (hearing-names.js): `say(fedSamples, finished)` is what it has heard so far.
+  class OnlineRecognizer {
+    constructor(cfg) {
+      if (throwOn === 'recognizer') throw new Error('no recognizer');
+      this.cfg = cfg;
+      log.recognizers.push(this);
+    }
+    createStream() {
+      const st = { fed: 0, finished: false, ready: false, acceptWaveform({ samples }) { this.fed += samples.length; this.ready = true; }, inputFinished() { this.finished = true; this.ready = true; } };
+      log.nameStreams.push(st);
+      return st;
+    }
+    isReady(st) { return st.ready; }
+    decode(st) { st.ready = false; }
+    getResult(st) { return say ? say(st.fed, st.finished) : { text: '', tokens: [], timestamps: [] }; }
+  }
+  return { sherpa: { KeywordSpotter, Vad, OnlineRecognizer: say ? OnlineRecognizer : undefined }, log };
 }
 
 function setup(t, opts = {}) {
@@ -59,7 +75,7 @@ function setup(t, opts = {}) {
   const failed = [];
   const ears = makeEars({ paths: PATHS, sherpa: fake.sherpa, post: (m) => posted.push(m), fail: (m) => failed.push(m) });
   const keywords = keywordsText(['hey buddy']).text;
-  const start = () => ears.handle({ type: 'start', keywords, kws: rules.WAKE_KWS });
+  const start = (names) => ears.handle({ type: 'start', keywords, kws: rules.WAKE_KWS, ...(names ? { names } : {}) });
   const pcm = (from, n, value = 1000) => ears.handle({ type: 'pcm', from, samples: new Int16Array(n).fill(value) });
   t.after(() => ears.handle({ type: 'stop' }));
   return { ...fake, ears, posted, failed, start, pcm, keywords };
@@ -281,4 +297,39 @@ real('real worker: near misses do not wake it (16 clips)', (t) => {
   }
   console.log(`false wakes ${falseWakes}/16`);
   assert.strictEqual(falseWakes, 0);
+});
+
+
+// ---- one-word names, heard by the streaming recognizer (hearing-names.js) ----
+
+test('with one-word names the worker builds a recognizer from the same model files; without them none', (t) => {
+  const withNames = setup(t, { say: () => ({ text: '', tokens: [], timestamps: [] }) });
+  withNames.start(['max']);
+  assert.strictEqual(withNames.log.recognizers.length, 1);
+  assert.deepStrictEqual(withNames.log.recognizers[0].cfg.modelConfig.transducer, { encoder: '/m/enc', decoder: '/m/dec', joiner: '/m/join' });
+  assert.strictEqual(withNames.log.recognizers[0].cfg.modelConfig.tokens, '/m/tokens.txt');
+  const without = setup(t, { say: () => ({ text: '', tokens: [], timestamps: [] }) });
+  without.start();
+  assert.strictEqual(without.log.recognizers.length, 0);
+});
+
+test('a name heard by the recognizer is a spot after the vad message of its chunk', (t) => {
+  const word = { text: 'MAX', tokens: [' MA', 'X'], timestamps: [0.1, 0.2] };
+  const { start, pcm, posted } = setup(t, { speechAt: (from) => from >= 20000 && from < 24000, say: () => word });
+  start(['max']);
+  pcm(0, 16384);
+  pcm(16384, 16384);
+  const spots = posted.filter((m) => m.type === 'spot');
+  assert.strictEqual(spots.length, 1);
+  assert.strictEqual(spots[0].keyword, 'max');
+  assert.strictEqual(spots[0].via, 'asr');
+  assert.ok(posted.indexOf(spots[0]) > posted.findIndex((m) => m.type === 'vad'), 'the vad message comes first');
+});
+
+test('a recognizer that will not load only means no bare names: the spotter and the voice detector go on', (t) => {
+  const { start, pcm, posted, failed } = setup(t, { throwOn: 'recognizer', say: () => ({ text: '', tokens: [], timestamps: [] }) });
+  start(['max']);
+  pcm(0, 2048);
+  assert.deepStrictEqual(failed, []);
+  assert.strictEqual(posted.filter((m) => m.type === 'vad').length, 1);
 });

@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const rules = require('../../shared/hearing-rules');
+const { createNameGate } = require('./hearing-names');
 
 const RATE = 16000;
 const WINDOW = rules.VAD.window;
@@ -23,6 +24,7 @@ function makeEars({ paths, sherpa = require('sherpa-onnx-node'), post = () => {}
   let spotter = null;
   let vad = null;
   let stream = null;
+  let names = null; // the one-word names' gate (hearing-names.js): the recognizer reads them
   let carry = new Float32Array(0); // the rest of the last chunk, less than one window
   let carryFrom = 0; // the number of its first sample
 
@@ -30,6 +32,7 @@ function makeEars({ paths, sherpa = require('sherpa-onnx-node'), post = () => {}
     spotter = null;
     vad = null;
     stream = null;
+    names = null;
     carry = new Float32Array(0);
   }
 
@@ -40,7 +43,7 @@ function makeEars({ paths, sherpa = require('sherpa-onnx-node'), post = () => {}
     post(message);
   }
 
-  function start({ keywords, kws }) {
+  function start({ keywords, kws, names: oneWords }) {
     stop();
     const numbers = { ...rules.WAKE_KWS, ...(kws || {}) };
     let dir = null;
@@ -77,6 +80,25 @@ function makeEars({ paths, sherpa = require('sherpa-onnx-node'), post = () => {}
         debug: false,
       }, 30);
       stream = spotter.createStream();
+      // A recognizer that will not load is no reason to lose the rest: only the bare names are then not heard.
+      if (Array.isArray(oneWords) && oneWords.length && sherpa.OnlineRecognizer) {
+        try {
+          const recognizer = new sherpa.OnlineRecognizer({
+            featConfig: { sampleRate: RATE, featureDim: 80 },
+            modelConfig: {
+              transducer: { encoder: paths.encoder, decoder: paths.decoder, joiner: paths.joiner },
+              tokens: paths.tokens,
+              numThreads: 1,
+              provider: 'cpu',
+              debug: 0,
+            },
+            decodingMethod: 'greedy_search',
+          });
+          names = createNameGate({ recognizer, names: oneWords });
+        } catch {
+          names = null;
+        }
+      }
     } catch {
       error('load');
     } finally {
@@ -88,6 +110,7 @@ function makeEars({ paths, sherpa = require('sherpa-onnx-node'), post = () => {}
   function newRun() {
     stream = spotter.createStream();
     vad.reset();
+    if (names) names.reset();
     carry = new Float32Array(0);
   }
 
@@ -122,8 +145,10 @@ function makeEars({ paths, sherpa = require('sherpa-onnx-node'), post = () => {}
           }
         }
         vad.acceptWaveform(window);
-        flags.push(vad.isDetected() ? 1 : 0);
+        const speech = vad.isDetected();
+        flags.push(speech ? 1 : 0);
         while (!vad.isEmpty()) vad.pop();
+        if (names) spots.push(...names.window({ samples: window, end, speech }));
       }
       carry = all.slice(windows * WINDOW);
       carryFrom = base + windows * WINDOW;

@@ -10,8 +10,7 @@ const MS = 16; // samples per millisecond at 16 kHz
 test('the tuned numbers are the measured ones', () => {
   assert.deepStrictEqual(rules.WAKE_KWS, { threshold: 0.1, score: 2.5, trailingBlanks: 1, maxActivePaths: 4 });
   assert.strictEqual(rules.WAKE_QUIET_BEFORE_MS, 500);
-  assert.strictEqual(rules.WAKE_ONE_WORD_RUN_MS, 500);
-  assert.deepStrictEqual(rules.WAKE_ONE_WORD, { boost: 0.7, threshold: 0.3 });
+  assert.strictEqual(rules.NAME_CONFIRM_MS, 128);
   assert.strictEqual(rules.FOLLOW_WINDOW_MS, 700);
   assert.deepStrictEqual(rules.VAD, { threshold: 0.5, minSilence: 0.064, minSpeech: 0.1, window: 512 });
   assert.strictEqual(rules.FOLLOW_AFTER_MS, 300);
@@ -37,34 +36,12 @@ test('a spot of an unknown label is ignored', () => {
   assert.strictEqual(wakeFromSpot({ keyword: '', startSample: 0, endSample: 1 }, ['hey buddy'], () => null), null);
 });
 
-test('a one-word phrase counts only when its voice run is about one word long', () => {
-  const asked = [];
-  const run = (endSample, bridgeMs) => { asked.push([endSample, bridgeMs]); return 350; };
+test('a one-word phrase is a wake only when the recognizer heard it (via asr); the spotter alone never wakes on one', () => {
   const spot = { keyword: 'max', startSample: 40000, endSample: 46000 };
-  const got = wakeFromSpot(spot, ['max'], run);
-  assert.strictEqual(got.phrase, 'max');
-  assert.deepStrictEqual(asked, [[46000, rules.WAKE_QUIET_BEFORE_MS]]);
-  assert.strictEqual(wakeFromSpot(spot, ['max'], () => 500).phrase, 'max', 'exactly the limit still counts');
-  assert.strictEqual(wakeFromSpot(spot, ['max'], () => 501), null, '"I am at max level": the word was said in a stretch of talk');
-  assert.strictEqual(wakeFromSpot(spot, ['max'], () => 1200), null, '"hello everybody"');
-});
-
-test('a one-word phrase with no voice seen near it counts (nothing was said before it)', () => {
-  assert.strictEqual(wakeFromSpot({ keyword: 'max', startSample: 100, endSample: 900 }, ['max'], () => null).phrase, 'max');
-});
-
-test('the vad history gives the length of the voice run that ends at a sample, bridging short gaps', () => {
-  const h = createVadHistory(160000);
-  const add = (fromMs, toMs, speech) => { for (let t = fromMs; t < toMs; t += 32) h.add({ from: t * MS, to: (t + 32) * MS, speech }); };
-  add(0, 500, false);
-  add(500, 900, true); // "I'm at"
-  add(900, 1000, false); // a short gap
-  add(1000, 1350, true); // "max"
-  add(1350, 2000, false);
-  assert.strictEqual(h.runMsAt(1350 * MS, 500), 850, 'bridged: the run began at 500 ms');
-  assert.strictEqual(h.runMsAt(1350 * MS, 50), 350, 'a 50 ms bridge does not join the two words');
-  assert.strictEqual(h.runMsAt(1400 * MS, 500), 900, 'a spot a little after the last voice still belongs to it');
-  assert.strictEqual(h.runMsAt(450 * MS, 500), null, 'no voice before it in the last second');
+  assert.strictEqual(wakeFromSpot(spot, ['max']), null);
+  assert.strictEqual(wakeFromSpot({ ...spot, via: 'kws' }, ['max']), null);
+  assert.deepStrictEqual(wakeFromSpot({ ...spot, via: 'asr' }, ['max', 'hey max']), { phrase: 'max', fromSample: 46000, phraseFrom: 40000, phraseTo: 46000 });
+  assert.strictEqual(wakeFromSpot({ keyword: 'hey_max', startSample: 1, endSample: 9 }, ['max', 'hey max']).phrase, 'hey max', 'a two-word phrase needs no help');
 });
 
 test('the vad history answers speech in a range and since a sample', () => {

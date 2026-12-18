@@ -48,7 +48,7 @@ test('start() forks the worker with the model files, and tells it the keywords a
   assert.strictEqual(forks.length, 1);
   assert.ok(forks[0][0].endsWith('hearing-worker.js'));
   assert.deepStrictEqual(JSON.parse(forks[0][1].at(-1)), PATHS);
-  assert.deepStrictEqual(children[0].sent, [[{ type: 'start', keywords: '▁HE Y ▁BU D D Y @hey_buddy\n', kws: WAKE_KWS }, undefined]]);
+  assert.deepStrictEqual(children[0].sent, [[{ type: 'start', keywords: '▁HE Y ▁BU D D Y @hey_buddy\n', kws: WAKE_KWS, names: [] }, undefined]]);
   assert.strictEqual(hearing.running(), true);
 });
 
@@ -61,6 +61,17 @@ test('the same keywords again change nothing; other keywords go to the same work
   assert.strictEqual(forks.length, 1);
   assert.strictEqual(children[0].sent.length, 2);
   assert.strictEqual(children[0].sent[1][0].keywords, 'b');
+});
+
+test('the one-word names go to the worker with the keywords, and a change of names alone is told too', (t) => {
+  const { hearing, children } = setup(t);
+  hearing.start('a', ['max', 'buddy']);
+  assert.deepStrictEqual(children[0].sent[0][0].names, ['max', 'buddy']);
+  hearing.start('a', ['max', 'buddy']);
+  assert.strictEqual(children[0].sent.length, 1);
+  hearing.start('a', ['buddy']);
+  assert.strictEqual(children[0].sent.length, 2);
+  assert.deepStrictEqual(children[0].sent[1][0].names, ['buddy']);
 });
 
 test('portForPage() gives the page one end of a new channel and the worker the other', (t) => {

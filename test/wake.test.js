@@ -720,12 +720,11 @@ test('early: nothing is written down while Buddy is off, the screen is locked or
 // ---- "Hey Buddy" heard by the keyword spotter (hearing.js), with Vosk as the fallback ----
 
 const { keywordsText } = require('../shared/wake-tokens');
-const { WAKE_ONE_WORD } = require('../shared/hearing-rules');
-const tuned = (phrases) => keywordsText(phrases, undefined, { one: WAKE_ONE_WORD }).text; // the keywords the spotter is given
+const tuned = (phrases) => keywordsText(phrases.filter((p) => p.includes(' '))).text; // the keywords the spotter is given: the one-word names are the recognizer's
 
 function fakeHearing({ available = true, startOk = true } = {}) {
   const h = { available: () => h.on, on: available, started: [], stopped: 0, fail: [] };
-  h.start = (text) => { h.started.push(text); return startOk; };
+  h.start = (text, names) => { h.started.push(text); h.names = names; return startOk; };
   h.stop = () => { h.stopped += 1; };
   h.onFail = (fn) => h.fail.push(fn);
   return h;
@@ -736,12 +735,21 @@ test('with the hearing worker: the keyword spotter listens, for every name, even
   let ensured = 0;
   const s = setup(t, { name: 'Aarav', missing: ['aarav'], modelReady: false, hearing, ensure: () => { ensured += 1; return Promise.reject(new Error('offline')); } });
   s.wake.refresh();
-  assert.deepStrictEqual(s.last('wake')[1].phrases, ['hey aarav', 'aarav', 'hey buddy', 'buddy'], 'a name Vosk cannot hear is heard now, bare too');
-  assert.deepStrictEqual(hearing.started, [tuned(['hey aarav', 'aarav', 'hey buddy', 'buddy'])]);
+  assert.deepStrictEqual(s.last('wake')[1].phrases, ['hey aarav', 'hey buddy', 'aarav', 'buddy'], 'a name Vosk cannot hear is heard now, bare too');
+  assert.deepStrictEqual(hearing.started, [tuned(['hey aarav', 'hey buddy'])]);
   assert.deepStrictEqual(s.last('keep'), ['keep', true]);
   assert.deepStrictEqual(s.wake.state(), { on: true, line: WAKE_LINES.listening('Aarav', true) }, 'no "cannot hear that name" hint');
   assert.strictEqual(ensured, 1, 'the Vosk model is still fetched, for the yes/no answers');
   assert.strictEqual(s.data.wakeOn, true, 'and its failure does not switch Wake off');
+});
+
+test('the one-word names ("max", "buddy") go to the worker for the recognizer, the two-word phrases to the spotter; the page listens for all four', (t) => {
+  const hearing = fakeHearing();
+  const s = setup(t, { name: 'Max', hearing });
+  s.wake.refresh();
+  assert.deepStrictEqual(hearing.names, ['max', 'buddy']);
+  assert.strictEqual(hearing.started.at(-1), keywordsText(['hey max', 'hey buddy']).text);
+  assert.deepStrictEqual(s.last('wake')[1].phrases, ['hey max', 'hey buddy', 'max', 'buddy']);
 });
 
 test('the worker stays up through a spoken turn and the panel\'s listening (loading it takes a second); it goes with the switch, the lock, sleep and sign-out', (t) => {
@@ -759,7 +767,7 @@ test('the worker stays up through a spoken turn and the panel\'s listening (load
   s.powerMonitor.emit('lock-screen');
   assert.strictEqual(hearing.stopped, 1);
   s.powerMonitor.emit('unlock-screen');
-  assert.strictEqual(hearing.started.at(-1), tuned(['hey rahul', 'rahul', 'hey buddy', 'buddy']));
+  assert.strictEqual(hearing.started.at(-1), tuned(['hey rahul', 'hey buddy']));
   s.powerMonitor.emit('suspend');
   assert.strictEqual(hearing.stopped, 2);
   s.powerMonitor.emit('resume');
@@ -808,7 +816,7 @@ test('the worker given up, or one that cannot start: Vosk listens as it always d
   let ensured = 0;
   const s = setup(t, { name: 'Aarav', missing: ['aarav'], modelReady: false, hearing, ensure: () => { ensured += 1; return Promise.resolve(); } });
   s.wake.refresh();
-  assert.deepStrictEqual(s.last('wake')[1].phrases, ['hey aarav', 'aarav', 'hey buddy', 'buddy']);
+  assert.deepStrictEqual(s.last('wake')[1].phrases, ['hey aarav', 'hey buddy', 'aarav', 'buddy']);
   hearing.on = false; // two crashes in a minute
   hearing.fail[0]();
   assert.deepStrictEqual(s.last('wake')[1], null, 'the Vosk model is not there: nothing listens until it is');

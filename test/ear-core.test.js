@@ -267,7 +267,7 @@ const rules = require('../shared/hearing-rules');
 
 test('the page keeps copies of the hearing numbers and rules (shared/hearing-rules.js)', () => {
   assert.deepStrictEqual(EarCore.HEARING_COPY, {
-    quietBeforeMs: rules.WAKE_QUIET_BEFORE_MS, oneWordRunMs: rules.WAKE_ONE_WORD_RUN_MS, followWindowMs: rules.FOLLOW_WINDOW_MS, followAfterMs: rules.FOLLOW_AFTER_MS,
+    followWindowMs: rules.FOLLOW_WINDOW_MS, followAfterMs: rules.FOLLOW_AFTER_MS,
   });
   for (const phrase of ['hey buddy', 'Hey  Raju', 'buddy']) assert.strictEqual(EarCore.labelOf(phrase), rules.labelOf(phrase));
   // the same answers for a grid of spots and voice histories
@@ -278,10 +278,10 @@ test('the page keeps copies of the hearing numbers and rules (shared/hearing-rul
         const mine = EarCore.createVadHistory(160000);
         const theirs = rules.createVadHistory(160000);
         if (speechAt !== null) for (const h of [mine, theirs]) h.add({ from: Math.max(0, speechAt), to: Math.max(0, speechAt) + 512, speech: true });
-        const spot = { keyword, startSample: start, endSample: start + 9000 };
+        const spot = { keyword, startSample: start, endSample: start + 9000, ...(speechAt === null ? {} : { via: 'asr' }) };
         assert.deepStrictEqual(
-          EarCore.wakeFromSpot(spot, phrases, (e, bridge) => mine.runMsAt(e, bridge)),
-          rules.wakeFromSpot(spot, phrases, (e, bridge) => theirs.runMsAt(e, bridge)),
+          EarCore.wakeFromSpot(spot, phrases),
+          rules.wakeFromSpot(spot, phrases),
           JSON.stringify({ keyword, start, speechAt }),
         );
       }

@@ -544,7 +544,7 @@ async function hearingWake(args, run) {
     } else if (m.type === 'spot') {
       // A wake phrase in the first moments of a follow-up request is a wake: the request is dropped and starts again after the phrase.
       if (request && request.follow && (m.endSample - request.fromSample) / 16 <= cfg.wakeWithinMs
-        && EarCore.wakeFromSpot(m, args.phrases, (end, bridge) => spots.history.runMsAt(end, bridge))) dropFollowRequest();
+        && EarCore.wakeFromSpot(m, args.phrases)) dropFollowRequest();
       if (!request && spots.spot(m)) {
         decide();
         if (spots.waiting()) { clearTimeout(decideTimer); decideTimer = setTimeout(() => { if (!run.over) decide(true); }, DECIDE_MAX_MS); }

@@ -2,8 +2,8 @@
 
 const { BuddyError } = require('../../shared/errors');
 const { WAKE_FLOOR, REQUEST, WAKE_LINES, VOICE_LINES, wakePhrase, wakePhrases, wakeNameHeard } = require('../../shared/voice-words');
-const { keywordsText } = require('../../shared/wake-tokens');
-const { wakeSpotPhrases, WAKE_ONE_WORD, FOLLOW, isStopPhrase, stripWake } = require('../../shared/hearing-rules');
+const { keywordsText, labelOf } = require('../../shared/wake-tokens');
+const { wakeSpotPhrases, FOLLOW, isStopPhrase, stripWake } = require('../../shared/hearing-rules');
 
 /**
  * "Hey <name>" on the Mac: the ear window listens for the phrase all the time, on the device (nothing leaves the Mac before
@@ -23,6 +23,8 @@ const BUSY_LINE = "I'm still on the last one. Ask me again in a moment.";
 // vosk-browser 0.0.8 has no call to ask whether the model knows a word, so a name the model does not know is only caught by the
 // static list (model.missing). Such a name is not a reason to stop: "Hey Buddy" still wakes it. Under the switch, Settings says what to do when Test it does not hear the person.
 const SPELLING_HINT = WAKE_LINES.spellingHint;
+
+const isOneWord = (phrase) => String(phrase).trim().split(/\s+/).length === 1;
 
 /** The name as shown and said: the same (at most) three words that are listened for. */
 function shownName(name) {
@@ -153,14 +155,17 @@ function createWake({
     // The worker takes about a second to load, so it stays up through a spoken turn and the panel's listening (the page just
     // pauses) and goes only when the loop could not listen anyway: Buddy off, locked, asleep, signed out, no microphone, no switch.
     let keywords = null;
+    let names = []; // the one-word phrases ("max", "buddy"): the recognizer in the worker hears them, the spotter the others
     if (hearingOn() && shouldListen({ ...i, panelListening: false, turn: false })) {
-      keywords = keywordsText(clipping ? [clipping.phrase] : phrasesFor(true), undefined, { one: WAKE_ONE_WORD });
-      if (!keywords.kept.length || !hearing.start(keywords.text)) keywords = null;
+      const phrases = clipping ? [clipping.phrase] : phrasesFor(true);
+      names = phrases.filter(isOneWord);
+      keywords = keywordsText(phrases.filter((p) => !isOneWord(p)));
+      if (!keywords.kept.length || !hearing.start(keywords.text, names.map((n) => labelOf(n)))) keywords = null;
     }
     if (!keywords) hearing?.stop(); // the worker holds about 30 MB
     if (shouldListen(i)) {
       if (keywords) {
-        want = keywords.kept;
+        want = [...keywords.kept, ...names];
         spotter = true;
       } else {
         want = clipping ? [clipping.phrase] : phrasesFor(false);

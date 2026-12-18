@@ -163,17 +163,14 @@ const EarCore = (() => {
   // ---- "Hey Buddy" heard by the keyword spotter (hearing-worker.js) ----
   // Copies of shared/hearing-rules.js (the page cannot load shared/; a test checks that they agree): what a spot means, and
   // whether the request follows in the same breath or Buddy asks "Yes?".
-  const HEARING_COPY = { quietBeforeMs: 500, oneWordRunMs: 500, followWindowMs: 700, followAfterMs: 300 };
+  const HEARING_COPY = { followWindowMs: 700, followAfterMs: 300 };
   const PER_MS = 16; // samples per millisecond at 16 kHz
   const labelOf = (phrase) => String(phrase).trim().toLowerCase().replace(/\s+/g, '_');
 
-  function wakeFromSpot(spot, phrases, runMsOf) {
+  function wakeFromSpot(spot, phrases) {
     const phrase = spot && spot.keyword ? phrases.find((p) => labelOf(p) === spot.keyword) || null : null;
     if (!phrase) return null;
-    if (phrase.trim().split(/\s+/).length === 1) {
-      const run = runMsOf(spot.endSample, HEARING_COPY.quietBeforeMs);
-      if (run !== null && run > HEARING_COPY.oneWordRunMs) return null;
-    }
+    if (phrase.trim().split(/\s+/).length === 1 && spot.via !== 'asr') return null; // a bare name is the recognizer's
     return { phrase, fromSample: spot.endSample, phraseFrom: spot.startSample, phraseTo: spot.endSample };
   }
 
@@ -188,19 +185,6 @@ const EarCore = (() => {
       },
       speechIn: (from, to) => windows.some((w) => w.speech && w.to > from && w.from < to),
       speechSince: (sample) => windows.some((w) => w.speech && w.to > sample),
-      runMsAt(sample, bridgeMs) {
-        const bridge = bridgeMs * PER_MS;
-        let i = windows.length - 1;
-        while (i >= 0 && !(windows[i].speech && windows[i].from < sample)) i--;
-        if (i < 0 || sample - windows[i].to > 1000 * PER_MS) return null;
-        let onset = windows[i].from;
-        for (let j = i - 1; j >= 0; j--) {
-          if (!windows[j].speech) continue;
-          if (onset - windows[j].to >= bridge) break;
-          onset = windows[j].from;
-        }
-        return Math.round((sample - onset) / PER_MS);
-      },
       speechOnsetSince(sample) {
         const w = windows.find((x) => x.speech && x.to > sample);
         return w ? Math.max(sample, w.from) : null;
@@ -237,7 +221,7 @@ const EarCore = (() => {
       /** Whether this spot is a wake that now waits for the decision. A second one while one waits is not. */
       spot(msg) {
         if (pending || !msg || !Number.isFinite(msg.startSample) || !Number.isFinite(msg.endSample)) return false;
-        const wake = wakeFromSpot(msg, phrases, (end, bridge) => history.runMsAt(end, bridge));
+        const wake = wakeFromSpot(msg, phrases);
         if (!wake) return false;
         pending = wake;
         return true;

@@ -20,7 +20,8 @@ const GIVE_UP_MS = 60000; // a second failure this soon after the one before is 
 function createHearing({ fork, MessageChannelMain, model, now = Date.now }) {
   let child = null;
   let keywords = null; // what the worker is wanted to listen for, null when it is not wanted
-  let sentKeywords = null; // what the running worker was last told
+  let names = []; // the one-word phrases the recognizer in it listens for (hearing-names.js)
+  let sentKeywords = null; // what the running worker was last told (keywords and names, as one key)
   let lastFailure = null; // when the last worker failed
   let gaveUp = false;
   const restartListeners = [];
@@ -49,10 +50,11 @@ function createHearing({ fork, MessageChannelMain, model, now = Date.now }) {
     return true;
   }
 
+  const keyOf = () => (keywords === null ? null : JSON.stringify([keywords, names]));
   function tell() {
-    if (!child || keywords === null || keywords === sentKeywords) return;
-    sentKeywords = keywords;
-    child.postMessage({ type: 'start', keywords, kws: WAKE_KWS });
+    if (!child || keywords === null || keyOf() === sentKeywords) return;
+    sentKeywords = keyOf();
+    child.postMessage({ type: 'start', keywords, kws: WAKE_KWS, names });
   }
 
   /** The worker `kid` went or said it cannot work: a new one, or (a second failure within a minute) none for good. */
@@ -80,10 +82,11 @@ function createHearing({ fork, MessageChannelMain, model, now = Date.now }) {
     /** The model is there and the worker has not been given up. */
     available: () => !gaveUp && model.ready(),
     running: () => child !== null,
-    /** Wants the worker to listen for these keywords (shared/wake-tokens.js keywordsText): started, or told the new ones. */
-    start(text) {
+    /** Wants the worker to listen for these keywords (shared/wake-tokens.js keywordsText) and the one-word `names` (labels): started, or told the new ones. */
+    start(text, oneWords = []) {
       if (gaveUp || !model.ready()) return false;
       keywords = String(text);
+      names = Array.isArray(oneWords) ? oneWords.map(String) : [];
       if (!child && !launch()) {
         keywords = null;
         gaveUp = true;

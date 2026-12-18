@@ -212,13 +212,14 @@ function earlyOf(keeper, fromSample, phrase) {
   });
 }
 
-function listen({ quietMs, nothingMs, maxMs, settleMs = 0, early = false }) {
+function listen({ quietMs, nothingMs, maxMs, settleMs = 0, early = false, completeQuietMs = 0 }) {
   let h = null; // this command's own microphone
   let early1 = null;
   return command(async (finish, over) => {
     const timing = VoiceTiming.createVoiceTiming({ quietMs, nothingMs, maxMs });
     const keeper = new EarCore.PcmKeeper(Math.ceil((maxMs / 1000 + 1) * RATE));
     early1 = early ? earlyOf(keeper, 0, null) : null;
+    const quietEnd = EarCore.createQuietEnd({ quietMs: completeQuietMs }); // a finished sentence ends it before the whole quiet
     let samples = 0;
     let ending = false;
     try {
@@ -232,7 +233,8 @@ function listen({ quietMs, nothingMs, maxMs, settleMs = 0, early = false }) {
         keeper.add(EarCore.toPcm16(chunk));
         const level = VoiceTiming.levelOf(chunk);
         if (early1) early1.feed(level, samples / 16);
-        if (timing.feed(level, samples / 16) === 'listen') return;
+        quietEnd.level(level >= timing.level(), samples / 16);
+        if (timing.feed(level, samples / 16) === 'listen' && !(early1 && quietEnd.ready(samples / 16, early1.peekText()))) return;
         if (!timing.heardVoice()) return finish({});
         // Quiet after what was written down early: its words are the request, and the recording is not sent at all.
         ending = true;
@@ -496,9 +498,12 @@ async function hearingWake(args, run) {
     };
     const fed = EarCore.vadFeeds(spots.history, request.fedTo);
     for (const item of fed.items) {
+      request.end.level(item.level > 0, (item.to - request.fromSample) / 16);
       if (!feed(item.level, item.to)) { sendRequest(); return; }
     }
     request.fedTo = fed.fedTo;
+    // A finished sentence, written down early and followed by a second of quiet, ends it before the whole quiet time is up.
+    if (request.end.ready((request.fedTo - request.fromSample) / 16, request.early.peekText())) sendRequest();
   };
 
   // A voice after the quiet that main announced starts a request at once (its recording begins a little before the voice).
@@ -509,7 +514,7 @@ async function hearingWake(args, run) {
     const fromSample = Math.max(followFrom, onset - cfg.preRollMs * 16);
     request = {
       fromSample, timing: VoiceTiming.createVoiceTiming({ quietMs: cfg.quietMs, nothingMs: cfg.nothingMs, maxMs: cfg.maxMs }),
-      follow: true, cfg, phrase: null, clip: null, fedTo: fromSample, early: null,
+      follow: true, cfg, phrase: null, clip: null, fedTo: fromSample, early: null, end: EarCore.createQuietEnd({ quietMs: cfg.completeQuietMs }),
     };
     const mine = request;
     mine.early = earlyOf(keeper, fromSample, () => requestPhrase(mine, keeper));
@@ -527,7 +532,7 @@ async function hearingWake(args, run) {
     const asks = !args.testOnly && !d.follows;
     window.ear.woke({ phrase, asks, engine: 'kws' });
     if (args.testOnly || asks) return;
-    request = { fromSample: d.fromSample, timing: VoiceTiming.createVoiceTiming(args.request), phrase, early: earlyOf(keeper, d.fromSample, phrase), fedTo: d.fromSample };
+    request = { fromSample: d.fromSample, timing: VoiceTiming.createVoiceTiming(args.request), phrase, early: earlyOf(keeper, d.fromSample, phrase), fedTo: d.fromSample, end: EarCore.createQuietEnd({ quietMs: args.request.completeQuietMs || 0 }) };
     run.request = request;
     feedRequest();
   };

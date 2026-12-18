@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
 const { createWake, shouldListen, shownName } = require('../src/main/wake');
 const { WAKE_LINES, WAKE_FLOOR, REQUEST } = require('../shared/voice-words');
-const MAC_REQUEST = { ...REQUEST, quietMs: 1500 };
+const MAC_REQUEST = { ...REQUEST, quietMs: 1500, completeQuietMs: 1000 };
 
 const RAHUL = ['hey rahul', 'hey buddy'];
 const ALL = {
@@ -388,7 +388,7 @@ test('"Hey Buddy" with nothing after it: says Yes?, then listens with the reques
   s.wake.refresh();
   await s.handlers.woke(ASK);
   assert.deepStrictEqual(order(s), ['say Yes?', 'call listen', 'voice']);
-  assert.deepStrictEqual(s.log.find((l) => l[0] === 'call')[2], { ...MAC_REQUEST, settleMs: 250, early: true });
+  assert.deepStrictEqual(s.log.find((l) => l[0] === 'call')[2], { ...MAC_REQUEST, settleMs: 120, early: true });
   assert.deepStrictEqual(s.log.filter((l) => l[0] === 'voice'), [['voice', 'call mom']]);
 });
 

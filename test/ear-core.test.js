@@ -396,3 +396,22 @@ test('VoiceTiming takes the voice history\'s 1 and 0: a request ends 1.5 s after
   for (let i = 0; i < 20 && end === 'listen'; i++) end = feed(0);
   assert.strictEqual(end, 'done');
 });
+
+// ---- ending a request sooner when it is plainly finished ----
+
+test('looksComplete: a finished sentence ends in . ? or !, has two words at least, and does not trail off', () => {
+  for (const said of ['Open YouTube on Chrome.', 'What is the time?', 'Call mom!', 'Turn it down.”', 'Volume down.']) assert.strictEqual(EarCore.looksComplete(said), true, said);
+  for (const said of ['Open YouTube on', 'Open YouTube and...', 'and then…', 'Hmm.', '', null, 'Can you tell me', 'I want to,']) assert.strictEqual(EarCore.looksComplete(said), false, String(said));
+});
+
+test('quietEnd: ends a request early only when its early words are back, complete, and the quiet is long enough', () => {
+  const gate = EarCore.createQuietEnd({ quietMs: 1000 });
+  gate.level(true, 500);
+  assert.strictEqual(gate.ready(1400, 'Open chrome.'), false, '900 ms of quiet is not enough');
+  assert.strictEqual(gate.ready(1500, 'Open chrome.'), true);
+  assert.strictEqual(gate.ready(1500, 'Open chrome and'), false, 'not finished');
+  assert.strictEqual(gate.ready(1500, null), false, 'no early words yet');
+  gate.level(true, 1450);
+  assert.strictEqual(gate.ready(1500, 'Open chrome.'), false, 'they spoke again');
+  assert.strictEqual(EarCore.createQuietEnd({ quietMs: 0 }).ready(5000, 'Open chrome.'), false, 'off when no time is given');
+});

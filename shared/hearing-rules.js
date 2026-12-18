@@ -55,9 +55,10 @@ function wakeSpotPhrases(name) {
 // phrase) before it ends, so a pause mid-sentence does not cut the person off. `nothingMs`: voice that never reaches 300 ms
 // is dropped after this long, unsent. `voiceClipMs`: how much of the request's start "Only my voice" checks. `preRollMs`: the
 // request's recording begins this long before the voice did. `wakeWithinMs`: a wake phrase spoken in the first this-long of a
-// follow-up request is a wake (its request starts after it). `settleMs`: quiet after an answer that said nothing before
+// follow-up request is a wake (its request starts after it). `completeQuietMs`: a request whose early words are a finished sentence
+// ends after this much quiet instead of quietMs (a pause mid-sentence has no full stop). `settleMs`: quiet after an answer that said nothing before
 // the window opens (an answer that was spoken has its own wait, wake.turn).
-const FOLLOW = { windowMs: 120000, quietMs: 2000, nothingMs: 1500, maxMs: 30000, voiceClipMs: 1500, preRollMs: 300, wakeWithinMs: 1800, settleMs: 1200 };
+const FOLLOW = { windowMs: 120000, quietMs: 2000, nothingMs: 1500, maxMs: 30000, voiceClipMs: 1500, preRollMs: 300, wakeWithinMs: 1800, settleMs: 1200, completeQuietMs: 1000 };
 // A whole utterance that is only one of these (with the name, "ok", "so much" ... around it) ends the conversation, and Buddy says nothing.
 const STOP_PHRASES = ['bas', 'bas karo', 'bas ho gaya', 'stop', 'thats all', 'that is all', 'thank you', 'thanks', 'bye', 'bye bye', 'rehne do', 'rehne de'];
 const STOP_FILLER = new Set(['ok', 'okay', 'so', 'much', 'very', 'a', 'lot', 'ji', 'please', 'buddy', 'hey', 'then', 'now', 'for', 'everything', 'that']);

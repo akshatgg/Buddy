@@ -13,9 +13,10 @@
 const { WAKE_QUIET_BEFORE_MS, NAME_CONFIRM_MS } = require('../../shared/hearing-rules');
 
 const RATE = 16000;
-const PRE_ROLL_WINDOWS = 4; // 128 ms: the detector says "voice" a little after it began
+const PRE_ROLL_WINDOWS = 16; // 512 ms: the detector says "voice" 100 to 200 ms after it began, and a word cut at its start is read as another
+const FLUSH_S = 0.7; // quiet fed after a finished voice: one chunk of the model and a little more
 const GIVE_UP_S = 3; // an utterance that has not turned out to be the name by now is not
-const WORD_END_PAD_S = 0.1; // a token's time is where it began
+const WORD_END_PAD_S = -0.15; // the recognizer's token times run late: measured on 5 voices the last token of a name is +0.2 s (45 to 300 ms) after the word's end
 const MIN_SPAN_S = 0.45; // a span too short cannot be checked for whose voice it is
 
 /** The first word of a recognizer result: { word, more, lastToken } (token indexes), or null when it has none. */
@@ -49,7 +50,7 @@ function createNameGate({ recognizer, names, quietBeforeMs = WAKE_QUIET_BEFORE_M
     const t0 = Number.isFinite(ts[0]) ? ts[0] : 0;
     const t1 = Number.isFinite(ts[first.lastToken]) ? ts[first.lastToken] + WORD_END_PAD_S : t0 + 0.4;
     const endSample = seg.base + Math.round(t1 * RATE);
-    const startSample = Math.max(0, Math.min(seg.base + Math.round(t0 * RATE), endSample - Math.round(MIN_SPAN_S * RATE)));
+    const startSample = Math.max(0, Math.min(seg.base + Math.round((t0 - 0.1) * RATE), endSample - Math.round(MIN_SPAN_S * RATE)));
     return { spot: { keyword: labels.get(first.word), startSample, endSample, via: 'asr' } };
   }
 
@@ -86,8 +87,9 @@ function createNameGate({ recognizer, names, quietBeforeMs = WAKE_QUIET_BEFORE_M
       seg.stream.acceptWaveform({ samples, sampleRate: RATE });
       seg.fed += n;
       if (!speech && seg.silent >= confirmMs * (RATE / 1000)) {
-        // The voice stopped: what the recognizer has is all of it. It is told the input is over so its last word comes at once.
-        seg.stream.inputFinished();
+        // The voice stopped: what the recognizer has is all of it. It is given the quiet that would come next, all at once (its
+        // model reads in chunks of 0.64 s, so a last word waits for them; inputFinished() did not bring it in 2 of 3 clips).
+        seg.stream.acceptWaveform({ samples: new Float32Array(Math.round(FLUSH_S * RATE)), sampleRate: RATE });
         decode();
         const got = read(true);
         if (got.spot && !seg.emitted) out.push(got.spot);
@@ -101,8 +103,8 @@ function createNameGate({ recognizer, names, quietBeforeMs = WAKE_QUIET_BEFORE_M
         seg.emitted = true;
         out.push(got.spot);
         seg.closed = true; // once per utterance; nothing more is read of it
-      } else if ((got.first && !got.waiting && !labels.has(got.first.word)) || seg.fed > GIVE_UP_S * RATE) {
-        seg.closed = true; // it is not the name (or never turned out to be): no more work on this utterance
+      } else if ((got.first && got.first.more && !labels.has(got.first.word)) || seg.fed > GIVE_UP_S * RATE) {
+        seg.closed = true; // its first word is finished and is not the name (or it never turned out to be): no more work on this utterance
       }
     } else if (!speech && seg.silent >= confirmMs * (RATE / 1000)) {
       seg = null; // the utterance is over

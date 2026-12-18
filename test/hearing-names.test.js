@@ -48,7 +48,7 @@ test('a lone name after quiet is a spot, once the voice has been quiet a moment;
   assert.strictEqual(spots[0].via, 'asr');
   assert.ok(spots[0].endSample > 0 && spots[0].endSample <= at.t);
   assert.ok(spots[0].endSample - spots[0].startSample >= 400 * MS, 'long enough to check a voice by');
-  assert.strictEqual(rec.streams.at(-1).finished, true, 'the recognizer is told the input is over, so its last word comes at once');
+  assert.ok(rec.streams.at(-1).fed >= 0.7 * 16000, 'the recognizer is given the quiet that follows at once, so its last word comes now');
 });
 
 test('"maximum" and other words are no spot', () => {
@@ -136,4 +136,13 @@ test('reset forgets the segment; after it the next voice is a start again', () =
   gate.reset();
   const spots = [...feed(gate, at, 300, true), ...feed(gate, at, 300, false)];
   assert.strictEqual(spots.length, 1);
+});
+
+test('a first word still being made out is not given up on: "MA" on its way to "MAX"', () => {
+  const rec = fakeRecognizer((fed) => (fed < 7000 ? word('MA') : word('MAX')));
+  const gate = createNameGate({ recognizer: rec, names: ['max'] });
+  const at = { t: 0 };
+  feed(gate, at, 1000, false);
+  feed(gate, at, 500, true);
+  assert.strictEqual(feed(gate, at, 300, false).length, 1);
 });

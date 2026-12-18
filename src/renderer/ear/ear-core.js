@@ -361,7 +361,27 @@ const EarCore = (() => {
     return request && request.timing.heardVoice() ? audioOf() : null;
   }
 
-  return { isDecisive, createAnswerTurn, createWakeTurn, wakeFrom, WAKE_LEADING_UNK, WAKE_LEADING_UNK_SEC, MY_VOICE_COPY, phraseSpan, pcmBase64, toPcm16, levelsOf, PcmKeeper, createMicPool, retryDelay, finishRequest,
+  /** Whether written-down words are a finished sentence: two words at least, ending in . ? or ! (not "..." or "…"), so it is surely over. */
+  function looksComplete(text) {
+    const t = String(text || '').trim().replace(/["'”’)\]]+$/, '');
+    if (!/[.?!]$/.test(t) || /(\.\.\.|…)$/.test(t)) return false;
+    return t.split(/\s+/).filter(Boolean).length >= 2;
+  }
+
+  /**
+   * Ends a request before its quiet time is up when it plainly is over: `level(voice, ms)` takes each reading (is there a voice,
+   * when); `ready(ms, earlyWords)` is true when `quietMs` of quiet have passed since the last voice and the words written down early
+   * (`earlyWords`, only given while still good) are a finished sentence. A pause in the middle of a sentence is not that.
+   */
+  function createQuietEnd({ quietMs }) {
+    let lastVoice = 0;
+    return {
+      level(voice, ms) { if (voice) lastVoice = ms; },
+      ready: (ms, earlyWords) => quietMs > 0 && ms - lastVoice >= quietMs && looksComplete(earlyWords),
+    };
+  }
+
+  return { looksComplete, createQuietEnd, isDecisive, createAnswerTurn, createWakeTurn, wakeFrom, WAKE_LEADING_UNK, WAKE_LEADING_UNK_SEC, MY_VOICE_COPY, phraseSpan, pcmBase64, toPcm16, levelsOf, PcmKeeper, createMicPool, retryDelay, finishRequest,
     HEARING_COPY, labelOf, wakeFromSpot, createVadHistory, followDecision, createSpotTurn, vadFeeds };
 })();
 

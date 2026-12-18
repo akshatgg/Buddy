@@ -127,6 +127,11 @@ const VoiceEarly = (() => {
         if (!run.done) return 'pending';
         return run.text ? 'ready' : 'none';
       },
+      /** The early words when they are back and still good (nothing was said after them), without taking them; else null. */
+      peekText() {
+        if (over || !run || !run.valid || !gate.valid() || !run.done || !run.text) return null;
+        return run.text;
+      },
       async take() {
         const mine = run;
         run = null;

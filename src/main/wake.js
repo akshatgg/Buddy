@@ -16,8 +16,10 @@ const { wakeSpotPhrases, FOLLOW, isStopPhrase, stripWake } = require('../../shar
 
 const TEST_MS = 10000; // "Test it" listens this long
 const NO_INTERNET = ['network', 'timeout'];
-const YES_SETTLE_MS = 250; // quiet after "Yes?" before the request is listened to
-const MAC_REQUEST = { ...REQUEST, quietMs: 1500 }; // a little more patience mid-sentence on the Mac than Android's 1200 ms
+const YES_SETTLE_MS = 120; // quiet after "Yes?" before the request is listened to (its tail is cancelled by the echo canceller; was 250)
+// A little more patience mid-sentence on the Mac than Android's 1200 ms: 1.5 s of quiet ends a request, or 1 s when the words written
+// down early are a finished sentence.
+const MAC_REQUEST = { ...REQUEST, quietMs: 1500, completeQuietMs: 1000 };
 const MIC_LINE = 'Allow the microphone in Settings.';
 const BUSY_LINE = "I'm still on the last one. Ask me again in a moment.";
 // vosk-browser 0.0.8 has no call to ask whether the model knows a word, so a name the model does not know is only caught by the

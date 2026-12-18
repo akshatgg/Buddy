@@ -136,7 +136,7 @@ test('wakeSpotPhrases: "hey <name>" and the bare name, "hey buddy" and "buddy"; 
 
 test('the follow-up numbers: 2 minutes, 2 s of quiet mid-sentence, the first 1.5 s checked for Only my voice', () => {
   assert.deepStrictEqual(rules.FOLLOW, {
-    windowMs: 120000, quietMs: 2000, nothingMs: 1500, maxMs: 30000, voiceClipMs: 1500, preRollMs: 300, wakeWithinMs: 1800, settleMs: 1200,
+    windowMs: 120000, quietMs: 2000, nothingMs: 1500, maxMs: 30000, voiceClipMs: 1500, preRollMs: 300, wakeWithinMs: 1800, settleMs: 1200, completeQuietMs: 1000,
   });
 });
 

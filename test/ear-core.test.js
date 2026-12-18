@@ -415,3 +415,14 @@ test('quietEnd: ends a request early only when its early words are back, complet
   assert.strictEqual(gate.ready(1500, 'Open chrome.'), false, 'they spoke again');
   assert.strictEqual(EarCore.createQuietEnd({ quietMs: 0 }).ready(5000, 'Open chrome.'), false, 'off when no time is given');
 });
+
+test('the same phrase heard by the spotter and the recognizer is one wake', () => {
+  const t = spotTurn(['hey max', 'max']);
+  t.voice(0, 1000, true);
+  assert.strictEqual(t.turn.spot({ keyword: 'hey_max', startSample: 100 * MS, endSample: 600 * MS }), true);
+  assert.strictEqual(t.turn.spot({ keyword: 'max', startSample: 300 * MS, endSample: 640 * MS, via: 'asr' }), false, 'a moment later, the same words');
+  t.voice(1000, 1700, false);
+  assert.ok(t.turn.decide());
+  t.voice(1700, 9000, false);
+  assert.strictEqual(t.turn.spot({ keyword: 'max', startSample: 9500 * MS, endSample: 9800 * MS, via: 'asr' }), true, 'a new call, seconds later');
+});

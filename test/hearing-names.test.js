@@ -146,3 +146,27 @@ test('a first word still being made out is not given up on: "MA" on its way to "
   feed(gate, at, 500, true);
   assert.strictEqual(feed(gate, at, 300, false).length, 1);
 });
+
+test('"hey max" and a greeting the recognizer wrote another way ("he max") are the name called; a greeting alone is not yet anything', () => {
+  for (const said of ['HEY MAX', 'HE MAX', 'HI MAX OPEN YOU TUBE', 'OK MAX']) {
+    const rec = fakeRecognizer(() => word(said));
+    const gate = createNameGate({ recognizer: rec, names: ['max'] });
+    const at = { t: 0 };
+    feed(gate, at, 1000, false);
+    const spots = [...feed(gate, at, 500, true), ...feed(gate, at, 300, false)];
+    assert.strictEqual(spots.length, 1, said);
+    assert.strictEqual(spots[0].keyword, 'max', said);
+  }
+  const rec = fakeRecognizer(() => word('HEY'));
+  const gate = createNameGate({ recognizer: rec, names: ['max'] });
+  const at = { t: 0 };
+  feed(gate, at, 1000, false);
+  feed(gate, at, 300, true);
+  assert.deepStrictEqual(feed(gate, at, 300, false), []);
+  const rec2 = fakeRecognizer(() => word('HE MAXED OUT'));
+  const gate2 = createNameGate({ recognizer: rec2, names: ['max'] });
+  const at2 = { t: 0 };
+  feed(gate2, at2, 1000, false);
+  feed(gate2, at2, 800, true);
+  assert.deepStrictEqual(feed(gate2, at2, 300, false), []);
+});

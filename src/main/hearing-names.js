@@ -19,14 +19,36 @@ const GIVE_UP_S = 3; // an utterance that has not turned out to be the name by n
 const WORD_END_PAD_S = -0.15; // the recognizer's token times run late: measured on 5 voices the last token of a name is +0.2 s (45 to 300 ms) after the word's end
 const MIN_SPAN_S = 0.45; // a span too short cannot be checked for whose voice it is
 
-/** The first word of a recognizer result: { word, more, lastToken } (token indexes), or null when it has none. */
-function firstWord(result) {
+// What may come before the name and still be calling it: "hey max" (the recognizer writes the "hey" as he, hi, hay or pay too).
+const GREETINGS = new Set(['HEY', 'HE', 'HI', 'HELLO', 'HAY', 'HEI', 'OK', 'OKAY', 'PAY']);
+
+/** The words of a recognizer result: [{ text, last }], `last` the index of the word's last token. */
+function wordsOf(result) {
   const tokens = Array.isArray(result && result.tokens) ? result.tokens : [];
-  if (!tokens.length) return null;
-  let end = 1;
-  while (end < tokens.length && !String(tokens[end]).startsWith(' ')) end++;
-  const word = tokens.slice(0, end).join('').trim().toUpperCase();
-  return { word, more: end < tokens.length, lastToken: end - 1 };
+  const words = [];
+  tokens.forEach((token, i) => {
+    const t = String(token);
+    if (!words.length || t.startsWith(' ')) words.push({ text: '', last: i });
+    const w = words[words.length - 1];
+    w.text += t.trim().toUpperCase();
+    w.last = i;
+  });
+  return words;
+}
+
+/**
+ * Where the name is in a result: { index, more, last } when the utterance starts with the name or with a greeting and the name,
+ * `more` whether words follow it; { waiting: true } while only a greeting (or nothing) is there; { none: true } when its first word
+ * is finished and is neither; null when there is no word yet.
+ */
+function findName(result, labels) {
+  const words = wordsOf(result);
+  if (!words.length) return null;
+  const at = GREETINGS.has(words[0].text) && !labels.has(words[0].text) ? 1 : 0;
+  if (at === 1 && words.length < 2) return { waiting: true };
+  const w = words[at];
+  if (labels.has(w.text)) return { index: at, more: words.length > at + 1, last: w.last, word: w.text };
+  return words.length > at + 1 || (at === 0 && words.length > 1) ? { none: true } : { waiting: true };
 }
 
 function createNameGate({ recognizer, names, quietBeforeMs = WAKE_QUIET_BEFORE_MS, confirmMs = NAME_CONFIRM_MS }) {
@@ -43,12 +65,12 @@ function createNameGate({ recognizer, names, quietBeforeMs = WAKE_QUIET_BEFORE_M
 
   function read(final) {
     const r = recognizer.getResult(seg.stream);
-    const first = firstWord(r);
-    if (!first || !labels.has(first.word)) return { none: true, first };
+    const first = findName(r, labels);
+    if (!first || !first.word) return { none: true, first };
     if (!(first.more || final)) return { none: true, first, waiting: true };
     const ts = Array.isArray(r.timestamps) ? r.timestamps : [];
     const t0 = Number.isFinite(ts[0]) ? ts[0] : 0;
-    const t1 = Number.isFinite(ts[first.lastToken]) ? ts[first.lastToken] + WORD_END_PAD_S : t0 + 0.4;
+    const t1 = Number.isFinite(ts[first.last]) ? ts[first.last] + WORD_END_PAD_S : t0 + 0.4;
     const endSample = seg.base + Math.round(t1 * RATE);
     const startSample = Math.max(0, Math.min(seg.base + Math.round((t0 - 0.1) * RATE), endSample - Math.round(MIN_SPAN_S * RATE)));
     return { spot: { keyword: labels.get(first.word), startSample, endSample, via: 'asr' } };
@@ -103,8 +125,8 @@ function createNameGate({ recognizer, names, quietBeforeMs = WAKE_QUIET_BEFORE_M
         seg.emitted = true;
         out.push(got.spot);
         seg.closed = true; // once per utterance; nothing more is read of it
-      } else if ((got.first && got.first.more && !labels.has(got.first.word)) || seg.fed > GIVE_UP_S * RATE) {
-        seg.closed = true; // its first word is finished and is not the name (or it never turned out to be): no more work on this utterance
+      } else if ((got.first && got.first.none) || seg.fed > GIVE_UP_S * RATE) {
+        seg.closed = true; // it does not start with the name (or never turned out to): no more work on this utterance
       }
     } else if (!speech && seg.silent >= confirmMs * (RATE / 1000)) {
       seg = null; // the utterance is over
@@ -116,4 +138,4 @@ function createNameGate({ recognizer, names, quietBeforeMs = WAKE_QUIET_BEFORE_M
   return { window, reset };
 }
 
-module.exports = { createNameGate, firstWord };
+module.exports = { createNameGate, findName, wordsOf };

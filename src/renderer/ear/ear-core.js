@@ -211,6 +211,7 @@ const EarCore = (() => {
   function createSpotTurn({ phrases, keepSamples = 25 * 16000 }) {
     const history = createVadHistory(keepSamples);
     let pending = null;
+    let lastEnd = null; // where the last wake's phrase ended: the spotter and the recognizer can both hear the same "hey max"
     return {
       history,
       vad(msg) {
@@ -223,6 +224,8 @@ const EarCore = (() => {
         if (pending || !msg || !Number.isFinite(msg.startSample) || !Number.isFinite(msg.endSample)) return false;
         const wake = wakeFromSpot(msg, phrases);
         if (!wake) return false;
+        if (lastEnd !== null && Math.abs(wake.fromSample - lastEnd) < 24000) return false; // the same phrase, heard by both
+        lastEnd = wake.fromSample;
         pending = wake;
         return true;
       },

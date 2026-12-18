@@ -12,6 +12,7 @@ const { promisify } = require('node:util');
 const {
   app, BrowserWindow, clipboard, dialog, globalShortcut: systemShortcut, ipcMain, powerMonitor, safeStorage, screen, shell, systemPreferences,
   utilityProcess,
+  MessageChannelMain,
 } = require('electron');
 const { createStore } = require('./store');
 const { createMemory } = require('./memory');
@@ -39,6 +40,8 @@ const { createQuitGuard, silenceOnQuit } = require('./quit');
 const { createVoiceModel } = require('./voice-model');
 const { createSpeakerModel } = require('./speaker-model');
 const { createVoiceCheck } = require('./voice-check');
+const { createHearingModel } = require('./hearing-model');
+const { createHearing } = require('./hearing');
 const { createMyVoice } = require('./my-voice');
 const { createSettingsWindows } = require('./settings-windows');
 const { installAppMenu } = require('./app-menu');
@@ -181,8 +184,17 @@ async function start(options = {}) {
   const feelings = createFeelings({ buddy, sleep, busy: () => actions.state().busy });
   // Buddy's ear (ear-window.js): a hidden window, made when something first speaks or listens. Its page has the microphone.
   const voiceModel = createVoiceModel({ dir: path.join(userData, 'voice-model') });
+  // Buddy's sharper ears (hearing.js): "Hey Buddy" heard by a keyword spotter in a process of its own, when its model is
+  // there; wake.js falls back to the Vosk model above when it is not, or when the worker keeps failing.
+  const hearingModel = createHearingModel({ dir: path.join(userData, 'hearing-model') });
+  const hearing = createHearing({
+    fork: (p, args) => utilityProcess.fork(p, args, { serviceName: 'Buddy hearing' }),
+    MessageChannelMain,
+    model: hearingModel,
+  });
+  quit.onQuit(() => hearing.stop());
   // The end-to-end test passes `ear: null`, so that no ear window (and so no microphone) is ever made.
-  const ear = options.ear !== undefined ? options.ear : createEarWindow({ BrowserWindow, ipcMain, model: voiceModel });
+  const ear = options.ear !== undefined ? options.ear : createEarWindow({ BrowserWindow, ipcMain, model: voiceModel, hearing });
   // As Buddy quits the ear's window goes, and the wake loop would ask for it again (wake.js 'gone'): no new one then.
   quit.onQuit(() => ear?.quit?.());
   // Claude Code is started ahead of the next question (claude/run.js): as Buddy hears its name, and as it starts.

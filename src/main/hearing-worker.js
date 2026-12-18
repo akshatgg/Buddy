@@ -159,8 +159,7 @@ if (process.parentPort) {
     const data = event.data;
     if (data && data.type === 'port' && event.ports && event.ports[0]) {
       if (port) { try { port.close(); } catch { /* already closed */ } }
-      ears.stop();
-      port = event.ports[0];
+      port = event.ports[0]; // a new page (or a page that began again); the spotter goes on, a jump in sample numbers starts a new run
       port.on('message', (e) => ears.handle(e.data));
       port.start();
       return;

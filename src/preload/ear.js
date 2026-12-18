@@ -1,6 +1,13 @@
 'use strict';
+/* global window */
 
 const { contextBridge, ipcRenderer } = require('electron');
+
+// A port to the hearing worker (hearing.js) cannot cross the context bridge, so it is handed to the page the way Electron's
+// message-port guide does: window.postMessage('buddy-hearing-port', '*', [port]), which the page listens to (ear.js).
+ipcRenderer.on('ear:hearing', (event) => {
+  if (event.ports && event.ports.length) window.postMessage('buddy-hearing-port', '*', event.ports);
+});
 
 // Only the main process sends to this page (ipcRenderer.on hears main alone); the page answers main alone.
 contextBridge.exposeInMainWorld('ear', {

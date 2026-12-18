@@ -5,6 +5,7 @@
  * runs) and recognises yes or no on the device (vosk). Made on first use, closed `idleMs` after the last call (unless
  * kept), made again after a crash. Main sends the page `ear:do` { id, cmd, args } and `ear:stop`; the page answers
  * `ear:done` { id, result }, accepted only from this window's own page. Commands: say, hear, listen, voices (ear.js).
+ * With the hearing worker running (hearing.js) the page also gets `ear:hearing`, a MessagePort to it, before each `ear:wake`.
  * Once Buddy quits (quit()) no window is made any more: one made while Electron closes the windows would keep Buddy open.
  */
 
@@ -22,7 +23,7 @@ const TEXT_MAX = 4000; // words of a request that were already written down
 
 const phraseOf = (v) => (typeof v === 'string' && v.length <= MAX_PHRASE_CHARS ? v : null);
 
-function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null }) {
+function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null, hearing = null }) {
   let win = null;
   let ready = null;
   let idleTimer = null;
@@ -32,6 +33,22 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
   const listeners = { woke: [], request: [], early: [], gone: [] }; // main's ears on the wake loop (wake.js)
   let wakeArgs = null; // what the page was last told to listen for, sent again to a page made after a crash
   let quitting = false; // Buddy quits: no new window, and the loop is not told the window went
+
+  // The wake loop's message to the page, with a port to the hearing worker before it when there is one (hearing.js): the page
+  // listens with the worker's keyword spotter when it gets the port, and with Vosk when it does not.
+  function sendWake(w, args) {
+    if (args && hearing && hearing.running()) {
+      const port = hearing.portForPage();
+      if (port) w.webContents.postMessage('ear:hearing', null, [port]);
+    }
+    w.webContents.send('ear:wake', args);
+  }
+  // A worker that crashed and began again has no channel to the page: the loop is told again, with a new port.
+  hearing?.onRestart?.(() => {
+    if (win && !win.isDestroyed() && wakeArgs) {
+      try { sendWake(win, wakeArgs); } catch { /* the page is gone */ }
+    }
+  });
 
   const mine = (sender) => Boolean(win) && !win.isDestroyed() && sender === win.webContents;
 
@@ -206,7 +223,7 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
         const w = win;
         await ready;
         if (w !== win || wakeArgs !== args) return;
-        w.webContents.send('ear:wake', args);
+        sendWake(w, args);
       } catch (err) {
         console.error('[buddy] the ear:', err.message);
       }

@@ -142,10 +142,10 @@ test('the follow-up numbers: 2 minutes, 2 s of quiet mid-sentence, the first 1.5
 
 test('isStopPhrase: the whole utterance is a goodbye (the name and filler words do not matter)', () => {
   const { isStopPhrase } = rules;
-  for (const said of ['bas', 'Bas karo', 'stop', 'Stop.', "that's all", 'That is all', 'thank you', 'Thank you!', 'thanks', 'ok bye', 'okay, bye', 'rehne do', 'thanks Max', 'thank you so much', 'bas karo Buddy', 'OK thanks']) {
+  for (const said of ['bas', 'Bas karo', 'stop', 'Stop.', "that's all", 'That is all', 'thank you', 'Thank you!', 'thanks', 'ok bye', 'okay, bye', 'rehne do', 'thanks Max', 'thank you so much', 'nothing', 'Nothing.', 'never mind', 'Never mind.', 'nevermind', 'kuch nahi', 'Kuch nahin', 'bas karo Buddy', 'OK thanks']) {
     assert.strictEqual(isStopPhrase(said, 'Max'), true, said);
   }
-  for (const said of ['', 'stop the music', 'open youtube', 'thanks for the weather, what about tomorrow', 'bas ek minute', 'what is max speed', 'stop it please play something']) {
+  for (const said of ['', 'stop the music', 'open youtube', 'thanks for the weather, what about tomorrow', 'bas ek minute', 'nothing much happened today', 'never mind the weather', 'what is max speed', 'stop it please play something']) {
     assert.strictEqual(isStopPhrase(said, 'Max'), false, said);
   }
 });

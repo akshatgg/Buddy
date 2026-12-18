@@ -61,8 +61,9 @@ function wakeSpotPhrases(name) {
 // ends after this much quiet instead of quietMs (a pause mid-sentence has no full stop). `settleMs`: quiet after an answer that said nothing before
 // the window opens (an answer that was spoken has its own wait, wake.turn).
 const FOLLOW = { windowMs: 120000, quietMs: 2000, nothingMs: 1500, maxMs: 30000, voiceClipMs: 1500, preRollMs: 300, wakeWithinMs: 1800, settleMs: 1200, completeQuietMs: 1000 };
-// A whole utterance that is only one of these (with the name, "ok", "so much" ... around it) ends the conversation, and Buddy says nothing.
-const STOP_PHRASES = ['bas', 'bas karo', 'bas ho gaya', 'stop', 'thats all', 'that is all', 'thank you', 'thanks', 'bye', 'bye bye', 'rehne do', 'rehne de'];
+// A whole utterance that is only one of these (with the name, "ok", "so much" ... around it) ends the conversation, and Buddy says nothing:
+// after "Yes?", in a follow-up and after "Hey <name>" with words. The one list (src/main/wake.js is the only place that asks).
+const STOP_PHRASES = ['bas', 'bas karo', 'bas ho gaya', 'stop', 'thats all', 'that is all', 'thank you', 'thanks', 'bye', 'bye bye', 'rehne do', 'rehne de', 'nothing', 'never mind', 'nevermind', 'kuch nahi', 'kuch nahin'];
 const STOP_FILLER = new Set(['ok', 'okay', 'so', 'much', 'very', 'a', 'lot', 'ji', 'please', 'buddy', 'hey', 'then', 'now', 'for', 'everything', 'that']);
 
 /** Whether `text` is only a goodbye ("thanks", "bas karo", "ok bye"), said alone, so the conversation ends and Buddy stays quiet. */

@@ -400,6 +400,27 @@ test('"Hey Buddy" with words after it: no Yes?, the request goes as before', asy
   assert.deepStrictEqual(order(s), ['voice']);
 });
 
+test('Yes? then a goodbye ("thanks", "nothing", "never mind", "kuch nahi", "bas", "rehne do", "that\'s all", "ok bye"): nothing is sent, Buddy says nothing more', async (t) => {
+  for (const said of ['thanks', 'Thank you.', 'nothing', 'Never mind.', 'kuch nahi', 'bas', 'Rehne do', "that's all", 'OK bye']) {
+    const s = setup(t, { listenResult: { text: said } });
+    s.wake.refresh();
+    await s.handlers.woke(ASK);
+    assert.deepStrictEqual(order(s), ['say Yes?', 'call listen'], said);
+    assert.strictEqual(s.log.filter((l) => l[0] === 'bubble').length, 0, said);
+  }
+  // A recording that is written down at the end, not early: the same.
+  const late = setup(t);
+  late.actions.transcribe = async () => ({ text: 'thanks' });
+  late.wake.refresh();
+  await late.handlers.woke(ASK);
+  assert.deepStrictEqual(order(late), ['say Yes?', 'call listen']);
+  // Words that only start like one are a request.
+  const real = setup(t, { listenResult: { text: 'thanks for the weather what about tomorrow' } });
+  real.wake.refresh();
+  await real.handlers.woke(ASK);
+  assert.deepStrictEqual(order(real), ['say Yes?', 'call listen', 'voice']);
+});
+
 test('Yes? then an empty request: silent', async (t) => {
   const s = setup(t, { listenResult: {} });
   s.wake.refresh();

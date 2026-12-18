@@ -390,8 +390,9 @@ function createWake({
         feel?.mood('idle');
         return 'name-only';
       }
-      // "Thanks", "bas karo": the conversation is over, and Buddy says nothing more.
-      if (follow && isStopPhrase(said, name())) {
+      // "Thanks", "nothing", "bas karo": the conversation is over, and Buddy says nothing more (and asks no AI), whether
+      // it was said after "Yes?", as a follow-up or after "Hey <name>".
+      if (isStopPhrase(said, name())) {
         feel?.mood('idle');
         endConversation();
         return;

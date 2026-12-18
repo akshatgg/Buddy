@@ -22,7 +22,7 @@ test('shouldListen: only when every rule holds', () => {
   assert.strictEqual(shouldListen({ ...ALL, mic: 'not-determined' }), false);
 });
 
-function setup(t, { name = 'Rahul', wakeOn = true, mic = 'granted', modelReady = true, missing = [], locked = false, signedIn = true, ensure = () => Promise.resolve(), voiceResult = {}, myVoice = null, listenResult = { audio: 'AAAA' }, agent = null } = {}) {
+function setup(t, { name = 'Rahul', wakeOn = true, mic = 'granted', modelReady = true, missing = [], locked = false, signedIn = true, ensure = () => Promise.resolve(), voiceResult = {}, myVoice = null, listenResult = { audio: 'AAAA' }, agent = null, hearing = null, hearingModel = null } = {}) {
   if (!t.mock.timers._on) { t.mock.timers.enable({ apis: ['setTimeout'] }); t.mock.timers._on = true; }
   const data = { buddyName: name, wakeOn };
   const store = { get: (k) => data[k], set: (p) => Object.assign(data, p) };
@@ -54,7 +54,7 @@ function setup(t, { name = 'Rahul', wakeOn = true, mic = 'granted', modelReady =
     cloud: { last: () => ({ voiceOn: true, blocked: false }) },
     powerMonitor, actions, talkBack: { say: async (line) => { said.push(line); log.push(['say', line]); await talk.hold; talk.onSay?.(); return talk.sayResult; } },
     busy: () => state.busy,
-    agent,
+    agent, hearing, hearingModel,
     feel: { listening: (on) => log.push(['listening', on]), mood: (name) => log.push(['mood', name]), bubble: (text) => log.push(['bubble', text]) },
     onChange: (st) => changes.push(st),
     testMs: 10000,
@@ -713,4 +713,110 @@ test('early: nothing is written down while Buddy is off, the screen is locked or
   s.state.locked = true;
   assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG' }), { ok: false });
   assert.strictEqual(transcribed, 0);
+});
+
+
+// ---- "Hey Buddy" heard by the keyword spotter (hearing.js), with Vosk as the fallback ----
+
+const { keywordsText } = require('../shared/wake-tokens');
+
+function fakeHearing({ available = true, startOk = true } = {}) {
+  const h = { available: () => h.on, on: available, started: [], stopped: 0, fail: [] };
+  h.start = (text) => { h.started.push(text); return startOk; };
+  h.stop = () => { h.stopped += 1; };
+  h.onFail = (fn) => h.fail.push(fn);
+  return h;
+}
+
+test('with the hearing worker: the keyword spotter listens, for every name, even before the Vosk model is there', (t) => {
+  const hearing = fakeHearing();
+  let ensured = 0;
+  const s = setup(t, { name: 'Aarav', missing: ['aarav'], modelReady: false, hearing, ensure: () => { ensured += 1; return Promise.reject(new Error('offline')); } });
+  s.wake.refresh();
+  assert.deepStrictEqual(s.last('wake')[1].phrases, ['hey aarav', 'hey buddy'], 'a name Vosk cannot hear is heard now');
+  assert.deepStrictEqual(hearing.started, [keywordsText(['hey aarav', 'hey buddy']).text]);
+  assert.deepStrictEqual(s.last('keep'), ['keep', true]);
+  assert.deepStrictEqual(s.wake.state(), { on: true, line: WAKE_LINES.listening('Aarav', true) }, 'no "cannot hear that name" hint');
+  assert.strictEqual(ensured, 1, 'the Vosk model is still fetched, for the yes/no answers');
+  assert.strictEqual(s.data.wakeOn, true, 'and its failure does not switch Wake off');
+});
+
+test('the worker listens only while the loop does: it stops with the switch, the lock and a turn', (t) => {
+  const hearing = fakeHearing();
+  const s = setup(t, { hearing });
+  s.wake.refresh();
+  assert.strictEqual(hearing.stopped, 0);
+  s.wake.turn(true);
+  assert.strictEqual(hearing.stopped, 1);
+  s.wake.turn(false);
+  assert.strictEqual(hearing.started.length, 2, 'told again when the loop resumes');
+  s.data.wakeOn = false;
+  s.wake.refresh();
+  assert.strictEqual(hearing.stopped, 2);
+});
+
+test('the same phrases again do not send the page a new wake', (t) => {
+  const hearing = fakeHearing();
+  const s = setup(t, { hearing });
+  s.wake.refresh();
+  s.wake.refresh();
+  assert.strictEqual(s.log.filter((l) => l[0] === 'wake').length, 1);
+});
+
+test('the setup of Only my voice listens for its one phrase with the spotter, in test mode', (t) => {
+  const hearing = fakeHearing();
+  const s = setup(t, { hearing });
+  s.wake.refresh();
+  s.wake.clips('hey buddy', () => {});
+  assert.deepStrictEqual(hearing.started.at(-1), keywordsText(['hey buddy']).text);
+  assert.deepStrictEqual(s.last('wake')[1], { phrases: ['hey buddy'], floor: WAKE_FLOOR, request: MAC_REQUEST, testOnly: true });
+});
+
+test('the worker given up, or one that cannot start: Vosk listens as it always did, and the model it needs is fetched', async (t) => {
+  const hearing = fakeHearing();
+  let ensured = 0;
+  const s = setup(t, { name: 'Aarav', missing: ['aarav'], modelReady: false, hearing, ensure: () => { ensured += 1; return Promise.resolve(); } });
+  s.wake.refresh();
+  assert.deepStrictEqual(s.last('wake')[1].phrases, ['hey aarav', 'hey buddy']);
+  hearing.on = false; // two crashes in a minute
+  hearing.fail[0]();
+  assert.deepStrictEqual(s.last('wake')[1], null, 'the Vosk model is not there: nothing listens until it is');
+  assert.ok(ensured >= 1);
+  const bad = setup(t, { name: 'Aarav', missing: ['aarav'], hearing: fakeHearing({ startOk: false }) });
+  bad.wake.refresh();
+  assert.deepStrictEqual(bad.last('wake')[1].phrases, ['hey buddy'], 'Vosk\'s rules again: the name it cannot hear is left out');
+  assert.ok(await Promise.resolve(true));
+});
+
+test('with Vosk ready and the worker given up, the loop goes on with Vosk at once', (t) => {
+  const hearing = fakeHearing();
+  const s = setup(t, { hearing });
+  s.wake.refresh();
+  hearing.on = false;
+  hearing.fail[0]();
+  assert.deepStrictEqual(s.last('wake')[1].phrases, RAHUL);
+  assert.strictEqual(hearing.stopped >= 1, true);
+});
+
+test('the hearing model is fetched once when it is missing; "not published" and other failures change nothing', async (t) => {
+  const hearing = fakeHearing({ available: false });
+  let fetched = 0;
+  const hearingModel = { ready: () => false, ensure: () => { fetched += 1; return Promise.reject(Object.assign(new Error('x'), { code: 'not_published' })); } };
+  const s = setup(t, { hearing, hearingModel });
+  s.wake.refresh();
+  await Promise.resolve();
+  s.wake.refresh();
+  assert.strictEqual(fetched, 1);
+  assert.deepStrictEqual(s.last('wake')[1].phrases, RAHUL, 'Vosk listens meanwhile');
+  assert.strictEqual(hearing.started.length, 0);
+});
+
+test('when the hearing model arrives the loop moves to the spotter', async (t) => {
+  const hearing = fakeHearing({ available: false });
+  const hearingModel = { ready: () => false, ensure: async () => { await null; hearing.on = true; } };
+  const s = setup(t, { hearing, hearingModel });
+  s.wake.refresh();
+  assert.strictEqual(hearing.started.length, 0);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.strictEqual(hearing.started.length, 1);
 });

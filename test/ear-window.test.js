@@ -189,7 +189,7 @@ test('with the hearing worker running, the page gets a port to it just before ea
   const args = { phrases: ['hey buddy'], floor: 0.6 };
   await ear.wake(args);
   await tick();
-  assert.deepStrictEqual(made[0].sent, [['ear:hearing', null, [{ port: 1 }]], ['ear:wake', args]]);
+  assert.deepStrictEqual(made[0].sent, [['ear:hearing', null, [{ port: 1 }]], ['ear:wake', { ...args, hearing: true }]]);
 });
 
 test('without the worker there is no port (and without hearing at all, as the tests above, none either): the page uses Vosk', async (t) => {
@@ -227,13 +227,17 @@ test('the page\'s woke and request reach main\'s listeners, only from the ear\'s
   ipcMain.emit('ear:woke', { sender: made[0].webContents }, { phrase: 5 });
   ipcMain.emit('ear:woke', { sender: made[0].webContents }, { phrase: 'AAAA', asks: true });
   ipcMain.emit('ear:woke', { sender: made[0].webContents }, { phrase: 'AAAA', asks: 'yes' });
+  ipcMain.emit('ear:woke', { sender: made[0].webContents }, { phrase: 'AAAA', engine: 'kws' });
+  ipcMain.emit('ear:woke', { sender: made[0].webContents }, { phrase: 'AAAA', engine: 'other' });
   ipcMain.emit('ear:request', { sender: made[0].webContents }, { audio: 'x', phrase: 'AAAA' });
   ipcMain.emit('ear:request', { sender: made[0].webContents }, { audio: 5 });
   ipcMain.emit('ear:woke', { sender: {} }, { phrase: 'AAAA' });
   ipcMain.emit('ear:request', { sender: {} }, { audio: 'AAAA', phrase: 'AAAA' });
   assert.deepStrictEqual(seen, [
-    ['woke', { phrase: 'AAAA', asks: false }], ['woke', { phrase: null, asks: false }], ['woke', { phrase: null, asks: false }], ['woke', { phrase: null, asks: false }],
-    ['woke', { phrase: 'AAAA', asks: true }], ['woke', { phrase: 'AAAA', asks: false }],
+    ['woke', { phrase: 'AAAA', asks: false, engine: 'vosk' }], ['woke', { phrase: null, asks: false, engine: 'vosk' }],
+    ['woke', { phrase: null, asks: false, engine: 'vosk' }], ['woke', { phrase: null, asks: false, engine: 'vosk' }],
+    ['woke', { phrase: 'AAAA', asks: true, engine: 'vosk' }], ['woke', { phrase: 'AAAA', asks: false, engine: 'vosk' }],
+    ['woke', { phrase: 'AAAA', asks: false, engine: 'kws' }], ['woke', { phrase: 'AAAA', asks: false, engine: 'vosk' }],
     { audio: 'x', phrase: 'AAAA', text: null }, { audio: null, phrase: null, text: null },
   ]);
   ipcMain.emit('ear:woke', { sender: made[0].webContents }, { phrase: 'A'.repeat(128000) });

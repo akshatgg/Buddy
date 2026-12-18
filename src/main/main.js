@@ -234,7 +234,7 @@ async function start(options = {}) {
   let agentRunner = null; // the computer agent (agent/runner.js), made once ui exists; Mac and Windows
   const wake = wakeWanted
     ? createWake({
-      store, ear, model: voiceModel, lock, microphone, power: { isOn: () => power.isOn() }, account, cloud, powerMonitor, myVoice,
+      store, ear, model: voiceModel, hearing, hearingModel, lock, microphone, power: { isOn: () => power.isOn() }, account, cloud, powerMonitor, myVoice,
       agent: { running: () => agentRunner?.running() === true, stop: (reason) => agentRunner?.stop(reason) },
       actions: { transcribe: (...a) => actions.transcribe(...a), voice: (words) => actions.voice(words) }, talkBack: rawTalkBack,
       // Buddy's face for a wake (feelings.js) and its own lines in the speech bubble (bubble-window.js speak).

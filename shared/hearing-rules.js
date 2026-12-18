@@ -64,6 +64,8 @@ function createVadHistory(maxSamples) {
     /** True when a window with speech overlaps [from, to). */
     speechIn: (from, to) => windows.some((w) => w.speech && w.to > from && w.from < to),
     speechSince: (sample) => windows.some((w) => w.speech && w.to > sample),
+    /** The windows (copies) that end after `sample`, oldest first. */
+    windowsSince: (sample) => windows.filter((w) => w.to > sample).map((w) => ({ ...w })),
     /** The end of the newest window: how far the VAD has answered. */
     end: () => end,
     size: () => windows.length,

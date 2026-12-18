@@ -2,6 +2,7 @@
 
 const { BuddyError } = require('../../shared/errors');
 const { WAKE_FLOOR, REQUEST, WAKE_LINES, VOICE_LINES, wakePhrase, wakePhrases, wakeNameHeard } = require('../../shared/voice-words');
+const { keywordsText } = require('../../shared/wake-tokens');
 
 /**
  * "Hey <name>" on the Mac: the ear window listens for the phrase all the time, on the device (nothing leaves the Mac before
@@ -44,6 +45,8 @@ function createWake({
   myVoice = null, // "Only my voice" (my-voice.js): when on, a wake counts only when its phrase clip is the owner's
   agent = null, // the computer agent's runner (agent/runner.js): a wake while a job runs stops it
   feel = null, // the face and the speech bubble (main.js): { listening(on), mood(name), bubble(text) }
+  hearing = null, // "Hey Buddy" heard by a keyword spotter (hearing.js), in a process of its own; Vosk listens when it cannot
+  hearingModel = null, // its model (hearing-model.js): fetched in the background when it is not there
 }) {
   let panel = false; // the panel's 🎤 records
   let turns = 0; // spoken turns running (a say, hear or listen of Buddy's own)
@@ -59,8 +62,10 @@ function createWake({
   const changed = () => { for (const fn of listeners) fn(stateOf()); }; // Settings follows the download and the switch live
 
   const name = () => String(store.get('buddyName') ?? '').trim();
-  const phrases = () => wakePhrases(name(), [...model.missing()]);
-  const nameHeard = () => wakeNameHeard(name(), [...model.missing()]); // "Hey <name>" wakes it too, not only "Hey Buddy"
+  // The spotter splits any name into word pieces, so it can hear every one; Vosk's grammar only knows the words in its model.
+  const hearingOn = () => Boolean(hearing && hearing.available());
+  const phrasesFor = (spotter) => wakePhrases(name(), spotter ? [] : [...model.missing()]);
+  const nameHeard = () => wakeNameHeard(name(), hearingOn() ? [] : [...model.missing()]); // "Hey <name>" wakes it too, not only "Hey Buddy"
   // A name the model can't hear (not Buddy itself): only a hint, "Hey Buddy" still works.
   const nameHint = () => name() !== '' && wakePhrase(name()) !== 'hey buddy' && !nameHeard();
   const signedIn = () => account.isSignedIn();
@@ -72,7 +77,7 @@ function createWake({
     signedIn: signedIn(),
     voiceOn: voiceOn(),
     mic: microphone.status(),
-    modelReady: model.ready(),
+    modelReady: model.ready() || hearingOn(), // either engine can listen
     locked,
     asleep,
     panelListening: panel,
@@ -104,13 +109,35 @@ function createWake({
     });
   }
 
+  // The hearing model and, when the spotter is the one listening, the Vosk model too (the yes/no answers use it), are fetched
+  // in the background: a failure changes nothing, the other engine listens (or the answers are sent to the server).
+  const triedAt = { hearing: 0, vosk: 0 };
+  const RETRY_MS = 600000;
+  function fetchQuietly(which, m, then) {
+    if (!m || !m.ensure || m.ready() || Date.now() - triedAt[which] < RETRY_MS) return;
+    triedAt[which] = Date.now();
+    Promise.resolve(m.ensure({})).then(() => then?.(), (err) => console.warn(`[buddy] ${which} model:`, err?.code || err?.message));
+  }
+
   /** Brings the ear page in line with the rules: it listens for the phrase, or it does not. */
   function apply() {
     const i = inputs();
-    const want = shouldListen(i) ? (clipping ? [clipping.phrase] : phrases()) : null;
+    let want = null;
+    let spotter = false; // the keyword spotter listens (else Vosk)
+    if (shouldListen(i)) {
+      if (hearingOn()) {
+        const keywords = keywordsText(clipping ? [clipping.phrase] : phrasesFor(true));
+        if (keywords.kept.length && hearing.start(keywords.text)) {
+          want = keywords.kept;
+          spotter = true;
+        }
+      }
+      if (!spotter) want = clipping ? [clipping.phrase] : phrasesFor(false);
+    }
+    if (!spotter) hearing?.stop(); // the worker holds about 30 MB: only while it listens
     // The window stays through every pause, sleep too: waking from sleep must not send the 37 MB model to a new page.
     ear.keep(Boolean(want || (i.wakeOn && i.signedIn && i.mic === 'granted' && i.modelReady)));
-    const key = want ? want.join('|') : null;
+    const key = want ? `${spotter ? 'kws' : 'vosk'}:${want.join('|')}` : null;
     if (key === sent) return;
     sent = key;
     if (want && myVoice?.on()) myVoice.warm?.(); // the first check should not wait for the engine to load
@@ -121,7 +148,11 @@ function createWake({
   function refresh() {
     locked = Boolean(lock?.locked());
     const i = inputs();
-    if (i.wakeOn && i.signedIn && i.mic === 'granted' && !i.modelReady) getModel();
+    if (i.wakeOn && i.signedIn && i.mic === 'granted') {
+      if (!i.modelReady) getModel();
+      else if (hearingOn()) fetchQuietly('vosk', model);
+      fetchQuietly('hearing', hearingModel, () => { apply(); changed(); }); // arrives later: the loop moves to the spotter
+    }
     apply();
   }
 
@@ -243,7 +274,15 @@ function createWake({
     }
   }
 
+  // The worker that failed twice in a minute is given up for this run: Vosk takes the loop over (the model it needs is fetched).
+  hearing?.onFail?.(() => {
+    sent = undefined; // what the page was told is no longer true, whether it listened or not
+    refresh();
+    changed();
+  });
+
   ear.on('woke', async (msg) => {
+    if (msg?.engine) console.log('[buddy] wake heard by', msg.engine); // which engine, never the words or the sound
     if (clipping) {
       clipping.onClip(msg?.phrase ?? null); // setup takes the phrase's own audio, one take per wake
       return;
@@ -282,7 +321,7 @@ function createWake({
   return {
     refresh,
     /** Whether "Hey <name>" wakes it besides "Hey Buddy" (for the copy in Settings). */
-    nameHeard: (n) => wakeNameHeard(n ?? name(), [...model.missing()]),
+    nameHeard: (n) => wakeNameHeard(n ?? name(), hearingOn() ? [] : [...model.missing()]),
     panelListening(on) {
       panel = Boolean(on);
       apply();

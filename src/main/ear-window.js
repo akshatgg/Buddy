@@ -37,11 +37,15 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
   // The wake loop's message to the page, with a port to the hearing worker before it when there is one (hearing.js): the page
   // listens with the worker's keyword spotter when it gets the port, and with Vosk when it does not.
   function sendWake(w, args) {
+    let message = args;
     if (args && hearing && hearing.running()) {
       const port = hearing.portForPage();
-      if (port) w.webContents.postMessage('ear:hearing', null, [port]);
+      if (port) {
+        w.webContents.postMessage('ear:hearing', null, [port]);
+        message = { ...args, hearing: true }; // the page waits for the port that is on its way
+      }
     }
-    w.webContents.send('ear:wake', args);
+    w.webContents.send('ear:wake', message);
   }
   // A worker that crashed and began again has no channel to the page: the loop is told again, with a new port.
   hearing?.onRestart?.(() => {
@@ -141,7 +145,7 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
 
   // The always-on wake loop (ear.js): the page says it heard the phrase, and sends the request that followed.
   ipcMain.on('ear:woke', (event, msg) => {
-    if (mine(event?.sender)) for (const fn of listeners.woke) fn({ phrase: phraseOf(msg?.phrase), asks: msg?.asks === true });
+    if (mine(event?.sender)) for (const fn of listeners.woke) fn({ phrase: phraseOf(msg?.phrase), asks: msg?.asks === true, engine: msg?.engine === 'kws' ? 'kws' : 'vosk' });
   });
   ipcMain.on('ear:request', (event, msg) => {
     if (!mine(event?.sender)) return;
@@ -203,7 +207,7 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
       clearTimeout(idleTimer);
       idleTimer = null;
     },
-    /** Listens for events from the wake loop: 'woke' ({ phrase, asks }), 'request' ({ audio, phrase, text }; audio may be null, text is the words when they were written down early; phrase is base64 PCM16 of the wake phrase or null), 'early' (async ({ audio, phrase }) => { ok, text }: the first listener answers) and 'gone' (the window went while the loop ran). */
+    /** Listens for events from the wake loop: 'woke' ({ phrase, asks, engine: 'kws' | 'vosk' }), 'request' ({ audio, phrase, text }; audio may be null, text is the words when they were written down early; phrase is base64 PCM16 of the wake phrase or null), 'early' (async ({ audio, phrase }) => { ok, text }: the first listener answers) and 'gone' (the window went while the loop ran). */
     on(event, fn) {
       if (listeners[event]) listeners[event].push(fn);
     },

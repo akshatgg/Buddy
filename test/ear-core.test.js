@@ -259,3 +259,132 @@ test('retryDelay: 1 s, 2 s, 4 s, 8 s, then every 15 s', () => {
   assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 50].map(EarCore.retryDelay), [1000, 2000, 4000, 8000, 15000, 15000, 15000]);
   assert.strictEqual(EarCore.retryDelay(-1), 1000);
 });
+
+// ---- the keyword spotter's turn ----
+
+const MS = 16;
+const rules = require('../shared/hearing-rules');
+
+test('the page keeps copies of the hearing numbers and rules (shared/hearing-rules.js)', () => {
+  assert.deepStrictEqual(EarCore.HEARING_COPY, {
+    quietBeforeMs: rules.WAKE_QUIET_BEFORE_MS, followWindowMs: rules.FOLLOW_WINDOW_MS, followAfterMs: rules.FOLLOW_AFTER_MS,
+  });
+  for (const phrase of ['hey buddy', 'Hey  Raju', 'buddy']) assert.strictEqual(EarCore.labelOf(phrase), rules.labelOf(phrase));
+  // the same answers for a grid of spots and voice histories
+  const phrases = ['hey buddy', 'buddy', 'hey raju'];
+  for (const keyword of ['hey_buddy', 'buddy', 'hey_raju', 'hey_max', '']) {
+    for (const start of [0, 3000, 20000]) {
+      for (const speechAt of [null, start - 100 * MS, start - 600 * MS, start + 50]) {
+        const mine = EarCore.createVadHistory(160000);
+        const theirs = rules.createVadHistory(160000);
+        if (speechAt !== null) for (const h of [mine, theirs]) h.add({ from: Math.max(0, speechAt), to: Math.max(0, speechAt) + 512, speech: true });
+        const spot = { keyword, startSample: start, endSample: start + 9000 };
+        assert.deepStrictEqual(
+          EarCore.wakeFromSpot(spot, phrases, (a, b) => mine.speechIn(a, b)),
+          rules.wakeFromSpot(spot, phrases, (a, b) => theirs.speechIn(a, b)),
+          JSON.stringify({ keyword, start, speechAt }),
+        );
+      }
+    }
+  }
+  for (const speechAtMs of [null, 0, 100, 299, 301, 650, 699, 701]) {
+    for (const nowMs of [100, 500, 699, 700, 900]) {
+      const mine = EarCore.createVadHistory(160000);
+      const theirs = rules.createVadHistory(160000);
+      if (speechAtMs !== null) for (const h of [mine, theirs]) h.add({ from: 10000 + speechAtMs * MS, to: 10000 + speechAtMs * MS + 512, speech: true });
+      assert.strictEqual(EarCore.followDecision(mine, 10000, 10000 + nowMs * MS), rules.followDecision(theirs, 10000, 10000 + nowMs * MS), `${speechAtMs} ${nowMs}`);
+    }
+  }
+});
+
+/** A page's turn with a worker that says: voice flags for [from, to) in 512 windows, and a spot. */
+function spotTurn(phrases = ['hey buddy']) {
+  const turn = EarCore.createSpotTurn({ phrases });
+  const voice = (fromMs, toMs, speech) => {
+    const flags = [];
+    for (let t = fromMs * MS; t < toMs * MS; t += 512) flags.push(speech ? 1 : 0);
+    turn.vad({ type: 'vad', from: fromMs * MS, window: 512, flags });
+  };
+  return { turn, voice };
+}
+
+test('a spot waits for the voice history: quiet for 700 ms is "Yes?", talking on is the request in the same breath', () => {
+  const asked = spotTurn();
+  asked.voice(0, 500, true);
+  assert.strictEqual(asked.turn.spot({ keyword: 'hey_buddy', startSample: 100 * MS, endSample: 500 * MS }), true);
+  assert.strictEqual(asked.turn.decide(), 'wait');
+  asked.voice(500, 900, false);
+  assert.strictEqual(asked.turn.decide(), 'wait', 'the window is not over yet');
+  asked.voice(900, 1300, false);
+  const d = asked.turn.decide();
+  assert.strictEqual(d.follows, false);
+  assert.strictEqual(d.phrase, 'hey buddy');
+  assert.strictEqual(d.fromSample, 500 * MS);
+  assert.deepStrictEqual(d.span, { from: 0, to: 600 * MS }, 'the phrase with its padding, for Only my voice');
+  assert.strictEqual(asked.turn.decide(), null, 'decided once');
+
+  const follows = spotTurn();
+  follows.voice(0, 500, true);
+  follows.turn.spot({ keyword: 'hey_buddy', startSample: 100 * MS, endSample: 500 * MS });
+  follows.voice(500, 1000, true);
+  assert.strictEqual(follows.turn.decide().follows, true);
+});
+
+test('a spot of another phrase, or a one-word phrase after talk, is no wake; a second spot while one waits is ignored', () => {
+  const t = spotTurn(['hey buddy', 'buddy']);
+  t.voice(0, 1000, true);
+  assert.strictEqual(t.turn.spot({ keyword: 'hey_max', startSample: 5000, endSample: 9000 }), false);
+  assert.strictEqual(t.turn.spot({ keyword: 'buddy', startSample: 800 * MS, endSample: 1000 * MS }), false, 'talk came right before it');
+  assert.strictEqual(t.turn.decide(), null);
+  assert.strictEqual(t.turn.spot({ keyword: 'hey_buddy', startSample: 800 * MS, endSample: 1000 * MS }), true);
+  assert.strictEqual(t.turn.spot({ keyword: 'hey_buddy', startSample: 900 * MS, endSample: 1100 * MS }), false);
+  t.turn.cancel();
+  assert.strictEqual(t.turn.waiting(), false);
+});
+
+test('decide(true) does not wait for a voice history that stopped coming: no voice means "Yes?"', () => {
+  const t = spotTurn();
+  t.voice(0, 300, true);
+  t.turn.spot({ keyword: 'hey_buddy', startSample: 100 * MS, endSample: 300 * MS });
+  assert.strictEqual(t.turn.decide(), 'wait');
+  assert.strictEqual(t.turn.decide(true).follows, false);
+});
+
+test('a phrase too short to check has no span, and the wake still counts', () => {
+  const t = spotTurn();
+  t.voice(0, 1500, false);
+  t.turn.spot({ keyword: 'hey_buddy', startSample: 1000, endSample: 1000 + 100 * MS });
+  const d = t.turn.decide();
+  assert.strictEqual(d.span, null);
+  assert.strictEqual(d.follows, false);
+});
+
+test('vad messages with bad shapes are ignored', () => {
+  const { turn } = spotTurn();
+  turn.vad(null);
+  turn.vad({ from: 'x', flags: [1] });
+  turn.vad({ from: 0, flags: 'no' });
+  assert.strictEqual(turn.history.size(), 0);
+  assert.strictEqual(turn.spot({ keyword: 'hey_buddy', startSample: 'x', endSample: 5 }), false);
+});
+
+test('vadFeeds: the voice history after a sample as 1 and 0, and where it got to', () => {
+  const h = EarCore.createVadHistory(160000);
+  h.add({ from: 0, to: 512, speech: false });
+  h.add({ from: 512, to: 1024, speech: true });
+  h.add({ from: 1024, to: 1536, speech: false });
+  assert.deepStrictEqual(EarCore.vadFeeds(h, 512), { items: [{ to: 1024, level: 1 }, { to: 1536, level: 0 }], fedTo: 1536 });
+  assert.deepStrictEqual(EarCore.vadFeeds(h, 1536), { items: [], fedTo: 1536 });
+});
+
+test('VoiceTiming takes the voice history\'s 1 and 0: a request ends 1.5 s after the last voice, and is heard only with a voice', () => {
+  const timing = VoiceTiming.createVoiceTiming({ quietMs: 1500, nothingMs: 8000, maxMs: 60000 });
+  let ms = 0;
+  const feed = (level) => { ms += 32; return timing.feed(level, ms); };
+  for (let i = 0; i < 20; i++) assert.strictEqual(feed(1), 'listen');
+  assert.strictEqual(timing.heardVoice(), true);
+  for (let i = 0; i < 40; i++) assert.strictEqual(feed(0), 'listen');
+  let end = 'listen';
+  for (let i = 0; i < 20 && end === 'listen'; i++) end = feed(0);
+  assert.strictEqual(end, 'done');
+});

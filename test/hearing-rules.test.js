@@ -62,6 +62,7 @@ test('the vad history answers speech in a range and since a sample', () => {
   assert.strictEqual(h.speechSince(0), true);
   assert.strictEqual(h.speechSince(1024), false);
   assert.strictEqual(h.end(), 1536);
+  assert.deepStrictEqual(h.windowsSince(512), [{ from: 512, to: 1024, speech: true }, { from: 1024, to: 1536, speech: false }]);
 });
 
 test('the vad history drops windows older than maxSamples behind the newest', () => {

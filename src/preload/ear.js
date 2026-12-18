@@ -15,7 +15,8 @@ contextBridge.exposeInMainWorld('ear', {
   onStop: (fn) => ipcRenderer.on('ear:stop', () => fn()),
   onWake: (fn) => ipcRenderer.on('ear:wake', (_event, msg) => fn(msg)),
   // `phrase`: the wake phrase's own audio (base64 PCM16) for "Only my voice", or null. `asks`: nothing followed the phrase, so main says "Yes?" and then asks for the request (listen).
-  woke: (msg) => ipcRenderer.send('ear:woke', { phrase: typeof msg?.phrase === 'string' ? msg.phrase : null, asks: msg?.asks === true }),
+  // `engine`: 'kws' (the hearing worker's keyword spotter) or 'vosk', which heard it: main logs that, nothing of the words.
+  woke: (msg) => ipcRenderer.send('ear:woke', { phrase: typeof msg?.phrase === 'string' ? msg.phrase : null, asks: msg?.asks === true, engine: msg?.engine === 'kws' ? 'kws' : 'vosk' }),
   // `text`: the request was already written down early (voice-early.js), so no `audio` follows it.
   request: (audio, phrase, text) => ipcRenderer.send('ear:request', { audio, phrase, text: typeof text === 'string' ? text : null }),
   // Writes down a recording so far (base64 WAV) before the request has ended: main answers { ok, text } once its checks pass.

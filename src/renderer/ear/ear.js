@@ -294,9 +294,14 @@ function startWake(args) {
   run.stop = () => {
     run.over = true;
     if (run.rec) { try { run.rec.remove(); } catch { /* gone */ } run.rec = null; }
+    if (run.cleanup) run.cleanup();
     if (run.mic) run.mic.close(); // only its own microphone
   };
   wakeRun = run;
+  if (args.port) { // main gave the page a port to the hearing worker: the keyword spotter listens, not Vosk
+    hearingWake(args, run).catch(() => failedToOpen(run));
+    return;
+  }
   (async () => {
     const model = await loadModel();
     if (run.over) return;
@@ -332,7 +337,7 @@ function startWake(args) {
         // Nothing said right after the phrase: main answers "Yes?" and then asks for the request (a listen command), so no
         // request is cut here, and Buddy's own "Yes?" can never be in it. A test never takes a request.
         const asks = !args.testOnly && !woke.follows;
-        window.ear.woke({ phrase, asks });
+        window.ear.woke({ phrase, asks, engine: 'vosk' });
         if (args.testOnly || asks) { fresh(); return; }
         const timing = VoiceTiming.createVoiceTiming(args.request);
         request = { fromSample: woke.fromSample, timing, phrase, early: earlyOf(keeper, woke.fromSample, phrase) };
@@ -390,12 +395,118 @@ function startWake(args) {
       if (request.timing.feed(level, ms) === 'listen') return;
       sendRequest();
     };
-  })().catch(() => {
-    // The microphone would not open (busy just after the Mac wakes, a device going away): try again, later each time.
+  })().catch(() => failedToOpen(run));
+}
+
+// The microphone would not open (busy just after the Mac wakes, a device going away): try again, later each time.
+function failedToOpen(run) {
+  if (wakeRun !== run) return;
+  stopWake();
+  maybeResumeWake(EarCore.retryDelay(wakeFails++));
+}
+
+// ---- the wake loop with the keyword spotter ----
+// When main gives the page a port to the hearing worker (hearing.js; args.port), the microphone's sound goes to the worker
+// instead of Vosk: it answers with where a voice was (`vad`) and with the phrase when it heard it (`spot`). A spot waits
+// for the voice history to say whether the request follows in the same breath (EarCore.createSpotTurn); the request, and
+// everything after the wake, is then as with Vosk, except that the voice history (1 where a voice was, 0 where not) is
+// what VoiceTiming and the early writing down are fed, with the sound's own loudness only when the worker stops answering.
+const VAD_LATE_MS = 300; // the worker is this far behind the microphone: the request uses the loudness meanwhile
+const DECIDE_MAX_MS = 1500; // a spot that waits this long for the voice history is decided without it
+
+async function hearingWake(args, run) {
+  const port = args.port;
+  const mic = await openMic();
+  run.mic = mic;
+  if (run.over) { mic.close(); return; } // stopped while the microphone was being asked for
+  const onLost = () => {
     if (wakeRun !== run) return;
-    stopWake();
+    stopWake({ finishRequest: true });
     maybeResumeWake(EarCore.retryDelay(wakeFails++));
-  });
+  };
+  if (mic.lost) { onLost(); return; }
+  mic.onLost = onLost;
+  const keeper = new EarCore.PcmKeeper(WAKE_KEEP_S * RATE);
+  run.keeper = keeper;
+  const spots = EarCore.createSpotTurn({ phrases: args.phrases, keepSamples: WAKE_KEEP_S * RATE });
+  let request = null; // while the request after a wake is listened to: { fromSample, timing, phrase, early, fedTo } (also run.request)
+  let decideTimer = null;
+  run.cleanup = () => { clearTimeout(decideTimer); port.onmessage = null; };
+
+  const sendRequest = () => {
+    const req = request;
+    const heard = req.timing.heardVoice();
+    request = null;
+    run.request = null;
+    (heard ? req.early.take() : Promise.resolve(null)).then((e) => {
+      if (run.over || wakeRun !== run) return; // as with Vosk: a stop of the loop drops the request (a command that began sent it itself)
+      if (e) return window.ear.request(null, req.phrase, e.text);
+      window.ear.request(heard ? Wav.base64(keeper.from(req.fromSample)) : null, req.phrase);
+    });
+  };
+
+  // Feeds the request's timing from the voice history (and, when it is late, from the loudness of the sound itself).
+  const feedRequest = () => {
+    if (!request) return;
+    const feed = (level, to) => {
+      const ms = (to - request.fromSample) / 16;
+      request.early.feed(level, ms);
+      return request.timing.feed(level, ms) === 'listen';
+    };
+    const fed = EarCore.vadFeeds(spots.history, request.fedTo);
+    for (const item of fed.items) {
+      if (!feed(item.level, item.to)) { sendRequest(); return; }
+    }
+    request.fedTo = fed.fedTo;
+    if (keeper.total - spots.history.end() > VAD_LATE_MS * 16 && keeper.total > request.fedTo) {
+      const tail = keeper.from(request.fedTo);
+      const levels = EarCore.levelsOf(tail);
+      for (let i = 0; i < levels.length; i++) {
+        if (!feed(levels[i], request.fedTo + Math.min((i + 1) * 1600, tail.length))) { sendRequest(); return; }
+      }
+      request.fedTo = keeper.total;
+    }
+  };
+
+  const decide = (force = false) => {
+    const d = spots.decide(force);
+    if (!d || d === 'wait') return;
+    clearTimeout(decideTimer);
+    // The phrase's own audio, for "Only my voice" (main checks it; it is never written down).
+    const phrase = d.span ? EarCore.pcmBase64(keeper.from(d.span.from).subarray(0, d.span.to - d.span.from)) : null;
+    // As with Vosk: nothing after the phrase means main says "Yes?" and then asks for the request, and a test never takes one.
+    const asks = !args.testOnly && !d.follows;
+    window.ear.woke({ phrase, asks, engine: 'kws' });
+    if (args.testOnly || asks) return;
+    request = { fromSample: d.fromSample, timing: VoiceTiming.createVoiceTiming(args.request), phrase, early: earlyOf(keeper, d.fromSample, phrase), fedTo: d.fromSample };
+    run.request = request;
+    feedRequest();
+  };
+
+  port.onmessage = (event) => {
+    const m = event.data;
+    if (run.over || !m) return;
+    if (m.type === 'vad') {
+      spots.vad(m);
+      if (request) feedRequest();
+      else decide();
+    } else if (m.type === 'spot' && !request) {
+      if (spots.spot(m)) {
+        decide();
+        if (spots.waiting()) { clearTimeout(decideTimer); decideTimer = setTimeout(() => { if (!run.over) decide(true); }, DECIDE_MAX_MS); }
+      }
+    }
+  };
+
+  mic.onChunk = (chunk) => {
+    if (run.over) return;
+    wakeFails = 0; // sound comes in: the microphone works
+    const from = keeper.total;
+    const pcm = EarCore.toPcm16(chunk);
+    keeper.add(pcm);
+    try { port.postMessage({ type: 'pcm', from, samples: pcm }, [pcm.buffer]); } catch { /* the worker's end is gone: main sends a new port */ }
+    if (request) feedRequest();
+  };
 }
 
 // A microphone was plugged in or went away (AirPods): the loop moves to the default one, unless a request is being heard.
@@ -407,10 +518,49 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
   });
 }
 
+// Main sends a port to the hearing worker ("buddy-hearing-port", through the preload) just before an ear:wake that says
+// `hearing`. The port comes as a message of the page's own window, which may arrive after the ear:wake that goes with it.
+let arrivedPort = null;
+const portWaiters = [];
+let hearingPort = null; // the port the loop now listens with
+let wakeGen = 0;
+window.addEventListener('message', (event) => {
+  if (event.source !== window || event.data !== 'buddy-hearing-port' || !event.ports || !event.ports[0]) return;
+  const waiter = portWaiters.shift();
+  if (waiter) { waiter(event.ports[0]); return; }
+  if (arrivedPort) { try { arrivedPort.close(); } catch { /* gone */ } }
+  arrivedPort = event.ports[0];
+});
+
+function takeHearingPort() {
+  return new Promise((resolve) => {
+    if (arrivedPort) {
+      const port = arrivedPort;
+      arrivedPort = null;
+      resolve(port);
+      return;
+    }
+    const waiter = (port) => { clearTimeout(timer); resolve(port); };
+    const timer = setTimeout(() => { // no port came: Vosk listens
+      const at = portWaiters.indexOf(waiter);
+      if (at > -1) portWaiters.splice(at, 1);
+      resolve(null);
+    }, 3000);
+    portWaiters.push(waiter);
+  });
+}
+
 window.ear.onWake((args) => {
   stopWake();
-  wanted = args && args.phrases && args.phrases.length ? args : null;
-  maybeResumeWake(0);
+  const gen = ++wakeGen;
+  const begin = (port) => {
+    if (hearingPort && hearingPort !== port) { try { hearingPort.close(); } catch { /* gone */ } }
+    hearingPort = port;
+    wanted = args && args.phrases && args.phrases.length ? { ...args, port } : null;
+    maybeResumeWake(0);
+  };
+  if (args && args.hearing) takeHearingPort().then((port) => { if (gen === wakeGen) begin(port); else if (port) port.close(); });
+  else begin(null);
 });
 
 window.ear.onDo(({ id, cmd, args }) => {

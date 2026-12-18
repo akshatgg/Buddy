@@ -72,7 +72,7 @@ const NaturalPlay = (() => {
       if (a.over) return;
       const waiting = a.line.parts.length > 0;
       const allPlayed = a.ended === a.chunks;
-      if (a.line.failed && a.chunks === 0 && !waiting) return finish(a, { natural: 'failed' });
+      if ((a.line.failed || a.line.ended) && a.chunks === 0 && !waiting) return finish(a, { natural: 'failed' }); // over with no sound: nothing was said
       if (a.chunks === 0) {
         watch(a, firstWaitMs, () => finish(a, { natural: 'failed' }));
         return undefined;

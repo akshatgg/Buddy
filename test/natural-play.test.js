@@ -299,3 +299,14 @@ test('a context that will not open fails the line the same way', async () => {
   p.push({ job: 1, seq: 0, samples: sound(0.5).buffer, rate: 24000 });
   assert.deepStrictEqual(await done, { natural: 'failed' });
 });
+
+test('a line that ended with no sound at all fails at once, not after the wait: the system voice speaks now', async () => {
+  const { a, p } = player();
+  const done = p.play(1);
+  p.push({ job: 1, end: true });
+  assert.deepStrictEqual(await done, { natural: 'failed' });
+  assert.ok(!a.pending().includes(15000), 'no timer left waiting');
+  const early = player();
+  early.p.push({ job: 2, end: true }); // the end came before the line began
+  assert.deepStrictEqual(await early.p.play(2), { natural: 'failed' });
+});

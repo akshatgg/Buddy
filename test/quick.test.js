@@ -738,6 +738,34 @@ test('createQuick: "play X" in a named browser opens the video in that browser, 
   assert.deepStrictEqual(urls, [watch]);
 });
 
+test('createQuick: "open X on chrome" opens the site in that browser, else in the default one', async () => {
+  const urls = [];
+  const calls = [];
+  const make = (appList, execFile = async (file, args) => { calls.push([file, args]); }) => createQuick({
+    apps: fakeApps(appList),
+    openUrl: async (u) => { urls.push(u); },
+    osascript: async () => { throw new Error('not through osascript'); },
+    execFile,
+    system: 'darwin',
+  });
+  const chrome = { name: 'Google Chrome', path: '/Applications/Google Chrome.app' };
+
+  assert.deepStrictEqual(await make([chrome]).try('open youtube on chrome')(), { ok: true, event: '✅ Opened YouTube in Google Chrome' });
+  assert.deepStrictEqual(calls, [['/usr/bin/open', ['-a', '/Applications/Google Chrome.app', 'https://www.youtube.com']]]);
+  assert.deepStrictEqual(urls, []);
+
+  // Not installed, or it will not open: the default browser
+  assert.deepStrictEqual(await make([]).try('open youtube in chrome')(), { ok: true, event: '✅ Opened YouTube' });
+  assert.deepStrictEqual(urls, ['https://www.youtube.com']);
+  urls.length = 0;
+  assert.deepStrictEqual(await make([chrome], async () => { throw new Error('boom'); }).try('chrome me youtube kholo')(), { ok: true, event: '✅ Opened YouTube' });
+  assert.deepStrictEqual(urls, ['https://www.youtube.com']);
+
+  // Nothing opens at all
+  const dead = createQuick({ apps: fakeApps([]), openUrl: async () => { throw new Error('no'); }, osascript: async () => {}, system: 'darwin' });
+  assert.deepStrictEqual(await dead.try('open youtube on chrome')(), { ok: false, line: "I couldn't open YouTube." });
+});
+
 test('createQuick: "X chalao" opens the app when there is one, else plays X on YouTube', async () => {
   const urls = [];
   const apps = fakeApps([{ name: 'Notes', path: '/Applications/Notes.app' }]);

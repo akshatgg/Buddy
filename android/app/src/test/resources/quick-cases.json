@@ -216,6 +216,164 @@
     },
     {
       "family": "open site",
+      "text": "open youtube on chrome",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "Open YouTube in Chrome.",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "can you open youtube on chrome",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "open youtube on google chrome",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "open gmail in safari",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "gmail",
+        "browser": "Safari"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "go to github.com in firefox",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "github.com",
+        "browser": "Firefox"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "open youtube using the brave browser",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Brave Browser"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "open chrome and open youtube",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "open chrome and go to youtube",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "launch safari then open gmail",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "gmail",
+        "browser": "Safari"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "chrome me youtube kholo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "chrome kholo aur youtube kholo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "youtube chrome me kholo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "youtube chrome pe open karo",
+      "names": [],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "open site",
+      "text": "open notes in chrome",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open site",
+      "text": "open youtube in chrome and play this",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open site",
+      "text": "open chrome and open my last tab",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "open site",
       "text": "open youtube, then email Sam",
       "names": [],
       "expected": null

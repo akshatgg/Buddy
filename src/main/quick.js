@@ -329,6 +329,15 @@ function createQuick({
     if (cmd.kind === 'ui') return tryUi(cmd);
     if (cmd.kind === 'search') return trySearch(cmd);
     if (cmd.kind === 'open') {
+      const site = cmd.browser ? siteFor(cmd.target) : null;
+      if (site) {
+        // "open youtube on chrome": the site in that browser; the default one when it is not there or will not.
+        return async () => {
+          const opened = await openInBrowser(site.url, cmd.browser);
+          if (opened.problem) return { ok: false, line: `I couldn't open ${site.name}.` };
+          return { ok: true, event: opened.browser ? `✅ Opened ${site.name} in ${opened.browser}` : `✅ Opened ${site.name}` };
+        };
+      }
       const run = tryOpen(cmd.target);
       if (run || !cmd.orPlay) return run;
       // "kesariya chalao": no app of that name (a few to choose from might be one: the AI asks) means a song.

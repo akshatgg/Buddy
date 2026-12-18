@@ -10,7 +10,7 @@
  * default). A "no" entry is the text, or [text, names].
  */
 
-const open = (target) => ({ kind: 'open', target });
+const open = (target, browser = null) => ({ kind: 'open', target, ...(browser ? { browser } : {}) });
 const quit = (target) => ({ kind: 'quit', target });
 const google = (query) => ({ kind: 'search', where: 'google', query });
 const yt = (query, play = true, browser = null) => ({ kind: 'search', where: 'youtube', query, play, ...(browser ? { browser } : {}) });
@@ -60,8 +60,26 @@ const PHRASES = {
       ['instagram kholo', open('instagram')],
       ['take me to gmail', open('gmail')],
       ['open insta', open('insta')],
+      // new: a site in a named browser
+      ['open youtube on chrome', open('youtube', 'Google Chrome')],
+      ['Open YouTube in Chrome.', open('youtube', 'Google Chrome')],
+      ['can you open youtube on chrome', open('youtube', 'Google Chrome')],
+      ['open youtube on google chrome', open('youtube', 'Google Chrome')],
+      ['open gmail in safari', open('gmail', 'Safari')],
+      ['go to github.com in firefox', open('github.com', 'Firefox')],
+      ['open youtube using the brave browser', open('youtube', 'Brave Browser')],
+      ['open chrome and open youtube', open('youtube', 'Google Chrome')],
+      ['open chrome and go to youtube', open('youtube', 'Google Chrome')],
+      ['launch safari then open gmail', open('gmail', 'Safari')],
+      ['chrome me youtube kholo', open('youtube', 'Google Chrome')],
+      ['chrome kholo aur youtube kholo', open('youtube', 'Google Chrome')],
+      ['youtube chrome me kholo', open('youtube', 'Google Chrome')],
+      ['youtube chrome pe open karo', open('youtube', 'Google Chrome')],
     ],
     no: [
+      'open notes in chrome',
+      'open youtube in chrome and play this',
+      'open chrome and open my last tab',
       'open youtube, then email Sam',
       'show me the weather and the news',
       'go to the shop and buy milk',

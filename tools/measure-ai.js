@@ -2,12 +2,13 @@
 
 /**
  * How fast Buddy answers, by route: five typical spoken requests go through the real chat path (src/main/ai.js, the
- * same prompt actions.js sends) once on the quick route (Fast answers on: Gemini and the like) and once on Claude Code,
- * and the first text's time and the whole answer's time are printed. It reads the owner's settings and keys through
+ * same prompt actions.js sends), and one step of a screen job (a fixed screenshot, tools/fixtures/screen.jpg; nothing is
+ * clicked), on three routes: Gemini flash with the least thinking, Gemini flash-lite, and Claude Code. The first text's
+ * time and the whole answer's time are printed. It reads the owner's settings and keys through
  * the app's own code (store.js, secrets.js with Electron's safeStorage); nothing is written, and no key and none of the
  * words are printed. Needs Electron (the keys are decrypted by it):
  *
- *   npx electron tools/measure-ai.js            (BUDDY_DATA=<folder> for another settings folder; RUNS=3 for more rounds)
+ *   npx electron tools/measure-ai.js            (BUDDY_DATA=<folder> for another settings folder; RUNS=3 for more rounds, SHOT=<jpeg> for another screenshot)
  */
 
 const { app, safeStorage } = require('electron');
@@ -35,6 +36,7 @@ const REQUESTS = [
   'open notes and write a shopping list',
 ];
 
+const SHOT = fs.readFileSync(process.env.SHOT || path.join(__dirname, 'fixtures', 'screen.jpg')).toString('base64');
 const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 
 async function main() {
@@ -48,10 +50,17 @@ async function main() {
   const status = await find.status();
   if (!status.loggedIn) console.log('Claude Code is not signed in here: its rows will fail.');
 
+  // Gemini flash (the quick route: the least thinking it takes), Gemini flash-lite, Claude Code (Fast answers off).
+  const ROUTES = [
+    ['flash-min', 'auto', 'gemini-flash-latest'],
+    ['flash-lite', 'auto', 'gemini-flash-lite-latest'],
+    ['claude-code', 'off', null],
+  ].filter(([name]) => name === 'claude-code' || secrets.has('gemini'));
   const routes = {};
-  for (const [name, fastBrain] of [['fast', 'auto'], ['claude-code', 'off']]) {
+  for (const [name, fastBrain, geminiModel] of ROUTES) {
     const lines = [];
-    const settings = { get: (key) => (key === 'provider' ? 'claude-code' : key === 'fastBrain' ? fastBrain : store.get(key)) };
+    const models = { ...(store.get('models') || {}), ...(geminiModel ? { gemini: geminiModel } : {}) };
+    const settings = { get: (key) => (key === 'provider' ? 'claude-code' : key === 'fastBrain' ? fastBrain : key === 'models' ? models : store.get(key)) };
     routes[name] = {
       lines,
       ai: createAi({
@@ -86,11 +95,12 @@ async function main() {
     }
   }
 
-  // One step of a screen job (the computer agent, with a short list of what is on screen, no picture), on each route.
+  // One step of a screen job (the computer agent: a short list of what is on screen and a fixed screenshot, nothing is clicked), on each route.
   for (let round = 0; round < RUNS; round += 1) {
     for (const [name, { ai, lines }] of Object.entries(routes)) {
-      const coords = name === 'fast' ? 'grid' : 'pixels';
+      const coords = name === 'claude-code' ? 'pixels' : 'grid';
       const input = {
+        image: SHOT, imageSize: { width: 1440, height: 900 },
         goal: 'Open Notes and write a shopping list.', log: [], step: 1, maxSteps: 20, jobId: 'measure0123456789', platform: 'mac', format: 2, coords,
         screen: 'App: Finder\nWindow: Desktop\nElements:\n[1] button "Close" @10,10\n[2] menu item "File" @60,10\n[3] menu item "Edit" @100,10',
       };
@@ -110,17 +120,17 @@ async function main() {
 
   console.log('\nrequest  route         answered by              first-token ms  total ms  kind');
   for (const r of rows) {
-    console.log(`${String(r.n).padEnd(8)} ${r.name.padEnd(13)} ${(r.route || '-').padEnd(24)} ${String(r.first ?? '-').padStart(14)}  ${String(r.total).padStart(8)}  ${r.failure ? `failed (${r.failure})` : r.kind}`);
+    console.log(`${String(r.n).padEnd(8)} ${r.name.padEnd(13)} ${(r.route || '-').padEnd(34)} ${String(r.first ?? '-').padStart(14)}  ${String(r.total).padStart(8)}  ${r.failure ? `failed (${r.failure})` : r.kind}`);
   }
   for (const name of Object.keys(routes)) {
     const mine = rows.filter((r) => r.name === name && !r.failure && r.n !== 'agent');
     if (!mine.length) continue;
     const firsts = mine.map((r) => r.first).filter((v) => v !== null);
-    console.log(`median ${name.padEnd(12)} chat first-token ${firsts.length ? median(firsts) : '-'} ms, total ${median(mine.map((r) => r.total))} ms (${mine.length} ok)`);
+    console.log(`median ${name.padEnd(12)} chat first-token ${firsts.length ? median(firsts) : '-'} ms, total ${median(mine.map((r) => r.total))} ms (${mine.length} ok, ${mine.filter((r) => r.route.includes('failed')).length} fell back)`);
   }
   for (const name of Object.keys(routes)) {
     const steps = rows.filter((r) => r.name === name && r.n === 'agent' && !r.failure);
-    if (steps.length) console.log(`median ${name.padEnd(12)} agent step first-token ${median(steps.map((r) => r.first ?? r.total))} ms, total ${median(steps.map((r) => r.total))} ms (${steps.length} ok)`);
+    if (steps.length) console.log(`median ${name.padEnd(12)} agent step first-token ${median(steps.map((r) => r.first ?? r.total))} ms, total ${median(steps.map((r) => r.total))} ms (${steps.length} ok, ${steps.filter((r) => r.route.includes('failed')).length} fell back)`);
   }
 }
 

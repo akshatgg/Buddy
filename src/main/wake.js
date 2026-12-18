@@ -3,6 +3,7 @@
 const { BuddyError } = require('../../shared/errors');
 const { WAKE_FLOOR, REQUEST, WAKE_LINES, VOICE_LINES, wakePhrase, wakePhrases, wakeNameHeard } = require('../../shared/voice-words');
 const { keywordsText } = require('../../shared/wake-tokens');
+const { wakeSpotPhrases, WAKE_ONE_WORD } = require('../../shared/hearing-rules');
 
 /**
  * "Hey <name>" on the Mac: the ear window listens for the phrase all the time, on the device (nothing leaves the Mac before
@@ -64,7 +65,7 @@ function createWake({
   const name = () => String(store.get('buddyName') ?? '').trim();
   // The spotter splits any name into word pieces, so it can hear every one; Vosk's grammar only knows the words in its model.
   const hearingOn = () => Boolean(hearing && hearing.available());
-  const phrasesFor = (spotter) => wakePhrases(name(), spotter ? [] : [...model.missing()]);
+  const phrasesFor = (spotter) => (spotter ? wakeSpotPhrases(name()) : wakePhrases(name(), [...model.missing()]));
   // Whether "Hey <name>" wakes it too. The spotter hears any name its word-piece vocabulary can write (a name with a letter it
   // lacks is left out of the keywords); Vosk hears the names its model knows.
   const nameHeardFor = (n) => {
@@ -135,7 +136,7 @@ function createWake({
     // pauses) and goes only when the loop could not listen anyway: Buddy off, locked, asleep, signed out, no microphone, no switch.
     let keywords = null;
     if (hearingOn() && shouldListen({ ...i, panelListening: false, turn: false })) {
-      keywords = keywordsText(clipping ? [clipping.phrase] : phrasesFor(true));
+      keywords = keywordsText(clipping ? [clipping.phrase] : phrasesFor(true), undefined, { one: WAKE_ONE_WORD });
       if (!keywords.kept.length || !hearing.start(keywords.text)) keywords = null;
     }
     if (!keywords) hearing?.stop(); // the worker holds about 30 MB

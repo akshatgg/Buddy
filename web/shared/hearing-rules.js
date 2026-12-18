@@ -9,13 +9,21 @@
  */
 
 const { labelOf } = require('./wake-tokens');
+const { wakePhrases } = require('./voice-words');
 
 const SAMPLES_PER_MS = 16;
 
 // Spotter: lower threshold wakes more, higher score wakes more. At score 3.5 two near misses in 56 woke it.
 const WAKE_KWS = { threshold: 0.1, score: 2.5, trailingBlanks: 1, maxActivePaths: 4 };
-// A one-word phrase ("Buddy") counts only when nobody was talking in this long before it ("hello everybody" does not wake).
+// A one-word phrase ("Max") counts only when its voice run is about one word long: the run is the stretch of voice that
+// ends at the spot, with gaps shorter than WAKE_QUIET_BEFORE_MS counted as one stretch. "I am at max level" and "hello
+// everybody" are one long stretch, so they do not wake; a person who just says "Max" after quiet is a run of 0.2 to 0.4 s
+// (measured on 6 voices; the spotter's own start for a short word is too late to ask "was it quiet before?").
 const WAKE_QUIET_BEFORE_MS = 500;
+const WAKE_ONE_WORD_RUN_MS = 500;
+// A one-word phrase gets its own boost and threshold in the keywords file. The global boost 2.5 made "max" a spot in 1 of 18
+// clips and 9 of 18 even at 2.5/0.1 with the run rule; a low boost with a higher threshold heard 18 of 18 ("buddy": 11 of 12).
+const WAKE_ONE_WORD = { boost: 0.7, threshold: 0.3 };
 // After the phrase, a voice within this long means the request follows ("Hey Buddy open chrome"); none means "Yes?".
 const FOLLOW_WINDOW_MS = 700;
 // ...but a voice in the first FOLLOW_AFTER_MS is only the phrase's own tail: the end of a spotted phrase is a guess (about
@@ -31,22 +39,34 @@ const VAD = { threshold: 0.5, minSilence: 0.064, minSpeech: 0.1, window: 512 };
 const SPOT_LAG_MS = 250;
 const SPOT_LEAD_MS = 150;
 
+/**
+ * Every phrase the keyword spotter listens for: "hey <name>" and the bare name (one-word names only: a two-word name alone
+ * would wake in a sentence), then "hey buddy" and "buddy". Vosk never listens for a bare name (wakePhrases), the spotter
+ * does, because a one-word phrase is only taken after quiet (wakeFromSpot).
+ */
+function wakeSpotPhrases(name) {
+  const [first, ...rest] = wakePhrases(name, []);
+  const named = rest.length ? [first] : [];
+  const bare = named.length && first.split(' ').length === 2 ? [first.slice(4)] : [];
+  return [...named, ...bare, 'hey buddy', 'buddy'];
+}
+
 /** The phrase a label stands for, or null when it is none of `phrases`. */
 function phraseOfLabel(label, phrases) {
   return phrases.find((phrase) => labelOf(phrase) === label) || null;
 }
 
 /**
- * A spot becomes a wake, or null. `speechBefore(from, to)` asks the voice history whether anyone spoke in that range.
- * `fromSample` is where the request starts: the end of the phrase.
+ * A spot becomes a wake, or null. `runMsOf(endSample, bridgeMs)` asks the voice history how long the voice run that ends there
+ * is, in ms (null: no voice near it). `fromSample` is where the request starts: the end of the phrase.
  */
-function wakeFromSpot(spot, phrases, speechBefore) {
+function wakeFromSpot(spot, phrases, runMsOf) {
   const phrase = spot && spot.keyword ? phraseOfLabel(spot.keyword, phrases) : null;
   if (!phrase) return null;
   const oneWord = phrase.trim().split(/\s+/).length === 1;
   if (oneWord) {
-    const from = Math.max(0, spot.startSample - WAKE_QUIET_BEFORE_MS * SAMPLES_PER_MS);
-    if (speechBefore(from, spot.startSample)) return null;
+    const run = runMsOf(spot.endSample, WAKE_QUIET_BEFORE_MS);
+    if (run !== null && run > WAKE_ONE_WORD_RUN_MS) return null;
   }
   return { phrase, fromSample: spot.endSample, phraseFrom: spot.startSample, phraseTo: spot.endSample };
 }
@@ -64,6 +84,23 @@ function createVadHistory(maxSamples) {
     /** True when a window with speech overlaps [from, to). */
     speechIn: (from, to) => windows.some((w) => w.speech && w.to > from && w.from < to),
     speechSince: (sample) => windows.some((w) => w.speech && w.to > sample),
+    /**
+     * How long, in ms, the voice run that ends at `sample` is: back from the last voice window that began before `sample`
+     * to where the voice began, gaps shorter than `bridgeMs` counted as voice. null when no voice came within a second before.
+     */
+    runMsAt(sample, bridgeMs) {
+      const bridge = bridgeMs * SAMPLES_PER_MS;
+      let i = windows.length - 1;
+      while (i >= 0 && !(windows[i].speech && windows[i].from < sample)) i--;
+      if (i < 0 || sample - windows[i].to > 1000 * SAMPLES_PER_MS) return null;
+      let onset = windows[i].from;
+      for (let j = i - 1; j >= 0; j--) {
+        if (!windows[j].speech) continue;
+        if (onset - windows[j].to >= bridge) break;
+        onset = windows[j].from;
+      }
+      return Math.round((sample - onset) / SAMPLES_PER_MS);
+    },
     /** The windows (copies) that end after `sample`, oldest first. */
     windowsSince: (sample) => windows.filter((w) => w.to > sample).map((w) => ({ ...w })),
     /** The end of the newest window: how far the VAD has answered. */
@@ -92,6 +129,6 @@ function spotSpan(fedSample, timestamps) {
 }
 
 module.exports = {
-  WAKE_KWS, WAKE_QUIET_BEFORE_MS, FOLLOW_WINDOW_MS, FOLLOW_AFTER_MS, VAD, SAMPLES_PER_MS, SPOT_LAG_MS, SPOT_LEAD_MS,
-  labelOf, phraseOfLabel, wakeFromSpot, createVadHistory, followDecision, spotSpan,
+  WAKE_KWS, WAKE_QUIET_BEFORE_MS, WAKE_ONE_WORD_RUN_MS, WAKE_ONE_WORD, FOLLOW_WINDOW_MS, FOLLOW_AFTER_MS, VAD, SAMPLES_PER_MS, SPOT_LAG_MS, SPOT_LEAD_MS,
+  labelOf, phraseOfLabel, wakeSpotPhrases, wakeFromSpot, createVadHistory, followDecision, spotSpan,
 };

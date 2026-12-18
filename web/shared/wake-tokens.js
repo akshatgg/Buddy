@@ -74,18 +74,28 @@ function piecesOf(text, vocab = DEFAULT_VOCAB) {
 /** The label the spotter reports for a phrase: "hey buddy" -> "hey_buddy". */
 const labelOf = (phrase) => String(phrase).trim().toLowerCase().replace(/\s+/g, '_');
 
-/** One line of the keywords file: "▁HE Y ▁BU D D Y @hey_buddy", or null. */
-function keywordLine(phrase, vocab = DEFAULT_VOCAB) {
+/**
+ * One line of the keywords file: "▁HE Y ▁BU D D Y @hey_buddy", or null. `tune` may give this keyword its own boost (":2")
+ * and threshold ("#0.08") instead of the spotter's global ones.
+ */
+function keywordLine(phrase, vocab = DEFAULT_VOCAB, tune = {}) {
   const pieces = piecesOf(phrase, vocab);
-  return pieces ? `${pieces.join(' ')} @${labelOf(phrase)}` : null;
+  if (!pieces) return null;
+  const own = [];
+  if (Number.isFinite(tune.boost)) own.push(`:${tune.boost}`);
+  if (Number.isFinite(tune.threshold)) own.push(`#${tune.threshold}`);
+  return `${[...pieces, ...own].join(' ')} @${labelOf(phrase)}`;
 }
 
-/** The keywords file text for these phrases, and which phrases made it in (the ones that could be split). */
-function keywordsText(phrases, vocab = DEFAULT_VOCAB) {
+/**
+ * The keywords file text for these phrases, and which phrases made it in (the ones that could be split). `tune`:
+ * { one, many } is a { boost, threshold } for the one-word phrases and for the longer ones.
+ */
+function keywordsText(phrases, vocab = DEFAULT_VOCAB, tune = {}) {
   const kept = [];
   let text = '';
   for (const phrase of phrases) {
-    const line = keywordLine(phrase, vocab);
+    const line = keywordLine(phrase, vocab, (phrase.trim().split(/\s+/).length === 1 ? tune.one : tune.many) || {});
     if (!line) continue;
     kept.push(phrase);
     text += `${line}\n`;

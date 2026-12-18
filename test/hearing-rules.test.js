@@ -10,6 +10,8 @@ const MS = 16; // samples per millisecond at 16 kHz
 test('the tuned numbers are the measured ones', () => {
   assert.deepStrictEqual(rules.WAKE_KWS, { threshold: 0.1, score: 2.5, trailingBlanks: 1, maxActivePaths: 4 });
   assert.strictEqual(rules.WAKE_QUIET_BEFORE_MS, 500);
+  assert.strictEqual(rules.WAKE_ONE_WORD_RUN_MS, 500);
+  assert.deepStrictEqual(rules.WAKE_ONE_WORD, { boost: 0.7, threshold: 0.3 });
   assert.strictEqual(rules.FOLLOW_WINDOW_MS, 700);
   assert.deepStrictEqual(rules.VAD, { threshold: 0.5, minSilence: 0.064, minSpeech: 0.1, window: 512 });
   assert.strictEqual(rules.FOLLOW_AFTER_MS, 300);
@@ -24,31 +26,45 @@ test('a phrase and its label map both ways', () => {
 
 test('a spot of a two-word phrase wakes, wherever the speech was before it', () => {
   const spot = { keyword: 'hey_buddy', startSample: 20000, endSample: 30000 };
-  const talkedBefore = () => true;
+  const talkedBefore = () => 5000;
   assert.deepStrictEqual(wakeFromSpot(spot, ['hey buddy', 'buddy'], talkedBefore), {
     phrase: 'hey buddy', fromSample: 30000, phraseFrom: 20000, phraseTo: 30000,
   });
 });
 
 test('a spot of an unknown label is ignored', () => {
-  assert.strictEqual(wakeFromSpot({ keyword: 'hey_max', startSample: 0, endSample: 1 }, ['hey buddy'], () => false), null);
-  assert.strictEqual(wakeFromSpot({ keyword: '', startSample: 0, endSample: 1 }, ['hey buddy'], () => false), null);
+  assert.strictEqual(wakeFromSpot({ keyword: 'hey_max', startSample: 0, endSample: 1 }, ['hey buddy'], () => null), null);
+  assert.strictEqual(wakeFromSpot({ keyword: '', startSample: 0, endSample: 1 }, ['hey buddy'], () => null), null);
 });
 
-test('a one-word phrase counts only after quiet: it asks about the 500 ms before its start', () => {
+test('a one-word phrase counts only when its voice run is about one word long', () => {
   const asked = [];
-  const quiet = (from, to) => { asked.push([from, to]); return false; };
-  const spot = { keyword: 'buddy', startSample: 40000, endSample: 46000 };
-  const got = wakeFromSpot(spot, ['buddy'], quiet);
-  assert.strictEqual(got.phrase, 'buddy');
-  assert.deepStrictEqual(asked, [[40000 - 500 * MS, 40000]]);
-  assert.strictEqual(wakeFromSpot(spot, ['buddy'], () => true), null, 'speech came before it: "hello everybody"');
+  const run = (endSample, bridgeMs) => { asked.push([endSample, bridgeMs]); return 350; };
+  const spot = { keyword: 'max', startSample: 40000, endSample: 46000 };
+  const got = wakeFromSpot(spot, ['max'], run);
+  assert.strictEqual(got.phrase, 'max');
+  assert.deepStrictEqual(asked, [[46000, rules.WAKE_QUIET_BEFORE_MS]]);
+  assert.strictEqual(wakeFromSpot(spot, ['max'], () => 500).phrase, 'max', 'exactly the limit still counts');
+  assert.strictEqual(wakeFromSpot(spot, ['max'], () => 501), null, '"I am at max level": the word was said in a stretch of talk');
+  assert.strictEqual(wakeFromSpot(spot, ['max'], () => 1200), null, '"hello everybody"');
 });
 
-test('the quiet check does not look before the start of the audio', () => {
-  const asked = [];
-  wakeFromSpot({ keyword: 'buddy', startSample: 3000, endSample: 9000 }, ['buddy'], (from, to) => { asked.push([from, to]); return false; });
-  assert.deepStrictEqual(asked, [[0, 3000]]);
+test('a one-word phrase with no voice seen near it counts (nothing was said before it)', () => {
+  assert.strictEqual(wakeFromSpot({ keyword: 'max', startSample: 100, endSample: 900 }, ['max'], () => null).phrase, 'max');
+});
+
+test('the vad history gives the length of the voice run that ends at a sample, bridging short gaps', () => {
+  const h = createVadHistory(160000);
+  const add = (fromMs, toMs, speech) => { for (let t = fromMs; t < toMs; t += 32) h.add({ from: t * MS, to: (t + 32) * MS, speech }); };
+  add(0, 500, false);
+  add(500, 900, true); // "I'm at"
+  add(900, 1000, false); // a short gap
+  add(1000, 1350, true); // "max"
+  add(1350, 2000, false);
+  assert.strictEqual(h.runMsAt(1350 * MS, 500), 850, 'bridged: the run began at 500 ms');
+  assert.strictEqual(h.runMsAt(1350 * MS, 50), 350, 'a 50 ms bridge does not join the two words');
+  assert.strictEqual(h.runMsAt(1400 * MS, 500), 900, 'a spot a little after the last voice still belongs to it');
+  assert.strictEqual(h.runMsAt(450 * MS, 500), null, 'no voice before it in the last second');
 });
 
 test('the vad history answers speech in a range and since a sample', () => {
@@ -128,4 +144,13 @@ test('spotSpan: never before the start of the audio; no token times is a phrase 
   assert.deepStrictEqual(spotSpan(1000, [0.1, 5]), { startSample: 0, endSample: 0 });
   const span = spotSpan(48000, undefined);
   assert.strictEqual(span.endSample - span.startSample, 150 * MS);
+});
+
+test('wakeSpotPhrases: "hey <name>" and the bare name, "hey buddy" and "buddy"; a bare name only for a one-word name', () => {
+  const { wakeSpotPhrases } = rules;
+  assert.deepStrictEqual(wakeSpotPhrases('Max'), ['hey max', 'max', 'hey buddy', 'buddy']);
+  assert.deepStrictEqual(wakeSpotPhrases('Buddy'), ['hey buddy', 'buddy']);
+  assert.deepStrictEqual(wakeSpotPhrases('Zoë María'), ['hey zoe maria', 'hey buddy', 'buddy'], 'two words: no bare name, it would wake in a sentence');
+  assert.deepStrictEqual(wakeSpotPhrases('Hey Max'), ['hey max', 'max', 'hey buddy', 'buddy']);
+  assert.deepStrictEqual(wakeSpotPhrases(''), ['hey buddy', 'buddy']);
 });

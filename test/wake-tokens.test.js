@@ -37,3 +37,15 @@ test('another vocabulary can be passed in', () => {
   assert.deepStrictEqual(piecesOf('ab', vocab), ['▁A', 'B']);
   assert.strictEqual(piecesOf('z', vocab), null);
 });
+
+test('a keyword line may carry its own boost and threshold, before the label', () => {
+  assert.strictEqual(keywordLine('max', undefined, { boost: 2, threshold: 0.08 }), '▁MA X :2 #0.08 @max');
+  assert.strictEqual(keywordLine('max', undefined, { boost: 2 }), '▁MA X :2 @max');
+  assert.strictEqual(keywordLine('max', undefined, {}), '▁MA X @max');
+});
+
+test('keywordsText applies the tuning by the number of words in the phrase', () => {
+  const tune = { one: { boost: 2, threshold: 0.08 } };
+  const { text } = keywordsText(['hey max', 'max'], undefined, tune);
+  assert.strictEqual(text, '▁HE Y ▁MA X @hey_max\n▁MA X :2 #0.08 @max\n');
+});

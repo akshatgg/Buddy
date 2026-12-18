@@ -39,6 +39,8 @@ const VOICE_LINES = {
   didntCatch: "I didn't catch that.", // the words after "Hey <name>" came back empty: shown, not said
   didntSend: "I didn't send it.",
   didntCall: "I didn't call.",
+  doOnScreen: 'Should I do that on the screen?', // asked aloud before a screen job that came from words heard without the wake word
+  okay: 'Okay.',
 };
 
 /** The words said, lower case, punctuation gone, a word not made out ([unk], <unk>) kept as 'unk', each as the lists write it. */

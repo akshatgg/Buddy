@@ -90,7 +90,8 @@
       "open",
       "calls",
       "notifs",
-      "do"
+      "do",
+      "ignore"
     ],
     "limits": {
       "history": 6,

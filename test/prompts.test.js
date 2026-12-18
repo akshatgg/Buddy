@@ -604,3 +604,16 @@ test('chat prompt: a question is never a "do"; the second ask for a plain questi
   assert.match(asked.user, /plain question: answer it yourself with "answer"\. Never "do"\. It is Thursday, 18 December 2026 at 16:35 on their computer\./);
   assert.ok(!buildPrompt('chat', { message: 'hi' }).user.includes('plain question'));
 });
+
+test('chat prompt: words heard without the wake word may be side talk; only then is "ignore" offered, and it reads as nothing to show', () => {
+  const { buildPrompt, parseChat, KINDS } = require('../shared/prompts');
+  assert.ok(KINDS.includes('ignore'));
+  const heard = buildPrompt('chat', { message: 'yeah and then he said', heardWithoutName: true });
+  assert.match(heard.user, /heard without the wake word/);
+  assert.match(heard.user, /side talk|TV/);
+  assert.match(heard.user, /"kind": "ignore"/);
+  assert.ok(!buildPrompt('chat', { message: 'hi' }).user.includes('wake word'));
+  assert.ok(!buildPrompt('chat', { message: 'hi' }).system.includes('ignore'), 'the standing rules do not mention it: other apps never offer it');
+  const out = parseChat('{"kind":"ignore","say":"Sure!","text":"x","notes":["n"],"doIt":true,"send":true,"remember":["Your boss is X."],"again":true}');
+  assert.deepStrictEqual([out.kind, out.say, out.text, out.notes, out.doIt, out.send, out.remember, out.again], ['ignore', '', '', [], false, false, [], false]);
+});

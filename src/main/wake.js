@@ -398,7 +398,11 @@ function createWake({
         return;
       }
       const asked = Date.now();
-      const r = await actions.voice(said);
+      const r = await actions.voice(said, follow ? { follow: true } : undefined); // a follow-up has no wake word: Buddy checks it was meant for it
+      if (r && r.ignored) { // side talk: nothing was said or shown, and the window stays as it is
+        feel?.mood('idle');
+        return;
+      }
       timing('words -> answer', asked);
       if (r && r.busy) await tell(BUSY_LINE); // the chat got busy while the words were written down: its face stays as it is
       else conv = true; // answered: Buddy listens on for a while after it has spoken it

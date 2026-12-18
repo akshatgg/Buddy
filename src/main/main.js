@@ -259,7 +259,7 @@ async function start(options = {}) {
     ? createWake({
       store, ear, model: voiceModel, hearing, hearingModel, lock, microphone, power: { isOn: () => power.isOn() }, account, cloud, powerMonitor, myVoice,
       agent: { running: () => agentRunner?.running() === true, stop: (reason) => agentRunner?.stop(reason) },
-      actions: { transcribe: (...a) => actions.transcribe(...a), voice: (words) => actions.voice(words) }, talkBack: rawTalkBack,
+      actions: { transcribe: (...a) => actions.transcribe(...a), voice: (words, options) => actions.voice(words, options) }, talkBack: rawTalkBack,
       // Buddy's face for a wake (feelings.js) and its own lines in the speech bubble (bubble-window.js speak).
       feel: {
         listening: (on) => feelings.listening(on),

@@ -172,7 +172,7 @@ function createActions({
   function newChat(app = null) {
     return {
       app, items: [], nextId: 1, selection: '', notice: '', noticeFix: '', busy: false, talking: 0, lastPut: null, resumed: false, live: false,
-      quiet: false, quietAt: 0, jobFelt: false, spoken: false, asking: null, followUps: 0, run: 0, speaking: false, listening: false, cancelWait: null, waitingFor: null, saying: 0, epoch: 0,
+      quiet: false, quietAt: 0, jobFelt: false, spoken: false, follow: false, ignored: false, asking: null, followUps: 0, run: 0, speaking: false, listening: false, cancelWait: null, waitingFor: null, saying: 0, epoch: 0,
       lastMail: null,
     };
   }
@@ -506,6 +506,7 @@ function createActions({
     if (system === 'darwin' || (system === 'win32' && apps)) asked.canOpen = true; // the Mac and a PC with its app list open apps
     if (system === 'darwin') asked.canCall = true; // the Mac makes WhatsApp calls (a phone call says it can't)
     if (agent) asked.canDo = true; // the Mac runs jobs on this computer (the "do" kind)
+    if (c.follow) asked.heardWithoutName = true; // may be side talk or a TV: the AI may answer "ignore"
     if (mail) asked.canMail = true;
     if (mail && c.lastMail) asked.lastMail = c.lastMail;
     const sent = c.selection;
@@ -514,6 +515,7 @@ function createActions({
     let second = false; // whether the answer is to a second step
     let reply = await ask({ ...asked, ...selection, step: 1 });
     if (c !== chat) return false; // closed meanwhile: this answer belongs to a chat that is over
+    if (reply.kind === 'ignore') return ignoreWords(c, you);
     // A plain question is never a job on the screen ("what time is it" must not start the computer agent): the AI is
     // asked once more, for the answer itself; a "do" that still comes back is shown as the words it said.
     if (reply.kind === 'do' && isPlainQuestion(you.text)) {
@@ -567,6 +569,7 @@ function createActions({
       second = true;
     }
     c.busy = false; // the answer is in: what is left is Buddy's own work
+    if (reply.kind === 'ignore') return ignoreWords(c, you);
     if (reply.kind === 'box' || reply.kind === 'screen') return stop(c, 'not_found', "I couldn't find it. Select the text and ask me again.");
     // The selection went with this message: the next one goes without it, unless the person selects something again
     // (an opening meanwhile may have read a new one, which stays).
@@ -625,7 +628,7 @@ function createActions({
       && ((system === 'win32' && !(reply.kind === 'open' && apps)) || reply.kind === 'calls' || reply.kind === 'notifs' || (reply.kind === 'call' && reply.how === 'phone'))) {
       return elsewhere(c, reply);
     }
-    if (reply.kind === 'do') return startDo(c, reply);
+    if (reply.kind === 'do') return startJob(c, reply);
     if (reply.kind === 'open') return startOpen(c, reply);
     if (reply.kind === 'call') return startCall(c, reply); // a phone call took the elsewhere line above
     if (reply.kind === 'code') return startCode(c, reply);
@@ -697,7 +700,7 @@ function createActions({
   }
 
   /** The person's message. An empty one with text selected means "fix this". One at a time: the next waits. */
-  async function send(message, { spoken = false, followUp = false } = {}) {
+  async function send(message, { spoken = false, followUp = false, follow = false } = {}) {
     if (!powerOn()) throw new BuddyError('bad_request', 'Buddy is off.');
     const c = chat;
     // A job is running (the computer agent): words now answer what it waits on (a yes or no, the AI's question, "go
@@ -733,9 +736,15 @@ function createActions({
     if (c.cancelWait) c.cancelWait();
     c.spoken = spoken && Boolean(talkBack);
     c.followUps = followUp ? c.followUps + 1 : 0;
+    c.follow = follow; // heard with no wake word (conversation mode): maybe not meant for Buddy
+    c.ignored = false;
     const run = c.run;
     const you = add(c, { type: 'you', text });
     await talk(c, you);
+    if (c.ignored) { // not meant for Buddy: nothing is said or shown, and the person is not asked anything
+      c.ignored = false;
+      return { ignored: true };
+    }
     // Out loud after the answer is shown; the page's send has its answer meanwhile.
     if (c.spoken && c === chat) speakAnswer(c, you, run).catch((err) => console.warn('[buddy] voice:', err.message));
     return {};
@@ -972,7 +981,7 @@ function createActions({
         else add(c, { type: 'event', text: `✅ Opened ${site.name}`, buttons: [] });
         return true;
       }
-      if (found.kind === 'none' && agent && store.get('agentOn') !== false) return startDo(c, { say: '', text: `Open the app "${reply.app}".` });
+      if (found.kind === 'none' && agent && store.get('agentOn') !== false) return startJob(c, { say: '', text: `Open the app "${reply.app}".` });
       add(c, { type: 'buddy', say: '', text: found.line, notes: [], buttons: [] });
       return true;
     }
@@ -980,6 +989,52 @@ function createActions({
     const problem = await apps.open(app.path);
     if (problem) add(c, { type: 'buddy', say: '', text: `I couldn't open ${app.name}.`, notes: [], buttons: [] });
     else add(c, { type: 'event', text: `✅ Opened ${app.name}`, buttons: [] });
+    return true;
+  }
+
+  /**
+   * Words heard without the wake word that the AI says were not for Buddy: they leave no trace in the chat, Buddy says
+   * and shows nothing, and the caller (send) is told, so the listening window stays as it was.
+   */
+  function ignoreWords(c, you) {
+    if (!c.follow) { // only words heard without the wake word are ever offered "ignore": anything else is answered
+      add(c, { type: 'buddy', say: '', text: "I didn't understand that.", notes: [], buttons: [] });
+      return true;
+    }
+    const at = c.items.indexOf(you);
+    if (at !== -1) c.items.splice(at, 1);
+    c.ignored = true;
+    c.busy = false;
+    return false;
+  }
+
+  /**
+   * A screen job from words heard without the wake word could be side talk or a TV: Buddy asks aloud first and starts
+   * only on a spoken yes. A job after "Hey <name>" starts at once.
+   */
+  async function startJob(c, reply) {
+    if (!c.follow) return startDo(c, reply);
+    if (!c.spoken || !talkBack) return false; // nothing to ask aloud with: never started by itself
+    const epoch = c.epoch;
+    const line = VOICE_LINES.doOnScreen;
+    add(c, { type: 'buddy', say: line, text: '', notes: [], buttons: [], said: true });
+    push(c);
+    await speak(c, line);
+    if (c !== chat || c.epoch !== epoch) return false;
+    let heard;
+    ui.listening?.(true, 'ear'); // the buddy's listening face; 'ear': not the panel's own 🎤
+    try {
+      heard = await talkBack.hear('do');
+    } catch {
+      heard = 'no';
+    } finally {
+      ui.listening?.(false, 'ear');
+    }
+    if (c !== chat || c.epoch !== epoch) return false;
+    if (heard === 'yes') return startDo(c, reply);
+    add(c, { type: 'buddy', say: VOICE_LINES.okay, text: '', notes: [], buttons: [], said: true });
+    push(c);
+    await speak(c, VOICE_LINES.okay);
     return true;
   }
 
@@ -1474,10 +1529,10 @@ function createActions({
    * speech bubble, and opening the panel shows it. A chat that is still answering is not interrupted: the words are not sent, and
    * `{ busy: true }` says so, so that Buddy can tell the person (wake.js).
    */
-  async function sayToBuddy(words) {
+  async function sayToBuddy(words, { follow = false } = {}) {
     if (!ui.isPanelVisible()) await open({ show: false }); // not shown: the answer goes in the speech bubble
     if (chat.busy) return { busy: true };
-    return send(words, { spoken: true });
+    return send(words, { spoken: true, follow });
   }
 
   /**

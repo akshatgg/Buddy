@@ -40,7 +40,7 @@ function setup(t, { name = 'Rahul', wakeOn = true, mic = 'granted', modelReady =
   const state = { mic, locked, signedIn, buddyOn: true, busy: false, asleepNow: false };
   const changes = [];
   const powerMonitor = new EventEmitter();
-  const actions = { transcribe: async () => ({ text: 'call mom' }), voice: async (words) => { log.push(['voice', words]); return voiceResult; } };
+  const actions = { transcribe: async () => ({ text: 'call mom' }), voice: async (words, options) => { log.push(['voice', words]); if (options) log.push(['voice-options', options]); return typeof voiceResult === 'function' ? voiceResult(words, options) : voiceResult; } };
   const model = { ready: () => modelReady, missing: () => new Set(missing), ensure };
   const lock = { locked: () => state.locked };
   const mv = myVoice;
@@ -970,6 +970,32 @@ test('conversation: a stop phrase ends it, and Buddy says nothing', async (t) =>
     assert.deepStrictEqual(follows(s), [true, false], `${said}: it stays over`);
     assert.deepStrictEqual(faces(s).at(-1), false);
   }
+});
+
+test('conversation: a follow-up is marked as heard without the wake word; a request after the wake word is not', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'voice-options'), [], 'a request after the wake word: no mark');
+  t.mock.timers.tick(FOLLOW.settleMs);
+  await s.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'voice-options'), [['voice-options', { follow: true }]]);
+});
+
+test('conversation: a follow-up the chat ignores (side talk) leaves no sound, no face, and the listening window as it was', async (t) => {
+  const s = setup(t, { hearing: fakeHearing(), voiceResult: (words, options) => (options?.follow ? { ignored: true } : {}) });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  await s.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(s.talk.said, []);
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'bubble'), []);
+  assert.strictEqual(s.log.filter((l) => l[0] === 'mood').at(-1)[1], 'idle');
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(s), [true, false, true], 'the window opens again: the conversation is not over');
+  // The next follow-up is still a request.
+  await s.handlers.request(FOLLOW_REQ);
+  assert.strictEqual(voices(s).length, 3);
 });
 
 test('conversation: nothing made out in a follow-up request is silent, no "I didn\'t catch that", and the window goes on', async (t) => {

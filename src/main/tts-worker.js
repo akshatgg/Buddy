@@ -112,7 +112,13 @@ function createTtsWorker({ load, post, tick = () => new Promise((resolve) => set
         post({ type: 'error', what: 'load', job: m.job });
         return;
       }
-      queue.push({ job: m.job, chunks: m.chunks, sid: m.sid, speed });
+      const item = { job: m.job, chunks: m.chunks, sid: m.sid, speed, low: m.low === true };
+      if (item.low) queue.push(item);
+      else { // the person's lines go before the low-priority ones
+        const at = queue.findIndex((q) => q.low);
+        if (at === -1) queue.push(item);
+        else queue.splice(at, 0, item);
+      }
       run();
     },
   };

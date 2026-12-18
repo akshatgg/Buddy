@@ -241,3 +241,64 @@ test('a worker that cannot be forked is a failure of that line, and counts', () 
   assert.strictEqual(tts.speak({ chunks: ['a'], sid: 3 }, handlers()), null);
   assert.strictEqual(tts.available(), false, 'twice in a minute');
 });
+
+test('the give-up says why: "load" when a worker could not load the model, else "crash"', () => {
+  const a = setup();
+  const why = [];
+  a.tts.onGiveUp((reason) => why.push(reason));
+  a.tts.warm();
+  a.send(a.kid(), { type: 'error', what: 'load' });
+  a.advance(1000);
+  a.send(a.kid(), { type: 'error', what: 'load' });
+  const b = setup();
+  b.tts.onGiveUp((reason) => why.push(reason));
+  b.tts.warm();
+  b.crash(b.kid());
+  b.advance(1000);
+  b.crash(b.kid());
+  assert.deepStrictEqual(why, ['load', 'crash']);
+});
+
+test('reset() takes back a give-up (a model that was fetched again)', () => {
+  const s = setup();
+  s.tts.warm();
+  s.crash(s.kid());
+  s.advance(1000);
+  s.crash(s.kid());
+  assert.strictEqual(s.tts.available(), false);
+  s.tts.reset();
+  assert.strictEqual(s.tts.available(), true);
+  s.tts.warm();
+  assert.strictEqual(s.kids.length, 3);
+});
+
+test('newId() gives line numbers that never clash with the worker\'s lines', () => {
+  const s = setup();
+  const a = s.tts.newId();
+  const job = s.tts.speak({ chunks: ['a'], sid: 3 }, handlers());
+  assert.ok(job.id > a);
+  assert.ok(s.tts.newId() > job.id);
+});
+
+test('busy() is true while a line of the person\'s waits; low-priority lines (filling the cache) are not busy, and Buddy stop does not cancel them', () => {
+  const s = setup();
+  assert.strictEqual(s.tts.busy(), false);
+  const low = s.tts.speak({ chunks: ['Yes?'], sid: 3, low: true }, handlers());
+  assert.strictEqual(s.tts.busy(), false);
+  assert.strictEqual(s.kid().says[0].low, true);
+  const real = s.tts.speak({ chunks: ['hello'], sid: 3 }, handlers());
+  assert.strictEqual(s.tts.busy(), true);
+  s.tts.cancelAll();
+  assert.deepStrictEqual(s.kid().says.filter((m) => m.type === 'cancel').map((m) => m.job), [real.id]);
+  s.send(s.kid(), { type: 'done', job: low.id });
+});
+
+test('onReady() tells when a worker has loaded its model', () => {
+  const s = setup();
+  let told = 0;
+  s.tts.onReady(() => { told += 1; });
+  s.tts.warm();
+  assert.strictEqual(told, 0);
+  s.send(s.kid(), { type: 'ready', ms: 10, sampleRate: 24000 });
+  assert.strictEqual(told, 1);
+});

@@ -32,6 +32,9 @@ function createTts({
   let nextJob = 1;
   const jobs = new Map(); // id -> handlers
   const giveUpListeners = [];
+  const readyListeners = [];
+  const low = new Set(); // lines of low priority (filling the cache of Buddy's fixed lines): not the person's, so Buddy stop leaves them
+  let sawLoad = false; // a worker said it could not load the model, since the last good run
 
   function armIdle() {
     clearTimer(idleTimer);
@@ -60,6 +63,7 @@ function createTts({
   function failAll(what) {
     for (const [id, h] of [...jobs]) {
       jobs.delete(id);
+      low.delete(id);
       try { h.onError?.(what); } catch { /* the handler's own trouble */ }
     }
   }
@@ -72,6 +76,7 @@ function createTts({
     const at = now();
     const soon = lastFailure !== null && at - lastFailure < giveUpMs;
     lastFailure = at;
+    sawLoad = (soon && sawLoad) || what === 'load';
     if (soon) {
       give();
       return;
@@ -83,7 +88,7 @@ function createTts({
     if (gaveUp) return;
     gaveUp = true;
     wanted = false;
-    for (const fn of giveUpListeners) fn();
+    for (const fn of giveUpListeners) fn(sawLoad ? 'load' : 'crash');
   }
 
   function launch() {
@@ -109,6 +114,7 @@ function createTts({
       if (m.type === 'ready') {
         loaded = true;
         loadMs = m.ms;
+        for (const fn of readyListeners) { try { fn(); } catch { /* the listener's own trouble */ } }
         clearTimer(loadTimer);
         loadTimer = null;
       } else if (m.type === 'error' && m.what === 'load') {
@@ -117,6 +123,7 @@ function createTts({
         const h = jobs.get(m.job);
         if (h) {
           jobs.delete(m.job);
+          low.delete(m.job);
           h.onError?.(m.what);
         }
       } else if (m.type === 'pcm') {
@@ -125,6 +132,7 @@ function createTts({
         const h = jobs.get(m.job);
         if (h) {
           jobs.delete(m.job);
+          low.delete(m.job);
           h.onDone?.();
         }
       }
@@ -159,24 +167,27 @@ function createTts({
      * `h.onError(what)` if the line fails ('generate', 'load', 'crashed', 'closed'). Returns { id, cancel() }, or null when there
      * is no worker to ask (no model, given up, could not be started): the caller speaks otherwise.
      */
-    speak({ chunks, sid, speed = 1 }, h = {}) {
+    speak({ chunks, sid, speed = 1, low: isLow = false }, h = {}) {
       if (gaveUp || !model.ready()) return null;
       wanted = true;
       const kid = launch();
       if (!kid) return null;
       const id = nextJob++;
       jobs.set(id, h);
+      if (isLow) low.add(id);
       armIdle();
       try {
-        kid.postMessage({ type: 'speak', job: id, chunks, sid, speed });
+        kid.postMessage({ type: 'speak', job: id, chunks, sid, speed, ...(isLow ? { low: true } : {}) });
       } catch {
         jobs.delete(id);
+        low.delete(id);
         return null;
       }
       return {
         id,
         cancel() {
           if (!jobs.delete(id)) return;
+          low.delete(id);
           try { child?.postMessage({ type: 'cancel', job: id }); } catch { /* the worker is gone */ }
         },
       };
@@ -184,12 +195,25 @@ function createTts({
     /** Cancels every line (Buddy stop). */
     cancelAll() {
       for (const id of [...jobs.keys()]) {
+        if (low.has(id)) continue;
         jobs.delete(id);
         try { child?.postMessage({ type: 'cancel', job: id }); } catch { /* the worker is gone */ }
       }
     },
-    /** `fn()` once, when the worker is given up for this run. */
+    /** A line number that is never one of the worker's: for sound that does not come from it (the cache). */
+    newId: () => nextJob++,
+    /** True while a line of the person's is being made or waits (not the cache's). */
+    busy: () => [...jobs.keys()].some((id) => !low.has(id)),
+    /** Takes back a give-up: the model was fetched again. */
+    reset() {
+      gaveUp = false;
+      lastFailure = null;
+      sawLoad = false;
+    },
+    /** `fn(reason)` once, when the worker is given up for this run: 'load' (the model would not load) or 'crash'. */
     onGiveUp: (fn) => { giveUpListeners.push(fn); },
+    /** `fn()` each time a worker has loaded its model. */
+    onReady: (fn) => { readyListeners.push(fn); },
     /** Ends the worker (Buddy quits, the natural voice is switched off). */
     close() {
       wanted = false;

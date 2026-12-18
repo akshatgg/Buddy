@@ -182,3 +182,14 @@ test('a speed left out is normal speed', async () => {
   await until(() => out.some((m) => m.type === 'done'));
   assert.strictEqual(engine.calls[0].speed, 1);
 });
+
+test('a low-priority line (filling the cache) waits behind the person\'s lines, however it came', async () => {
+  const { worker, out } = setup();
+  worker.start();
+  worker.message({ type: 'speak', job: 1, chunks: ['first'], sid: 3, speed: 1 }); // starts at once
+  worker.message({ type: 'speak', job: 2, chunks: ['low a'], sid: 3, speed: 1, low: true });
+  worker.message({ type: 'speak', job: 3, chunks: ['low b'], sid: 3, speed: 1, low: true });
+  worker.message({ type: 'speak', job: 4, chunks: ['real'], sid: 3, speed: 1 });
+  await until(() => out.filter((m) => m.type === 'done').length === 4);
+  assert.deepStrictEqual(out.filter((m) => m.type === 'done').map((m) => m.job), [1, 4, 2, 3]);
+});

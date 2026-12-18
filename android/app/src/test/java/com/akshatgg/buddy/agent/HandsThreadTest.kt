@@ -21,7 +21,8 @@ class HandsThreadTest {
         val caller = Thread.currentThread()
         val on = hands.run { Thread.currentThread() }
         assertTrue(on !== caller)
-        assertEquals("buddy-hands-test", on.name)
+        // With coroutine debugging on (as on CI) the name gets " @coroutine#N" added.
+        assertTrue(on.name.startsWith("buddy-hands-test"))
         hands.close()
     }
 

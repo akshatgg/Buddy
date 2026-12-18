@@ -741,18 +741,46 @@ test('with the hearing worker: the keyword spotter listens, for every name, even
   assert.strictEqual(s.data.wakeOn, true, 'and its failure does not switch Wake off');
 });
 
-test('the worker listens only while the loop does: it stops with the switch, the lock and a turn', (t) => {
+test('the worker stays up through a spoken turn and the panel\'s listening (loading it takes a second); it goes with the switch, the lock, sleep and sign-out', (t) => {
   const hearing = fakeHearing();
   const s = setup(t, { hearing });
   s.wake.refresh();
   assert.strictEqual(hearing.stopped, 0);
   s.wake.turn(true);
-  assert.strictEqual(hearing.stopped, 1);
+  assert.strictEqual(s.last('wake')[1], null, 'the page is told to pause');
+  s.wake.panelListening(true);
   s.wake.turn(false);
-  assert.strictEqual(hearing.started.length, 2, 'told again when the loop resumes');
+  s.wake.panelListening(false);
+  assert.strictEqual(hearing.stopped, 0, 'but the worker was never stopped');
+  assert.strictEqual(s.last('wake')[1].phrases[0], 'hey rahul');
+  s.powerMonitor.emit('lock-screen');
+  assert.strictEqual(hearing.stopped, 1);
+  s.powerMonitor.emit('unlock-screen');
+  assert.strictEqual(hearing.started.at(-1), keywordsText(['hey rahul', 'hey buddy']).text);
+  s.powerMonitor.emit('suspend');
+  assert.strictEqual(hearing.stopped, 2);
+  s.powerMonitor.emit('resume');
+  s.state.signedIn = false;
+  s.wake.refresh();
+  assert.strictEqual(hearing.stopped, 3);
+  s.state.signedIn = true;
+  s.wake.refresh();
   s.data.wakeOn = false;
   s.wake.refresh();
-  assert.strictEqual(hearing.stopped, 2);
+  assert.strictEqual(hearing.stopped, 4);
+});
+
+test('with the spotter, nameHeard is true only when the name\'s phrase made it into the keywords (any letters can; Buddy itself is no extra name)', (t) => {
+  const hearing = fakeHearing();
+  const s = setup(t, { name: 'Zo\u00eb Mar\u00eda', missing: ['zoe'], hearing });
+  s.wake.refresh();
+  assert.deepStrictEqual(s.last('wake')[1].phrases, ['hey zoe maria', 'hey buddy']);
+  assert.strictEqual(s.wake.nameHeard(), true);
+  assert.strictEqual(s.wake.state().hint, undefined);
+  assert.strictEqual(s.wake.nameHeard('Buddy'), false);
+  assert.strictEqual(s.wake.nameHeard('Rahul'), true);
+  hearing.on = false;
+  assert.strictEqual(s.wake.nameHeard('Zoe'), false, 'Vosk lacks the word again');
 });
 
 test('the same phrases again do not send the page a new wake', (t) => {
@@ -785,7 +813,7 @@ test('the worker given up, or one that cannot start: Vosk listens as it always d
   const bad = setup(t, { name: 'Aarav', missing: ['aarav'], hearing: fakeHearing({ startOk: false }) });
   bad.wake.refresh();
   assert.deepStrictEqual(bad.last('wake')[1].phrases, ['hey buddy'], 'Vosk\'s rules again: the name it cannot hear is left out');
-  assert.ok(await Promise.resolve(true));
+  assert.strictEqual(bad.wake.state().on, true);
 });
 
 test('with Vosk ready and the worker given up, the loop goes on with Vosk at once', (t) => {

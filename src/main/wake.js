@@ -65,7 +65,14 @@ function createWake({
   // The spotter splits any name into word pieces, so it can hear every one; Vosk's grammar only knows the words in its model.
   const hearingOn = () => Boolean(hearing && hearing.available());
   const phrasesFor = (spotter) => wakePhrases(name(), spotter ? [] : [...model.missing()]);
-  const nameHeard = () => wakeNameHeard(name(), hearingOn() ? [] : [...model.missing()]); // "Hey <name>" wakes it too, not only "Hey Buddy"
+  // Whether "Hey <name>" wakes it too. The spotter hears any name its word-piece vocabulary can write (a name with a letter it
+  // lacks is left out of the keywords); Vosk hears the names its model knows.
+  const nameHeardFor = (n) => {
+    if (!hearingOn()) return wakeNameHeard(n, [...model.missing()]);
+    const list = wakePhrases(n, []);
+    return list.length > 1 && keywordsText(list).kept.includes(list[0]);
+  };
+  const nameHeard = () => nameHeardFor(name());
   // A name the model can't hear (not Buddy itself): only a hint, "Hey Buddy" still works.
   const nameHint = () => name() !== '' && wakePhrase(name()) !== 'hey buddy' && !nameHeard();
   const signedIn = () => account.isSignedIn();
@@ -124,17 +131,22 @@ function createWake({
     const i = inputs();
     let want = null;
     let spotter = false; // the keyword spotter listens (else Vosk)
-    if (shouldListen(i)) {
-      if (hearingOn()) {
-        const keywords = keywordsText(clipping ? [clipping.phrase] : phrasesFor(true));
-        if (keywords.kept.length && hearing.start(keywords.text)) {
-          want = keywords.kept;
-          spotter = true;
-        }
-      }
-      if (!spotter) want = clipping ? [clipping.phrase] : phrasesFor(false);
+    // The worker takes about a second to load, so it stays up through a spoken turn and the panel's listening (the page just
+    // pauses) and goes only when the loop could not listen anyway: Buddy off, locked, asleep, signed out, no microphone, no switch.
+    let keywords = null;
+    if (hearingOn() && shouldListen({ ...i, panelListening: false, turn: false })) {
+      keywords = keywordsText(clipping ? [clipping.phrase] : phrasesFor(true));
+      if (!keywords.kept.length || !hearing.start(keywords.text)) keywords = null;
     }
-    if (!spotter) hearing?.stop(); // the worker holds about 30 MB: only while it listens
+    if (!keywords) hearing?.stop(); // the worker holds about 30 MB
+    if (shouldListen(i)) {
+      if (keywords) {
+        want = keywords.kept;
+        spotter = true;
+      } else {
+        want = clipping ? [clipping.phrase] : phrasesFor(false);
+      }
+    }
     // The window stays through every pause, sleep too: waking from sleep must not send the 37 MB model to a new page.
     ear.keep(Boolean(want || (i.wakeOn && i.signedIn && i.mic === 'granted' && i.modelReady)));
     const key = want ? `${spotter ? 'kws' : 'vosk'}:${want.join('|')}` : null;
@@ -321,7 +333,7 @@ function createWake({
   return {
     refresh,
     /** Whether "Hey <name>" wakes it besides "Hey Buddy" (for the copy in Settings). */
-    nameHeard: (n) => wakeNameHeard(n ?? name(), hearingOn() ? [] : [...model.missing()]),
+    nameHeard: (n) => nameHeardFor(n ?? name()),
     panelListening(on) {
       panel = Boolean(on);
       apply();

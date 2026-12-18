@@ -192,13 +192,15 @@ test('pcm before start is ignored; samples may come as an ArrayBuffer; a bad mes
   ears.handle(null);
   ears.handle({ type: 'nonsense' });
   ears.handle({ type: 'pcm', from: 'x', samples: 5 });
-  assert.ok(true);
+  assert.strictEqual(log.streams[0].fed, 1024, 'nothing of the bad ones was fed');
+  assert.deepStrictEqual(posted.map((m) => m.type), ['vad'], 'and nothing was answered for them');
+  assert.strictEqual(log.streams.length, 1);
 });
 
-test('the worker never writes anything of what it hears', (t) => {
+test('the worker never writes anything of what it hears', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'hearing-worker.js'), 'utf8');
   assert.ok(!/console\./.test(src), 'no console output');
-  assert.ok(t);
+  assert.ok(!/process\.std(out|err)/.test(src), 'no raw output either');
 });
 
 // The real thing: sherpa-onnx in plain Node over speech made by the Mac's voices. Needs BUDDY_HEARING_MODEL_DIR and `say`.

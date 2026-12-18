@@ -139,15 +139,36 @@ test('an error answer (the model would not load) counts as a crash: the worker i
   assert.strictEqual(forks.length, 2);
 });
 
-test('a fork that throws is a failure too', (t) => {
+test('a fork that throws is a failure too: nothing runs, it is given up, and onFail says so', () => {
   const throwing = createHearing({
     fork: () => { throw new Error('no process'); },
     MessageChannelMain: class {},
     model: { ready: () => true, paths: () => PATHS },
   });
+  const failed = [];
+  throwing.onFail(() => failed.push(1));
   assert.strictEqual(throwing.start('k'), false);
   assert.strictEqual(throwing.running(), false);
-  assert.ok(t);
+  assert.strictEqual(throwing.available(), false);
+  assert.deepStrictEqual(failed, [1]);
+});
+
+test('broken(): the page says the port is dead; the worker is ended and started again, and a second time within a minute gives up', (t) => {
+  const { hearing, children, forks, tick } = setup(t);
+  let restarts = 0;
+  hearing.onRestart(() => { restarts += 1; });
+  hearing.broken();
+  assert.strictEqual(forks.length, 0, 'nothing wanted, nothing to break');
+  hearing.start('keys');
+  hearing.broken();
+  assert.strictEqual(children[0].killed, true);
+  assert.strictEqual(forks.length, 2);
+  assert.strictEqual(children[1].sent[0][0].keywords, 'keys');
+  assert.strictEqual(restarts, 1);
+  tick(5000);
+  hearing.broken();
+  assert.strictEqual(hearing.available(), false);
+  assert.strictEqual(forks.length, 2);
 });
 
 test('messages from an old worker are ignored', (t) => {

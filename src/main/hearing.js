@@ -102,6 +102,10 @@ function createHearing({ fork, MessageChannelMain, model, now = Date.now }) {
         try { old.kill(); } catch { /* already gone */ }
       }
     },
+    /** The page heard nothing from its port (the worker is stuck or gone): the same as a crash. */
+    broken() {
+      if (child) failed(child);
+    },
     /** A new channel to the worker: the page gets this end (null when there is no worker), the worker the other. */
     portForPage() {
       if (!child) return null;

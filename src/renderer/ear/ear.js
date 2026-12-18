@@ -504,7 +504,8 @@ async function hearingWake(args, run) {
     const from = keeper.total;
     const pcm = EarCore.toPcm16(chunk);
     keeper.add(pcm);
-    try { port.postMessage({ type: 'pcm', from, samples: pcm }, [pcm.buffer]); } catch { /* the worker's end is gone: main sends a new port */ }
+    // Copied, not transferred: main's end of the channel got null for a message with a transferred buffer.
+    try { port.postMessage({ type: 'pcm', from, samples: pcm }); } catch { /* the worker's end is gone: main sends a new port */ }
     if (request) feedRequest();
   };
 }

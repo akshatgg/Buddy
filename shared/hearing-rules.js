@@ -125,6 +125,11 @@ function createVadHistory(maxSamples) {
       }
       return Math.round((sample - onset) / SAMPLES_PER_MS);
     },
+    /** Where voice begins after `sample`: the start of the first voice window that ends after it (never before it), or null. */
+    speechOnsetSince(sample) {
+      const w = windows.find((x) => x.speech && x.to > sample);
+      return w ? Math.max(sample, w.from) : null;
+    },
     /** The windows (copies) that end after `sample`, oldest first. */
     windowsSince: (sample) => windows.filter((w) => w.to > sample).map((w) => ({ ...w })),
     /** The end of the newest window: how far the VAD has answered. */

@@ -17,7 +17,7 @@ const { shownName, SPELLING_HINT } = require('../wake');
 const { rankVoices, bestVoice, voiceLabel, shortName } = require('../voices');
 const { PROVIDER_ID: CLAUDE_ID, MODELS: CLAUDE_MODELS, MODEL_LABELS, GET_URL } = require('../claude/find');
 
-const SETTABLE = ['buddyId', 'buddyName', 'size', 'shortcut', 'provider', 'models', 'listenOnOpen', 'tagOn', 'agentOn', 'wakeOn', 'home', 'notchLook', 'voiceName', 'holdToTalkOn', 'holdKey'];
+const SETTABLE = ['buddyId', 'buddyName', 'size', 'shortcut', 'provider', 'models', 'listenOnOpen', 'tagOn', 'agentOn', 'wakeOn', 'wakeFollowOn', 'home', 'notchLook', 'voiceName', 'holdToTalkOn', 'holdKey'];
 // How the keys hold to talk can use are named to the person (the Mac's key caps; Windows' are in the Settings page).
 const HOLD_KEY_NAMES = { RightOption: 'Right ⌥', RightCommand: 'Right ⌘', RightControl: 'Right ⌃', Fn: 'fn' };
 const HOMES = ['notch', 'floating']; // where Buddy lives (src/main/home.js)
@@ -242,6 +242,9 @@ function registerSettingsIpc({
     if (Object.hasOwn(changes, 'wakeOn') && typeof changes.wakeOn !== 'boolean') {
       throw new BuddyError('bad_request', 'Listen for the name must be on or off.');
     }
+    if (Object.hasOwn(changes, 'wakeFollowOn') && typeof changes.wakeFollowOn !== 'boolean') {
+      throw new BuddyError('bad_request', 'Keep listening must be on or off.');
+    }
     if (Object.hasOwn(changes, 'holdToTalkOn') && typeof changes.holdToTalkOn !== 'boolean') {
       throw new BuddyError('bad_request', 'Hold to talk must be on or off.');
     }
@@ -287,7 +290,7 @@ function registerSettingsIpc({
     store.set(changes);
     if (Object.hasOwn(changes, 'holdToTalkOn') || Object.hasOwn(changes, 'holdKey')) holdToTalk?.refresh(); // the key watch listens for the new key, or none
     if (changes.wakeOn === false || Object.hasOwn(changes, 'buddyName')) myVoice?.cancel(); // a setup waits on the loop
-    if (Object.hasOwn(changes, 'wakeOn') || Object.hasOwn(changes, 'buddyName')) wake?.refresh(); // the ear listens, or not, for the new name
+    if (Object.hasOwn(changes, 'wakeOn') || Object.hasOwn(changes, 'wakeFollowOn') || Object.hasOwn(changes, 'buddyName')) wake?.refresh(); // the ear listens, or not, for the new name
     tagWatch?.refresh(); // "Fix where I type" turned on or off, or the buddy renamed: the tag's names follow
     if (changes.size && changes.size !== before.size) buddy.resize();
     if (changes.buddyId && changes.buddyId !== before.buddyId) buddy.reloadModel();

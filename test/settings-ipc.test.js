@@ -1472,6 +1472,19 @@ test('turning it on (or off) saves it and tells the ear', async () => {
   assert.ok(s.calls.slice(before).some((c) => c[0] === 'wakeRefresh'));
 });
 
+test('"Keep listening after I answer" is on by default, must be on or off, and saving it tells the ear', async () => {
+  const s = setup({ mic: 'granted' });
+  assert.strictEqual((await s.call('settings:get')).settings.wakeFollowOn, true);
+  for (const value of ['yes', 1, null]) {
+    assert.deepStrictEqual(await s.call('settings:set', { wakeFollowOn: value }), refused('bad_request', 'Keep listening must be on or off.'));
+  }
+  assert.strictEqual(s.store.get('wakeFollowOn'), true);
+  const before = s.calls.length;
+  assert.strictEqual((await s.call('settings:set', { wakeFollowOn: false })).ok, true);
+  assert.strictEqual(s.store.get('wakeFollowOn'), false);
+  assert.ok(s.calls.slice(before).some((c) => c[0] === 'wakeRefresh'));
+});
+
 test('turning it off needs no microphone and no sign-in', async () => {
   const s = setup({ signedIn: false, mic: 'denied', stored: { wakeOn: true } });
   assert.strictEqual((await s.call('settings:set', { wakeOn: false })).ok, true);

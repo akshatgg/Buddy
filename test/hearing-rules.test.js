@@ -172,3 +172,15 @@ test('isStopPhrase: the whole utterance is a goodbye (the name and filler words 
     assert.strictEqual(isStopPhrase(said, 'Max'), false, said);
   }
 });
+
+test('the vad history gives where voice began after a sample (not the voice that was already there)', () => {
+  const h = createVadHistory(160000);
+  const add = (fromMs, toMs, speech) => { for (let t = fromMs; t < toMs; t += 32) h.add({ from: t * MS, to: (t + 32) * MS, speech }); };
+  add(0, 300, true);
+  add(300, 800, false);
+  add(800, 1000, true);
+  assert.strictEqual(h.speechOnsetSince(0), 0);
+  assert.strictEqual(h.speechOnsetSince(400 * MS), 800 * MS);
+  assert.strictEqual(h.speechOnsetSince(900 * MS), 900 * MS, 'voice that goes on past the sample starts at the sample');
+  assert.strictEqual(h.speechOnsetSince(1100 * MS), null);
+});

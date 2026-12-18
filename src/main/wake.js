@@ -3,7 +3,7 @@
 const { BuddyError } = require('../../shared/errors');
 const { WAKE_FLOOR, REQUEST, WAKE_LINES, VOICE_LINES, wakePhrase, wakePhrases, wakeNameHeard } = require('../../shared/voice-words');
 const { keywordsText } = require('../../shared/wake-tokens');
-const { wakeSpotPhrases, WAKE_ONE_WORD } = require('../../shared/hearing-rules');
+const { wakeSpotPhrases, WAKE_ONE_WORD, FOLLOW, isStopPhrase } = require('../../shared/hearing-rules');
 
 /**
  * "Hey <name>" on the Mac: the ear window listens for the phrase all the time, on the device (nothing leaves the Mac before
@@ -58,11 +58,22 @@ function createWake({
   let testing = null; // { count, finish } while "Test it" runs
   let clipping = null; // { phrase, onClip } while "Only my voice" setup collects takes of the phrase (clips())
   let modelFailed = false;
+  // Conversation mode: after a wake-started request is answered (and Buddy has finished speaking) Buddy keeps listening for
+  // FOLLOW.windowMs, and a voice with no wake phrase is a request. `conv`: a conversation is on; `windowOpen`: the quiet after
+  // an answer, with the page listening for voice; `followSent`: what the page and the face were last told.
+  let conv = false;
+  let windowOpen = false;
+  let followSent = false;
+  let handling = 0; // requests being written down or answered (handle())
+  let settleTimer = null;
+  let windowTimer = null;
+  let spotting = false; // the keyword spotter is the one listening (only it sees voice with no phrase)
   let percent = 0; // the model download, while it runs
   const listeners = onChange ? [onChange] : [];
   const changed = () => { for (const fn of listeners) fn(stateOf()); }; // Settings follows the download and the switch live
 
   const name = () => String(store.get('buddyName') ?? '').trim();
+  const followEnabled = () => store.get('wakeFollowOn') !== false; // Settings: "Keep listening after I answer", on unless turned off
   // The spotter splits any name into word pieces, so it can hear every one; Vosk's grammar only knows the words in its model.
   const hearingOn = () => Boolean(hearing && hearing.available());
   const phrasesFor = (spotter) => (spotter ? wakeSpotPhrases(name()) : wakePhrases(name(), [...model.missing()]));
@@ -130,6 +141,13 @@ function createWake({
   /** Brings the ear page in line with the rules: it listens for the phrase, or it does not. */
   function apply() {
     const i = inputs();
+    // A lock, sleep, Buddy off, signing out or the switch off ends the conversation (a turn or the panel only pauses it).
+    if (conv && !shouldListen({ ...i, panelListening: false, turn: false })) {
+      conv = false;
+      windowOpen = false;
+      clearTimeout(settleTimer);
+      clearTimeout(windowTimer);
+    }
     let want = null;
     let spotter = false; // the keyword spotter listens (else Vosk)
     // The worker takes about a second to load, so it stays up through a spoken turn and the panel's listening (the page just
@@ -148,18 +166,29 @@ function createWake({
         want = clipping ? [clipping.phrase] : phrasesFor(false);
       }
     }
+    spotting = Boolean(keywords); // the worker is up (it stays through a turn: the page just pauses)
+    if (conv && windowOpen && (!spotting || !followEnabled())) { windowOpen = false; clearTimeout(windowTimer); } // only the spotter hears a voice with no phrase
     // The window stays through every pause, sleep too: waking from sleep must not send the 37 MB model to a new page.
     ear.keep(Boolean(want || (i.wakeOn && i.signedIn && i.mic === 'granted' && i.modelReady)));
+    // Told before the wake args: a loop that starts again with them has it in them.
+    const follow = Boolean(want && spotter && conv && windowOpen);
+    if (follow !== followSent) {
+      followSent = follow;
+      ear.follow?.(follow);
+      feel?.listening(follow); // Buddy's face listens while the window is open
+    }
     const key = want ? `${spotter ? 'kws' : 'vosk'}:${want.join('|')}` : null;
     if (key === sent) return;
     sent = key;
     if (want && myVoice?.on()) myVoice.warm?.(); // the first check should not wait for the engine to load
-    ear.wake(want ? { phrases: want, floor: WAKE_FLOOR, request: MAC_REQUEST, testOnly: testing !== null || clipping !== null } : null);
+    const testOnly = testing !== null || clipping !== null;
+    ear.wake(want ? { phrases: want, floor: WAKE_FLOOR, request: MAC_REQUEST, ...(spotter && followEnabled() && !testOnly ? { followCfg: FOLLOW } : {}), testOnly } : null);
     if (!want && !i.wakeOn && !turns) ear.close?.();
   }
 
   function refresh() {
     locked = Boolean(lock?.locked());
+    if (conv && !followEnabled()) endConversation();
     const i = inputs();
     if (i.wakeOn && i.signedIn && i.mic === 'granted') {
       if (!i.modelReady) getModel();
@@ -214,6 +243,7 @@ function createWake({
     // (a stop is safe for anyone to ask; spec §10). Nothing is written down.
     if (agent?.running()) {
       agent.stop('voice');
+      endConversation(); // a stopped job ends the conversation: back to waiting for the phrase
       return false;
     }
     // Only my voice: anyone else gets silence -- not transcribed, not sent anywhere, not even the busy line.
@@ -226,9 +256,58 @@ function createWake({
     return true;
   }
 
+  // ---- conversation mode ----
+  // Whether the quiet after an answer may open now: the spotter listens, nothing speaks, nothing is being answered, no job runs.
+  const canFollow = () => conv && followEnabled() && spotting && turns === 0 && !panel && !asking && handling === 0
+    && !busy() && !agent?.running() && awake() && shouldListen({ ...inputs(), turn: false });
+
+  function pauseFollow() {
+    windowOpen = false;
+    clearTimeout(settleTimer);
+    clearTimeout(windowTimer);
+    apply();
+  }
+
+  function endConversation() {
+    conv = false;
+    pauseFollow();
+  }
+
+  /** The window opens `delay` ms from now, if nothing speaks or is being answered by then. */
+  function scheduleFollow(delay) {
+    if (!conv) return;
+    clearTimeout(settleTimer);
+    const open = () => {
+      if (!canFollow() || windowOpen) return;
+      windowOpen = true;
+      clearTimeout(windowTimer);
+      windowTimer = setTimeout(endConversation, FOLLOW.windowMs); // 2 minutes with no voice: back to waiting for the phrase
+      apply();
+    };
+    if (delay <= 0) open();
+    else settleTimer = setTimeout(open, delay);
+  }
+
   async function onRequest(msg) {
     if (asking) return;
+    if (msg?.follow) return onFollowRequest(msg);
     if (await allowed(msg?.phrase)) await handle(msg && msg.audio, msg && msg.text);
+  }
+
+  // A voice with no wake phrase, in the quiet after an answer. Anything that is not clearly for Buddy is ignored without a word
+  // (no busy line, no "didn't catch that"): it was heard without being called. The quiet then goes on, up to its own end.
+  async function onFollowRequest(msg) {
+    if (!windowOpen || !conv || handling > 0) return; // a request from before the window closed
+    pauseFollow();
+    handling += 1;
+    try {
+      if (!awake() || busy() || turns > 0 || agent?.running() || clipping || testing || store.get('wakeOn') !== true) return;
+      if (!(await voiceAllows(msg.phrase))) return; // someone else: silence
+      await handle(msg.audio, msg.text, { follow: true });
+    } finally {
+      handling -= 1;
+      scheduleFollow(FOLLOW.settleMs);
+    }
   }
 
   // The phrase came with nothing after it: say "Yes?", then listen for the request the same way (the ear page leaves the
@@ -236,6 +315,7 @@ function createWake({
   async function onAsk(msg) {
     if (asking) return; // one "Yes?" at a time: a second wake while it runs is ignored, silently
     asking = true;
+    pauseFollow(); // the phrase was said in the quiet after an answer: this "Yes?" flow takes over
     try {
       if (!(await allowed(msg?.phrase))) return;
       const r = await askedAndHeard();
@@ -244,6 +324,7 @@ function createWake({
       console.warn('[buddy] wake:', err?.code || err?.message);
     } finally {
       asking = false;
+      scheduleFollow(FOLLOW.settleMs);
     }
   }
 
@@ -267,23 +348,36 @@ function createWake({
 
   // `early`: the words, when the ear page had them written down while the person paused (then there is no audio): they are
   // used as they are, once, and nothing is written down a second time.
-  async function handle(audio, early = null) {
+  async function handle(audio, early = null, { follow = false } = {}) {
     if (!audio && !early) return; // nothing said: stay quiet, the person just says "Hey <name>" again
     feel?.mood('thinking'); // written down, then answered (actions.js takes the face over from there)
+    if (!follow) { handling += 1; pauseFollow(); }
     try {
       const words = early ? String(early).trim() : String((await actions.transcribe(audio, 'audio/wav')).text ?? '').trim();
       if (!words) {
         feel?.mood('idle');
-        feel?.bubble(VOICE_LINES.didntCatch); // shown, not said: the person just says "Hey <name>" again
+        if (!follow) feel?.bubble(VOICE_LINES.didntCatch); // shown, not said: the person just says "Hey <name>" again
+        return;
+      }
+      // "Thanks", "bas karo": the conversation is over, and Buddy says nothing more.
+      if (follow && isStopPhrase(words, name())) {
+        feel?.mood('idle');
+        endConversation();
         return;
       }
       const r = await actions.voice(words);
       if (r && r.busy) await tell(BUSY_LINE); // the chat got busy while the words were written down: its face stays as it is
+      else conv = true; // answered: Buddy listens on for a while after it has spoken it
     } catch (err) {
       console.warn('[buddy] wake:', err?.code || err?.message);
       feel?.mood('sad');
       if (NO_INTERNET.includes(err?.code)) await tell(VOICE_LINES.noInternet);
       else if (err instanceof BuddyError && err.message) feel?.bubble(err.message); // any other error of ours, shown as the chat would
+    } finally {
+      if (!follow) {
+        handling -= 1;
+        scheduleFollow(FOLLOW.settleMs);
+      }
     }
   }
 
@@ -337,11 +431,15 @@ function createWake({
     nameHeard: (n) => nameHeardFor(n ?? name()),
     panelListening(on) {
       panel = Boolean(on);
+      if (panel) pauseFollow();
+      else scheduleFollow(FOLLOW.settleMs);
       apply();
     },
     /** A spoken turn (Buddy's say, hear or listen) begins or ends: the loop waits for it. */
     turn(on) {
       turns = Math.max(0, turns + (on ? 1 : -1));
+      if (turns > 0) pauseFollow();
+      else scheduleFollow(0); // Buddy has finished speaking (main waits a second after the last line: the echo guard)
       apply();
     },
     /**

@@ -22,14 +22,15 @@ test('shouldListen: only when every rule holds', () => {
   assert.strictEqual(shouldListen({ ...ALL, mic: 'not-determined' }), false);
 });
 
-function setup(t, { name = 'Rahul', wakeOn = true, mic = 'granted', modelReady = true, missing = [], locked = false, signedIn = true, ensure = () => Promise.resolve(), voiceResult = {}, myVoice = null, listenResult = { audio: 'AAAA' }, agent = null, hearing = null, hearingModel = null } = {}) {
+function setup(t, { name = 'Rahul', wakeOn = true, mic = 'granted', modelReady = true, missing = [], locked = false, signedIn = true, ensure = () => Promise.resolve(), voiceResult = {}, myVoice = null, listenResult = { audio: 'AAAA' }, agent = null, hearing = null, hearingModel = null, extraData = {} } = {}) {
   if (!t.mock.timers._on) { t.mock.timers.enable({ apis: ['setTimeout'] }); t.mock.timers._on = true; }
-  const data = { buddyName: name, wakeOn };
+  const data = { buddyName: name, wakeOn, ...extraData };
   const store = { get: (k) => data[k], set: (p) => Object.assign(data, p) };
   const log = [];
   const handlers = {};
   const ear = {
     keep: (on) => log.push(['keep', on]),
+    follow: (on) => log.push(['follow', on]),
     wake: (args) => log.push(['wake', args]),
     close: () => log.push(['close']),
     on: (event, fn) => { handlers[event] = fn; },
@@ -849,4 +850,245 @@ test('when the hearing model arrives the loop moves to the spotter', async (t) =
   assert.strictEqual(hearing.started.length, 0);
   await new Promise((resolve) => setImmediate(resolve));
   assert.strictEqual(hearing.started.length, 1);
+});
+
+
+// ---- conversation mode: "Keep listening after I answer" ----
+
+const { FOLLOW } = require('../shared/hearing-rules');
+const follows = (s) => s.log.filter((l) => l[0] === 'follow').map((l) => l[1]);
+const faces = (s) => s.log.filter((l) => l[0] === 'listening').map((l) => l[1]);
+const answered = (s) => s.handlers.request({ audio: 'AAAA', phrase: 'AAAA' }); // "Hey Buddy, call mom" in one go
+const voices = (s) => s.log.filter((l) => l[0] === 'voice').map((l) => l[1]);
+const FOLLOW_REQ = { audio: 'BBBB', phrase: 'CLIP', follow: true };
+
+test('conversation: after an answer with nothing spoken, the window opens after the settle time and the face listens', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  assert.deepStrictEqual(follows(s), [], 'not at once: the answer may be about to be spoken');
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(s), [true]);
+  assert.deepStrictEqual(faces(s).at(-1), true);
+  assert.deepStrictEqual(s.last('wake')[1].followCfg, FOLLOW, 'the page has the numbers');
+});
+
+test('conversation: an answer that is spoken opens the window when the speaking is over, not before', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  s.wake.turn(true); // the answer is spoken
+  t.mock.timers.tick(FOLLOW.settleMs + 1000);
+  assert.deepStrictEqual(follows(s), [], 'still speaking');
+  s.wake.turn(false);
+  assert.deepStrictEqual(follows(s), [true]);
+});
+
+test('conversation: a second turn while it speaks pauses the window; it opens again after', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  s.wake.turn(true);
+  assert.deepStrictEqual(follows(s), [true, false]);
+  s.wake.turn(false);
+  assert.deepStrictEqual(follows(s), [true, false, true]);
+});
+
+test('conversation: 2 minutes without a voice end it; Buddy goes back to waiting for the phrase', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  t.mock.timers.tick(FOLLOW.windowMs - 1);
+  assert.deepStrictEqual(follows(s), [true]);
+  t.mock.timers.tick(1);
+  assert.deepStrictEqual(follows(s), [true, false]);
+  assert.deepStrictEqual(faces(s).at(-1), false);
+  t.mock.timers.tick(FOLLOW.windowMs);
+  assert.deepStrictEqual(follows(s), [true, false], 'it does not open again by itself');
+});
+
+test('conversation: a follow-up request is answered, and the 2 minutes start again after that answer', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  t.mock.timers.tick(FOLLOW.windowMs - 5000); // 5 s from the end
+  await s.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(voices(s), ['call mom', 'call mom']);
+  assert.deepStrictEqual(follows(s), [true, false], 'paused while it is answered');
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(s), [true, false, true]);
+  t.mock.timers.tick(FOLLOW.windowMs - 1);
+  assert.deepStrictEqual(follows(s), [true, false, true], 'a full new window');
+  t.mock.timers.tick(1);
+  assert.deepStrictEqual(follows(s), [true, false, true, false]);
+});
+
+test('conversation: a stop phrase ends it, and Buddy says nothing', async (t) => {
+  for (const said of ['thanks', 'Bas karo', "that's all", 'ok bye']) {
+    const s = setup(t, { hearing: fakeHearing() });
+    s.wake.refresh();
+    await answered(s);
+    t.mock.timers.tick(FOLLOW.settleMs);
+    s.actions.transcribe = async () => ({ text: said });
+    await s.handlers.request(FOLLOW_REQ);
+    assert.deepStrictEqual(voices(s), ['call mom'], `${said}: nothing was sent to the chat`);
+    assert.deepStrictEqual(s.talk.said, [], `${said}: nothing said`);
+    assert.deepStrictEqual(follows(s), [true, false]);
+    t.mock.timers.tick(FOLLOW.settleMs + FOLLOW.windowMs);
+    assert.deepStrictEqual(follows(s), [true, false], `${said}: it stays over`);
+    assert.deepStrictEqual(faces(s).at(-1), false);
+  }
+});
+
+test('conversation: nothing made out in a follow-up request is silent, no "I didn\'t catch that", and the window goes on', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  s.actions.transcribe = async () => ({ text: '  ' });
+  await s.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'bubble'), []);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(s), [true, false, true]);
+});
+
+test('conversation: the switch is off, or no worker (Vosk listens): no window', async (t) => {
+  const off = setup(t, { hearing: fakeHearing(), extraData: { wakeFollowOn: false } });
+  off.wake.refresh();
+  await answered(off);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(off), []);
+  assert.strictEqual(off.last('wake')[1].followCfg, undefined);
+  const vosk = setup(t);
+  vosk.wake.refresh();
+  await answered(vosk);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(vosk), []);
+});
+
+test('conversation: a request that comes when no window is open (it closed meanwhile) is dropped', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await s.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(voices(s), []);
+});
+
+test('conversation: Only my voice: someone else in the quiet gets silence, and the quiet goes on', async (t) => {
+  const s = setup(t, { hearing: fakeHearing(), myVoice: { on: true, allow: (p) => p === 'ME' || p === 'CLIP-ME' } });
+  s.wake.refresh();
+  await s.handlers.request({ audio: 'AAAA', phrase: 'ME' });
+  t.mock.timers.tick(FOLLOW.settleMs);
+  await s.handlers.request({ ...FOLLOW_REQ, phrase: 'CLIP-THEM' });
+  assert.deepStrictEqual(voices(s), ['call mom'], 'not sent');
+  assert.deepStrictEqual(s.talk.said, [], 'not even a word');
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(s), [true, false, true]);
+  await s.handlers.request({ ...FOLLOW_REQ, phrase: 'CLIP-ME' });
+  assert.deepStrictEqual(voices(s), ['call mom', 'call mom']);
+});
+
+test('conversation: a busy chat or a running job: the follow-up request is ignored, and no job is stopped by it', async (t) => {
+  const stopped = [];
+  let running = false;
+  const s = setup(t, { hearing: fakeHearing(), agent: { running: () => running, stop: (why) => stopped.push(why) } });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  s.state.busy = true;
+  await s.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(s.talk.said, [], 'no busy line for a voice nobody called');
+  s.state.busy = false;
+  running = true;
+  await s.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(stopped, []);
+  assert.deepStrictEqual(voices(s), ['call mom']);
+});
+
+test('conversation: no window opens while a job runs; a wake that stops the job ends the conversation', async (t) => {
+  let running = true;
+  const stopped = [];
+  const s = setup(t, { hearing: fakeHearing(), agent: { running: () => running, stop: (why) => { stopped.push(why); running = false; } } });
+  s.wake.refresh();
+  await s.handlers.woke({ phrase: 'AAAA', asks: true });
+  assert.deepStrictEqual(stopped, ['voice']);
+  t.mock.timers.tick(FOLLOW.settleMs + FOLLOW.windowMs);
+  assert.deepStrictEqual(follows(s), []);
+});
+
+test('conversation: a lock, sleep, Buddy off or the switch off ends it; it does not come back', async (t) => {
+  for (const [off, on] of [['lock-screen', 'unlock-screen'], ['suspend', 'resume']]) {
+    const s = setup(t, { hearing: fakeHearing() });
+    s.wake.refresh();
+    await answered(s);
+    t.mock.timers.tick(FOLLOW.settleMs);
+    s.powerMonitor.emit(off);
+    assert.deepStrictEqual(follows(s), [true, false], off);
+    s.powerMonitor.emit(on);
+    t.mock.timers.tick(FOLLOW.settleMs + FOLLOW.windowMs);
+    assert.deepStrictEqual(follows(s), [true, false], `${on}: Buddy waits for the phrase`);
+  }
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  s.state.buddyOn = false;
+  s.wake.refresh();
+  s.state.buddyOn = true;
+  s.wake.refresh();
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(s), [true, false]);
+});
+
+test('conversation: turning the setting off in the middle of it ends it', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  s.data.wakeFollowOn = false;
+  s.wake.refresh();
+  assert.deepStrictEqual(follows(s), [true, false]);
+});
+
+test('conversation: the panel listening pauses it; done, it opens again', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  s.wake.panelListening(true);
+  assert.deepStrictEqual(follows(s), [true, false]);
+  s.wake.panelListening(false);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(s), [true, false, true]);
+});
+
+test('conversation: "Hey Buddy" in the quiet works as always: Yes?, the request, and the quiet comes again after', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  await s.handlers.woke(ASK);
+  assert.deepStrictEqual(order(s).slice(-3), ['say Yes?', 'call listen', 'voice']);
+  assert.deepStrictEqual(follows(s), [true, false]);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(s), [true, false, true]);
+});
+
+test('conversation: early writing down works in the quiet (the same checks as any request)', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(await s.handlers.early({ audio: 'UklG', phrase: 'CLIP' }), { ok: true, text: 'call mom' });
+});
+
+test('a wake that was not a conversation (the request failed to be heard) opens no window', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  s.actions.transcribe = async () => ({ text: '' });
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(s), []);
 });

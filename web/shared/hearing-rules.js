@@ -51,6 +51,30 @@ function wakeSpotPhrases(name) {
   return [...named, ...bare, 'hey buddy', 'buddy'];
 }
 
+// Conversation mode: after a wake-started turn ends Buddy keeps listening for FOLLOW.windowMs, and a voice with no wake phrase
+// is a request. The window restarts after every answer. A request heard this way waits quietMs (not the 1.5 s of one after the
+// phrase) before it ends, so a pause mid-sentence does not cut the person off. `nothingMs`: voice that never reaches 300 ms
+// is dropped after this long, unsent. `voiceClipMs`: how much of the request's start "Only my voice" checks. `preRollMs`: the
+// request's recording begins this long before the voice did. `wakeWithinMs`: a wake phrase spoken in the first this-long of a
+// follow-up request is a wake (its request starts after it). `settleMs`: quiet after an answer that said nothing before
+// the window opens (an answer that was spoken has its own wait, wake.turn).
+const FOLLOW = { windowMs: 120000, quietMs: 2000, nothingMs: 1500, maxMs: 30000, voiceClipMs: 1500, preRollMs: 300, wakeWithinMs: 1800, settleMs: 1200 };
+// A whole utterance that is only one of these (with the name, "ok", "so much" ... around it) ends the conversation, and Buddy says nothing.
+const STOP_PHRASES = ['bas', 'bas karo', 'bas ho gaya', 'stop', 'thats all', 'that is all', 'thank you', 'thanks', 'bye', 'bye bye', 'rehne do', 'rehne de'];
+const STOP_FILLER = new Set(['ok', 'okay', 'so', 'much', 'very', 'a', 'lot', 'ji', 'please', 'buddy', 'hey', 'then', 'now', 'for', 'everything', 'that']);
+
+/** Whether `text` is only a goodbye ("thanks", "bas karo", "ok bye"), said alone, so the conversation ends and Buddy stays quiet. */
+function isStopPhrase(text, name = '') {
+  const own = String(name || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+  const words = String(text || '').toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean)
+    .filter((w) => !own.includes(w));
+  if (!words.length) return false;
+  let rest = words.filter((w) => !STOP_FILLER.has(w) || w === 'that');
+  if (rest.join(' ') === 'thats all' || rest.join(' ') === 'that is all') return true;
+  rest = rest.filter((w) => w !== 'that');
+  return STOP_PHRASES.includes(rest.join(' '));
+}
+
 /** The phrase a label stands for, or null when it is none of `phrases`. */
 function phraseOfLabel(label, phrases) {
   return phrases.find((phrase) => labelOf(phrase) === label) || null;
@@ -101,6 +125,11 @@ function createVadHistory(maxSamples) {
       }
       return Math.round((sample - onset) / SAMPLES_PER_MS);
     },
+    /** Where voice begins after `sample`: the start of the first voice window that ends after it (never before it), or null. */
+    speechOnsetSince(sample) {
+      const w = windows.find((x) => x.speech && x.to > sample);
+      return w ? Math.max(sample, w.from) : null;
+    },
     /** The windows (copies) that end after `sample`, oldest first. */
     windowsSince: (sample) => windows.filter((w) => w.to > sample).map((w) => ({ ...w })),
     /** The end of the newest window: how far the VAD has answered. */
@@ -129,6 +158,6 @@ function spotSpan(fedSample, timestamps) {
 }
 
 module.exports = {
-  WAKE_KWS, WAKE_QUIET_BEFORE_MS, WAKE_ONE_WORD_RUN_MS, WAKE_ONE_WORD, FOLLOW_WINDOW_MS, FOLLOW_AFTER_MS, VAD, SAMPLES_PER_MS, SPOT_LAG_MS, SPOT_LEAD_MS,
+  WAKE_KWS, WAKE_QUIET_BEFORE_MS, WAKE_ONE_WORD_RUN_MS, WAKE_ONE_WORD, FOLLOW, isStopPhrase, FOLLOW_WINDOW_MS, FOLLOW_AFTER_MS, VAD, SAMPLES_PER_MS, SPOT_LAG_MS, SPOT_LEAD_MS,
   labelOf, phraseOfLabel, wakeSpotPhrases, wakeFromSpot, createVadHistory, followDecision, spotSpan,
 };

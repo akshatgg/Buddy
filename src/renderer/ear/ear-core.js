@@ -201,6 +201,10 @@ const EarCore = (() => {
         }
         return Math.round((sample - onset) / PER_MS);
       },
+      speechOnsetSince(sample) {
+        const w = windows.find((x) => x.speech && x.to > sample);
+        return w ? Math.max(sample, w.from) : null;
+      },
       windowsSince: (sample) => windows.filter((w) => w.to > sample).map((w) => ({ ...w })),
       end: () => end,
       size: () => windows.length,

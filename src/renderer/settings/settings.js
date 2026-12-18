@@ -418,11 +418,16 @@ let wakeReason = ''; // the line under the row that render put there (so that a 
 let wakeHeardCount = 0;
 function renderWake({ force = false } = {}) {
   $('wake-row').hidden = !snap.wake;
-  if ($('wake-row').hidden) return;
+  if ($('wake-row').hidden) {
+    $('follow-row').hidden = true;
+    return;
+  }
   const wake = snap.wake;
   $('wake-title').textContent = wake.label;
   $('wake-line').textContent = wake.privacy;
   $('wake-on').checked = snap.settings.wakeOn === true;
+  $('follow-row').hidden = snap.settings.wakeOn !== true;
+  $('follow-on').checked = snap.settings.wakeFollowOn !== false;
   $('wake-test').hidden = !(snap.settings.wakeOn === true && wake.on);
   $('wake-hint').textContent = wake.hint || '';
   $('wake-hint').hidden = !(snap.settings.wakeOn === true && wake.on && wake.hint);
@@ -836,6 +841,7 @@ $('voice-play').addEventListener('click', async () => {
 $('hold-on').addEventListener('change', () => save({ holdToTalkOn: $('hold-on').checked }, 'hold-status'));
 $('hold-key').addEventListener('change', () => save({ holdKey: $('hold-key').value }, 'hold-status'));
 $('wake-on').addEventListener('change', () => save({ wakeOn: $('wake-on').checked }, 'wake-status'));
+$('follow-on').addEventListener('change', () => save({ wakeFollowOn: $('follow-on').checked }, 'follow-status'));
 $('wake-test').addEventListener('click', async () => {
   const wake = snap.wake;
   $('wake-test').disabled = true;

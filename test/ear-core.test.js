@@ -287,6 +287,14 @@ test('the page keeps copies of the hearing numbers and rules (shared/hearing-rul
       }
     }
   }
+  for (const since of [0, 5000, 10000, 20000, 40000]) {
+    for (const speechAt of [null, 0, 6000, 12000, 30000]) {
+      const mine = EarCore.createVadHistory(160000);
+      const theirs = rules.createVadHistory(160000);
+      for (const h of [mine, theirs]) for (let t = 0; t < 50000; t += 512) h.add({ from: t, to: t + 512, speech: speechAt !== null && t >= speechAt && t < speechAt + 3000 });
+      assert.strictEqual(mine.speechOnsetSince(since), theirs.speechOnsetSince(since), `${since} ${speechAt}`);
+    }
+  }
   for (const speechAtMs of [null, 0, 100, 299, 301, 650, 699, 701]) {
     for (const nowMs of [100, 500, 699, 700, 900]) {
       const mine = EarCore.createVadHistory(160000);

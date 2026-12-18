@@ -36,6 +36,7 @@ const DEFAULTS = Object.freeze({
   holdToTalkOn: false, // Settings → General's "Hold to talk": hold one key to talk, let go to send; off until the person turns it on (src/main/hold-to-talk.js, Mac only)
   holdKey: 'RightOption', // the key held for it, one of modifier-tap.js HOLD_KEYS (never the tap shortcut's key)
   wakeOn: false, // Settings → General's "Listen for Hey <name>": off until the person turns it on (src/main/wake.js)
+  wakeFollowOn: true, // Settings → General's "Keep listening after I answer": after a spoken answer Buddy listens on for 2 minutes with no wake phrase (src/main/wake.js, needs the keyword spotter)
   myVoiceOn: false, // Settings → General's "Only my voice": on once the voice is learned (src/main/my-voice.js). Only the on/off is here; the voice itself is a file of its own and never in this store
   voiceName: null, // Settings → General's "Buddy's voice": a voice's name, or null for Automatic, the best English one (src/main/voices.js)
   tagOn: true, // Settings → General's "Fix where I type": "@buddy" after text, anywhere (src/main/tag.js)

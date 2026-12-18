@@ -596,3 +596,11 @@ test('parseChat reads "mail", validates addresses, flattens subject, and asks wh
     kind: 'answer', say: '', text: 'What should the mail say?', notes: [], doIt: false, send: false, remember: [], again: false,
   });
 });
+
+test('chat prompt: a question is never a "do"; the second ask for a plain question says so and gives the time', () => {
+  const { system } = buildPrompt('chat', { message: 'x' });
+  assert.match(system, /Never for a question: "what time is it"/);
+  const asked = buildPrompt('chat', { message: 'what time is it', answerOnly: true, now: 'Thursday, 18 December 2026 at 16:35' });
+  assert.match(asked.user, /plain question: answer it yourself with "answer"\. Never "do"\. It is Thursday, 18 December 2026 at 16:35 on their computer\./);
+  assert.ok(!buildPrompt('chat', { message: 'hi' }).user.includes('plain question'));
+});

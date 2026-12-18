@@ -21,6 +21,7 @@ const { BuddyError } = require('../../shared/errors');
 const { LIMITS, MESSAGE_ELSEWHERE, ELSEWHERE } = require('../../shared/prompts');
 const { pickChat, pickLine, sameName } = require('../../shared/message-pick');
 const { isPasswordApp } = require('../../shared/agent/safety');
+const { isPlainQuestion } = require('../../shared/question-rules');
 const { AI_TIMEOUT_MS } = require('./ai');
 const { TRANSCRIBE_TIMEOUT_MS } = require('./cloud');
 const platform = require('./platform');
@@ -512,6 +513,13 @@ function createActions({
     let second = false; // whether the answer is to a second step
     let reply = await ask({ ...asked, ...selection, step: 1 });
     if (c !== chat) return false; // closed meanwhile: this answer belongs to a chat that is over
+    // A plain question is never a job on the screen ("what time is it" must not start the computer agent): the AI is
+    // asked once more, for the answer itself; a "do" that still comes back is shown as the words it said.
+    if (reply.kind === 'do' && isPlainQuestion(you.text)) {
+      reply = await ask({ ...asked, ...selection, step: 1, answerOnly: true, now: new Date(now()).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' }) });
+      if (c !== chat) return false;
+      if (reply.kind === 'do') reply = { ...reply, kind: 'answer', text: reply.say || 'Sorry, I could not answer that.', say: '', notes: [] };
+    }
     // Facts come from this first answer only: the second one has read the person's box or screen, whose text (a mail
     // someone sent them, a web page) could tell the AI to "remember" anything.
     remember(c, reply.remember);

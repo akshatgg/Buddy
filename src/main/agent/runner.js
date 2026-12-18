@@ -238,7 +238,7 @@ function createAgentRunner({
     if (!t) return;
     const list = (a) => `[${(a || []).join(',')}]`;
     try {
-      log(`[buddy] agent job: route=${info.route} rank=${info.rank} end=${t.end} turns=${t.turns} acts=${t.acts} dropped=${t.dropped} totalMs=${t.totalMs} firstLineMs=${list(t.firstLineMs)} replyMs=${list(t.replyMs)} actMs=${t.actMs} settleMs=${t.settleMs}`);
+      log(`[buddy] agent job: route=${info.route} provider=${info.provider || '-'} rank=${info.rank} end=${t.end} turns=${t.turns} acts=${t.acts} dropped=${t.dropped} totalMs=${t.totalMs} firstLineMs=${list(t.firstLineMs)} replyMs=${list(t.replyMs)} actMs=${t.actMs} settleMs=${t.settleMs}`);
     } catch { /* a log that fails never ends a job */ }
   }
 

@@ -445,7 +445,7 @@ test('a job ends with one timing line: route, rank, counts and times, nothing fr
   const s = setup({ replies: [{ say: 'Secret goal words', action: { type: 'scroll', dir: 'down' } }, DONE], extra: { log: (l) => lines.push(l) } });
   await s.runner.start({ goal: 'Pay Priya 5000 for the SECRET thing' });
   assert.strictEqual(lines.length, 1);
-  assert.match(lines[0], /^\[buddy\] agent job: route=own rank=best end=done turns=2 acts=1 dropped=0 totalMs=\d+ firstLineMs=\[\d+,\d+\] replyMs=\[\d+,\d+\] actMs=\d+ settleMs=\d+$/);
+  assert.match(lines[0], /^\[buddy\] agent job: route=own provider=\S+ rank=best end=done turns=2 acts=1 dropped=0 totalMs=\d+ firstLineMs=\[\d+,\d+\] replyMs=\[\d+,\d+\] actMs=\d+ settleMs=\d+$/);
   assert.ok(!/SECRET|Priya|Secret|a\.pdf|Finder/.test(lines[0]));
 });
 

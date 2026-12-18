@@ -5,6 +5,7 @@
  * runs) and recognises yes or no on the device (vosk). Made on first use, closed `idleMs` after the last call (unless
  * kept), made again after a crash. Main sends the page `ear:do` { id, cmd, args } and `ear:stop`; the page answers
  * `ear:done` { id, result }, accepted only from this window's own page. Commands: say, hear, listen, voices (ear.js).
+ * `pcm()` sends the natural voice's sound to the page (`ear:pcm`, natural-play.js).
  * With the hearing worker running (hearing.js) `ear:wake` carries a MessagePort to it (and `ear:hearing-dead` is the page saying the port went quiet).
  * Once Buddy quits (quit()) no window is made any more: one made while Electron closes the windows would keep Buddy open.
  */
@@ -202,6 +203,22 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
       } else armIdle();
     },
     stop: stopPage,
+    /**
+     * The natural voice's sound for the page (natural-play.js): a chunk { job, seq, samples, rate }, or { job, end: true } or
+     * { job, fail: true }. It waits for the page to load, and chunks keep their order. False when there is no page to hear it.
+     */
+    async pcm(msg) {
+      const w = win;
+      if (!w || w.isDestroyed()) return false;
+      try {
+        await ready;
+        if (w !== win || w.isDestroyed()) return false;
+        w.webContents.send('ear:pcm', msg);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     /**
      * Buddy is quitting. Electron closes every window and quits only when none is left, so a window made meanwhile (the
      * wake loop asking again for the page that went, a spoken line) would keep Buddy open, and every later quit with it.

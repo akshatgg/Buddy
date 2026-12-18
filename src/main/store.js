@@ -39,6 +39,9 @@ const DEFAULTS = Object.freeze({
   wakeFollowOn: true, // Settings → General's "Keep listening after I answer": after a spoken answer Buddy listens on for 2 minutes with no wake phrase (src/main/wake.js, needs the keyword spotter)
   myVoiceOn: false, // Settings → General's "Only my voice": on once the voice is learned (src/main/my-voice.js). Only the on/off is here; the voice itself is a file of its own and never in this store
   voiceName: null, // Settings → General's "Buddy's voice": a voice's name, or null for Automatic, the best English one (src/main/voices.js)
+  naturalVoiceOn: true, // Settings → General's "Natural voice": Buddy speaks with Kokoro, downloaded once, instead of the system voice (src/main/natural-voice.js)
+  naturalFailure: null, // { at, kind } when the natural voice's download failed ('checksum' is never tried again by itself, the rest after a day): so that a restart does not start 350 MB over
+  naturalVoice: 'af_heart', // which natural voice (shared/tts-model.js TTS_VOICES): Heart
   tagOn: true, // Settings → General's "Fix where I type": "@buddy" after text, anywhere (src/main/tag.js)
   agentOn: true, // Settings → Permissions' "Use my Mac for me": Buddy may click and type in apps when asked (src/main/agent/runner.js)
   agentAgreed: false, // the person said yes to the first job's question (runner.js); never set from Settings

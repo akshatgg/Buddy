@@ -42,6 +42,12 @@ const { createSpeakerModel } = require('./speaker-model');
 const { createVoiceCheck } = require('./voice-check');
 const { createHearingModel } = require('./hearing-model');
 const { createHearing } = require('./hearing');
+const { createTtsModel } = require('./tts-model');
+const { createTts } = require('./tts');
+const { createNaturalVoice } = require('./natural-voice');
+const { createLineCache } = require('./line-cache');
+const { FIXED_LINES } = require('./fixed-lines');
+const { TTS_MODEL } = require('../../shared/tts-model');
 const { createMyVoice } = require('./my-voice');
 const { createSettingsWindows } = require('./settings-windows');
 const { installAppMenu } = require('./app-menu');
@@ -83,6 +89,7 @@ const { helperFile, windows: onWindows } = require('./platform');
 // Buddy's own version, from the app's package.json (which is packed into the built app). Not app.getVersion(): when
 // Electron runs a script (the end-to-end test) there is no app package.json for it to read, and it answers Electron's.
 const VERSION = require('../../package.json').version;
+const NATURAL_START_MS = 15000; // the natural voice's model is got this long after launch
 
 function helperPath() {
   return app.isPackaged
@@ -197,8 +204,24 @@ async function start(options = {}) {
   const ear = options.ear !== undefined ? options.ear : createEarWindow({ BrowserWindow, ipcMain, model: voiceModel, hearing });
   // As Buddy quits the ear's window goes, and the wake loop would ask for it again (wake.js 'gone'): no new one then.
   quit.onQuit(() => ear?.quit?.());
+  // Buddy's natural voice (natural-voice.js): Kokoro in a process of its own (tts.js), its model downloaded in the background once
+  // (tts-model.js). While it is off, not there yet or given up, the system voice speaks as it always did.
+  const ttsModel = createTtsModel({ dir: path.join(userData, 'tts-model') });
+  const tts = createTts({
+    fork: (p, args) => utilityProcess.fork(p, args, { serviceName: 'Buddy voice' }),
+    model: ttsModel,
+  });
+  const natural = options.natural !== undefined ? options.natural : ear
+    ? createNaturalVoice({
+      ear, tts, model: ttsModel, enabled: () => store.get('naturalVoiceOn') !== false, voice: () => store.get('naturalVoice'),
+      cache: createLineCache({ dir: path.join(userData, 'tts-cache'), model: TTS_MODEL.name }), fixedLines: FIXED_LINES,
+      failures: { get: () => store.get('naturalFailure'), set: (value) => store.set({ naturalFailure: value }) },
+    })
+    : null;
+  tts.onGiveUp(() => console.warn('[buddy] the natural voice stopped working twice in a minute: the system voice is used until Buddy restarts'));
+  quit.onQuit(() => tts.close());
   // Claude Code is started ahead of the next question (claude/run.js): as Buddy hears its name, and as it starts.
-  ear?.on?.('woke', () => ai.warm?.());
+  ear?.on?.('woke', () => { ai.warm?.(); natural?.warm(); }); // the voice is loaded before "Yes?" is said
   quit.onQuit(() => ai.close?.());
   ai.warm?.();
   const lock = createLock({ powerMonitor });
@@ -207,7 +230,7 @@ async function start(options = {}) {
   // `actions` is read lazily, as it is made below. The end-to-end test passes `talkBack: null`, so that it never opens an ear or speaks (only an undefined option builds the real one).
   const rawTalkBack = options.talkBack !== undefined ? options.talkBack
     : ear
-      ? createTalkBack({ ear, model: voiceModel, voiceName: () => store.get('voiceName'), transcribe: (audio, mime) => actions.transcribe(audio, mime).then((r) => r.text) })
+      ? createTalkBack({ ear, model: voiceModel, natural, voiceName: () => store.get('voiceName'), transcribe: (audio, mime) => actions.transcribe(audio, mime).then((r) => r.text) })
       : null;
   // "Hey <name>" (wake.js): the ear listens for it while the switch is on. A spoken turn of Buddy's own (say, hear, listen)
   // pauses it, and it goes on a moment after, so that Buddy's voice is never heard as the phrase. Without an ear (the
@@ -269,6 +292,7 @@ async function start(options = {}) {
     // While the panel is open the buddy does not fall asleep or fidget, however the panel opens and closes.
     onVisible: (visible) => {
       if (visible) bubble.hide(); // the chat is on screen: the speech bubble's words are in it
+      if (visible) natural?.warm(); // a spoken answer may come: the voice is loaded before it
       feelings.panel(visible);
       if (visible) memorySync.syncIfStale(); // facts another device learnt meanwhile, for this chat
     },
@@ -522,6 +546,7 @@ async function start(options = {}) {
         buddy.show();
         feelings.mood('wave'); // a use, like every mood: a buddy that fell asleep while it was off wakes up to wave
         startWatch();
+        natural?.getModel(); // the download only; the worker is loaded by the first wake, line or panel
       } else {
         shortcut.unregister();
         holdToTalk.refresh(); // Buddy is off: no key is listened for
@@ -531,6 +556,7 @@ async function start(options = {}) {
         share.stop();
         tagWatch.stop();
         wake?.refresh(); // Buddy is off: the ear lets go
+        natural?.sleep(); // and the voice (about 400 MB) goes
         buddy.hide();
       }
       tray.refresh();
@@ -608,7 +634,7 @@ async function start(options = {}) {
     ipcMain, panel, actions, openSettings, microphone, ui, shell, askAccessibility: () => helper.call('requestAccessibility'), claudeMode,
   });
   const settingsIpc = registerSettingsIpc({
-    ipcMain, windows, store, secrets, ai, characters, helper, buddy, power, shortcut, keyWatch, holdToTalk, tagWatch, wake, myVoice, talkBack,
+    ipcMain, windows, store, secrets, ai, characters, helper, buddy, power, shortcut, keyWatch, holdToTalk, tagWatch, wake, myVoice, talkBack, natural,
     account, cloud, memory, memorySync, microphone, canSignIn: Boolean(cloudConfig),
     home: buddy, // Settings → Buddy → Where Buddy lives: whether there is a notch, and moving Buddy when it changes
     find, // Claude Code on this computer: the fifth AI choice, with no key
@@ -648,6 +674,7 @@ async function start(options = {}) {
     helper.stop();
     jobs.stopAll();
     voiceCheck?.close();
+    tts.close();
   });
 
   powerMonitor.on('lock-screen', () => buddy.pause(true));
@@ -679,6 +706,9 @@ async function start(options = {}) {
       buddy.show();
       feelings.mood('wave');
       startWatch();
+      // The natural voice's model is got in the background a little after launch, so that starting is not slowed. The worker (400 MB)
+      // is not loaded for it: the first wake, spoken line or open panel does that.
+      setTimeout(() => natural?.getModel(), NATURAL_START_MS).unref?.();
     }
     // Nobody can use Buddy signed out: Settings has the Sign in button.
     if (!account.isSignedIn()) openSettings();

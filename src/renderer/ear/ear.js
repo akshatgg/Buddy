@@ -1,5 +1,5 @@
 'use strict';
-/* global Vosk, VoiceTiming, VoiceEarly, EarCore, Wav */
+/* global Vosk, VoiceTiming, VoiceEarly, EarCore, Wav, NaturalPlay */
 
 /*
  * Buddy's ear page: hidden, it speaks (speechSynthesis), opens the microphone only while a command runs, and
@@ -110,8 +110,14 @@ function listVoices() {
 
 const voices = async () => ({ voices: await listVoices() });
 
-function say({ text, voiceName, fallbackName }) {
+// Buddy's natural voice (natural-play.js): main sends the sound of a line as it is made (ear:pcm); `say` with `natural` plays it.
+const naturalPlayer = NaturalPlay.createPlayer();
+window.ear.onPcm((m) => naturalPlayer.push(m));
+const naturalSay = (job) => command((finish) => { naturalPlayer.play(job).then(finish, () => finish({ natural: 'failed' })); });
+
+function say({ text, voiceName, fallbackName, natural }) {
   loadModel(); // the ears load while the question is spoken
+  if (natural && Number.isSafeInteger(natural.job)) return naturalSay(natural.job);
   return command((finish) => {
     const u = new SpeechSynthesisUtterance(String(text || ''));
     // The chosen voice, else the best automatic one (main's list may be a little old); neither there: the default voice.
@@ -646,6 +652,7 @@ if (!location.search.includes('quiet')) loadModel(); // and once when the window
 window.ear.onStop(() => {
   stopped += 1; // commands still queued behind the running one are flushed
   speechSynthesis.cancel();
+  naturalPlayer.stop();
   if (current) current.finish({ stopped: true }); // the command lets go of its own microphone as it ends
   stopWake();
   maybeResumeWake(WAKE_RESUME_MS);

@@ -380,6 +380,7 @@ function render({ fields = true } = {}) {
   renderHold();
   renderWake();
   renderMyVoice();
+  renderNatural();
   // The tag also answers to the buddy's own name, when it is one word.
   const name = (snap.settings.buddyName || '').trim();
   const also = /^[\p{L}\p{N}_]{2,24}$/u.test(name) && name.toLowerCase() !== 'buddy' ? ` (or @${name.toLowerCase()})` : '';
@@ -467,16 +468,33 @@ async function runVoiceSetup() {
   if (line) showStatus('myvoice-status', line, r.ok ? 'good' : 'error');
 }
 
-// "Buddy's voice": the English voices on this Mac, best first. Asked for when General is shown, never waited for (macOS can take a moment to list them).
+// "Natural voice": the switch, and where its download stands (snap.naturalVoice, worded by main).
+const NATURAL_HINT = 'Pick a voice, then Play to hear it.';
+const SYSTEM_HINT = 'For a more natural voice, download one: System Settings → Accessibility → Spoken Content → System voice → Manage Voices. Premium voices sound best.';
+function renderNatural() {
+  const nv = snap.naturalVoice;
+  $('natural-row').hidden = !nv;
+  if (!nv) return;
+  $('natural-on').checked = nv.on === true;
+  setLine('natural-status', nv.line || '', nv.state === 'failed' || nv.state === 'broken' ? 'error' : 'muted');
+}
+
+// "Buddy's voice": Buddy's natural voices while the natural voice is on, else the English voices on this Mac, best first. Asked for when
+// General is shown, never waited for (macOS can take a moment to list them).
 let voiceBusy = false;
+let voiceNatural = false; // the list shown is the natural voices: what is picked is saved as naturalVoice
 async function renderVoice() {
-  if (!snap || onWindows() || voiceBusy || $('section-general').hidden) return; // only asked for while General is shown
+  if (!snap || voiceBusy || $('section-general').hidden) return; // only asked for while General is shown
   voiceBusy = true;
   try { await listVoices(); } finally { voiceBusy = false; }
 }
 async function listVoices() {
   const r = await window.buddy.voices();
-  if (!r.ok || !r.available || !r.options.length) return; // no voice to pick from: the row stays hidden
+  if (!r.ok || !r.available || !r.options.length || (onWindows() && r.natural !== true)) { // no voice to pick from: the row stays hidden
+    $('voice-row').hidden = true;
+    return;
+  }
+  voiceNatural = r.natural === true;
   const select = $('voice');
   select.textContent = '';
   const add = (value, text) => {
@@ -485,9 +503,10 @@ async function listVoices() {
     option.textContent = text;
     select.append(option);
   };
-  add('', r.automatic ? `Automatic (${r.automatic})` : 'Automatic');
+  if (!voiceNatural) add('', r.automatic ? `Automatic (${r.automatic})` : 'Automatic');
   for (const voice of r.options) add(voice.name, voice.label);
   select.value = r.chosen || '';
+  $('voice-hint').textContent = voiceNatural ? NATURAL_HINT : SYSTEM_HINT;
   $('voice-row').hidden = false;
 }
 
@@ -831,12 +850,25 @@ $('perm-microphone-btn').addEventListener('click', async () => {
 });
 $('agent-on').addEventListener('change', () => save({ agentOn: $('agent-on').checked }, 'perm-status'));
 $('listen-on-open').addEventListener('change', () => save({ listenOnOpen: $('listen-on-open').checked }, 'listen-status'));
-$('voice').addEventListener('change', () => save({ voiceName: $('voice').value || null }, 'voice-status'));
+$('voice').addEventListener('change', () => save(voiceNatural ? { naturalVoice: $('voice').value } : { voiceName: $('voice').value || null }, 'voice-status'));
 $('voice-play').addEventListener('click', async () => {
   $('voice-play').disabled = true;
   const r = await window.buddy.playVoice($('voice').value || null);
   $('voice-play').disabled = false;
   if (!r.ok) showStatus('voice-status', r.error.message, 'error');
+});
+$('natural-on').addEventListener('change', async () => {
+  const r = await window.buddy.set({ naturalVoiceOn: $('natural-on').checked });
+  if (r.ok) snap = r;
+  else showStatus('natural-status', r.error.message, 'error');
+  renderNatural();
+  renderVoice(); // the list is the natural voices, or the system ones
+});
+// The download moves on, ends or fails: the row follows at once.
+window.buddy.onNaturalVoiceChanged((data) => {
+  if (!snap || !data) return;
+  snap.naturalVoice = data.naturalVoice;
+  renderNatural();
 });
 $('hold-on').addEventListener('change', () => save({ holdToTalkOn: $('hold-on').checked }, 'hold-status'));
 $('hold-key').addEventListener('change', () => save({ holdKey: $('hold-key').value }, 'hold-status'));

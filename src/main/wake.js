@@ -530,4 +530,4 @@ function createWake({
   }
 }
 
-module.exports = { createWake, shouldListen, shownName, SPELLING_HINT };
+module.exports = { createWake, shouldListen, shownName, SPELLING_HINT, BUSY_LINE };

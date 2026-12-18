@@ -76,3 +76,12 @@ test('follow: ear:follow reaches the page, and a follow-up request is marked', (
     ['ear:request', { audio: 'AAAA', phrase: null, text: 'hi' }],
   ]);
 });
+
+test('the natural voice\'s sound reaches the page through onPcm, from main only', (t) => {
+  const { handlers, exposed } = loadPreload(t);
+  const got = [];
+  exposed.ear.onPcm((m) => got.push(m));
+  handlers['ear:pcm']({}, { job: 1, seq: 0, samples: new ArrayBuffer(8), rate: 24000 });
+  assert.strictEqual(got.length, 1);
+  assert.strictEqual(got[0].job, 1);
+});

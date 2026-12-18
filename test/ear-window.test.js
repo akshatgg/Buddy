@@ -426,3 +426,28 @@ test('a request the page took without a wake phrase (follow-up) says so; any oth
   ipcMain.emit('ear:request', page, { audio: 'x', phrase: 'AAAA', follow: 'yes' });
   assert.deepStrictEqual(seen, [{ audio: 'x', phrase: 'AAAA', text: null, follow: true }, { audio: 'x', phrase: 'AAAA', text: null }]);
 });
+
+test('pcm() sends the natural voice\'s sound to the page once it has loaded, in order; false with no page', async (t) => {
+  let open;
+  const gate = new Promise((resolve) => { open = resolve; });
+  const { ear, made, tick } = setup(t, { loadGate: gate });
+  assert.strictEqual(await ear.pcm({ job: 1, seq: 0 }), false, 'no window yet: nothing is made for sound');
+  assert.strictEqual(made.length, 0);
+  ear.call('say', { natural: { job: 1 } });
+  await tick();
+  const first = ear.pcm({ job: 1, seq: 0 });
+  const second = ear.pcm({ job: 1, end: true });
+  await tick();
+  assert.deepStrictEqual(made[0].sent.filter(([c]) => c === 'ear:pcm'), [], 'not before the page has loaded');
+  open();
+  assert.deepStrictEqual(await Promise.all([first, second]), [true, true]);
+  assert.deepStrictEqual(made[0].sent.filter(([c]) => c === 'ear:pcm').map(([, m]) => m), [{ job: 1, seq: 0 }, { job: 1, end: true }]);
+});
+
+test('pcm() is false once the page is gone', async (t) => {
+  const { ear, made, tick } = setup(t);
+  ear.call('say', {});
+  await tick();
+  made[0].destroy();
+  assert.strictEqual(await ear.pcm({ job: 1, seq: 0 }), false);
+});

@@ -5,7 +5,8 @@
  * sherpa-onnx's release, checked against its size and SHA-256 while it downloads, unpacked with the system's `tar` into
  * a side folder, cut down to what is needed, and renamed into `dir`/<name>/ only when all of it is there, so that a half
  * model is never seen. The archive is deleted when done, whatever happened. paths() are what the voice worker loads.
- * A developer can point BUDDY_TTS_MODEL_DIR at an unpacked folder, which is then used as it is. One download at a time;
+ * A download that broke is kept as a .part and finished with a Range request when the server allows it (a 206 for the same total
+ * size), else it starts again. A developer can point BUDDY_TTS_MODEL_DIR at an unpacked folder, which is then used as it is. One download at a time;
  * any failure is an error with code 'model_failed'.
  */
 
@@ -15,11 +16,33 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { TTS_MODEL } = require('../../shared/tts-model');
 
-function failed(message, cause) {
+// kind: 'network' (the download stopped or was refused: trying again may work), 'checksum' (what came is not the model: never
+// tried again by itself), 'unpack' (it would not unpack or was missing a file).
+function failed(message, cause, kind = 'network') {
   const err = new Error(message);
   err.code = 'model_failed';
+  err.kind = kind;
   if (cause) err.cause = cause;
   return err;
+}
+
+/** Resolves when `out` has drained or failed, leaving no listener behind. */
+function drained(out) {
+  return new Promise((resolve) => {
+    const done = () => {
+      out.off('drain', done);
+      out.off('error', done);
+      resolve();
+    };
+    out.once('drain', done);
+    out.once('error', done);
+  });
+}
+
+/** The total size in a Content-Range header ("bytes 10-99/100"), and where it starts; null when it is not one. */
+function rangeOf(header) {
+  const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(String(header || '').trim());
+  return m ? { from: Number(m[1]), total: Number(m[3]) } : null;
 }
 
 /** The `tar` to run: Windows' own (by its full path: a tar from Git or MSYS would take "C:" for a host), else the system's. */
@@ -31,10 +54,14 @@ function tarCommand({ platform = process.platform, env = process.env, exists = f
   return exists('/usr/bin/tar') ? '/usr/bin/tar' : 'tar';
 }
 
-/** Unpacks the .tar.bz2 `archive` into `into`, dropping the archive's one top folder. */
-function tarExtract(archive, into) {
+/**
+ * Unpacks the .tar.bz2 `archive` into the folder `into`, dropping the archive's one top folder. Both are plain names inside
+ * `cwd` (tar runs there): tar reads its arguments in the system's narrow code page, so a full path through a Windows user name
+ * with accents would not be found, while these names are always plain.
+ */
+function tarExtract(archive, into, cwd) {
   return new Promise((resolve, reject) => {
-    execFile(tarCommand(), ['-xjf', archive, '-C', into, '--strip-components=1'], { windowsHide: true, maxBuffer: 1 << 20 }, (err, _out, stderr) => {
+    execFile(tarCommand(), ['-xjf', archive, '-C', into, '--strip-components=1'], { cwd, windowsHide: true, maxBuffer: 1 << 20 }, (err, _out, stderr) => {
       if (err) reject(new Error(String(stderr || err.message).trim().slice(0, 300)));
       else resolve();
     });
@@ -75,55 +102,77 @@ function createTtsModel({ dir, env = process.env, fetchImpl = fetch, spec = TTS_
     const side = `${folder}.unpacking`;
     fs.mkdirSync(dir, { recursive: true });
     const report = (p) => {
+      if (p === percent) return; // once for each whole percent
       percent = p;
       onProgress?.(p);
     };
+    let keepPart = false; // a download that broke is resumed; anything else is thrown away
     try {
-      let res;
-      try {
-        res = await fetchImpl(spec.url);
-      } catch (err) {
-        throw failed(`could not reach the download: ${err.message}`, err);
+      let have = 0;
+      try { have = fs.statSync(part).size; } catch { /* no part */ }
+      if (have >= spec.bytes) { fs.rmSync(part, { force: true }); have = 0; }
+      const get = async (init) => {
+        try {
+          return await fetchImpl(spec.url, init);
+        } catch (err) {
+          keepPart = true;
+          throw failed(`could not reach the download: ${err.message}`, err);
+        }
+      };
+      let res = have > 0 ? await get({ headers: { Range: `bytes=${have}-` } }) : await get(undefined);
+      let resumed = false;
+      if (have > 0) {
+        const range = res.status === 206 ? rangeOf(res.headers?.get?.('content-range')) : null;
+        if (range && range.from === have && range.total === spec.bytes) resumed = true;
+        else {
+          try { await res.body?.cancel(); } catch { /* nothing to cancel */ }
+          have = 0;
+          fs.rmSync(part, { force: true });
+          res = await get(undefined); // the server did not take the Range (or sent another total): from the start
+        }
       }
-      if (res.ok === false) throw failed(`HTTP ${res.status}`);
+      if (res.ok === false) { keepPart = have > 0; throw failed(`HTTP ${res.status}`); }
       if (!res.body) throw failed('no body');
       const hash = crypto.createHash('sha256');
-      const out = fs.createWriteStream(part);
+      if (resumed) for await (const piece of fs.createReadStream(part)) hash.update(piece);
+      const out = fs.createWriteStream(part, { flags: resumed ? 'a' : 'w' });
       let streamError = null;
       out.on('error', (err) => { streamError = err; });
-      let got = 0;
+      let got = have;
       try {
         for await (const chunk of res.body) {
           hash.update(chunk);
           if (streamError) throw failed(streamError.message, streamError);
-          if (!out.write(chunk)) await new Promise((resolve) => { out.once('drain', resolve); out.once('error', resolve); });
+          if (!out.write(chunk)) await drained(out);
           got += chunk.length;
           report(Math.min(94, Math.floor((got / spec.bytes) * 94)));
         }
       } catch (err) {
+        keepPart = true;
         throw err.code === 'model_failed' ? err : failed(`the download stopped: ${err.message}`, err);
       } finally {
         await new Promise((resolve) => { out.once('error', resolve); out.end(resolve); });
       }
       if (streamError) throw failed(streamError.message, streamError);
-      if (got !== spec.bytes || hash.digest('hex') !== spec.sha256) throw failed('the model did not match its checksum');
+      if (got < spec.bytes) { keepPart = true; throw failed('the download stopped early'); }
+      if (got !== spec.bytes || hash.digest('hex') !== spec.sha256) throw failed('the model did not match its checksum', null, 'checksum');
       report(95);
       state = 'unpacking';
       fs.rmSync(side, { recursive: true, force: true });
       fs.mkdirSync(side, { recursive: true });
       try {
-        await extract(part, side);
+        await extract(path.basename(part), path.basename(side), dir);
         for (const name of fs.readdirSync(side)) if (!wanted(name)) fs.rmSync(path.join(side, name), { recursive: true, force: true });
       } catch (err) {
-        throw failed(`the model would not unpack: ${err.message}`, err);
+        throw failed(`the model would not unpack: ${err.message}`, err, 'unpack');
       }
-      if (!complete(side)) throw failed('the model is missing a file');
+      if (!complete(side)) throw failed('the model is missing a file', null, 'unpack');
       report(99);
       fs.rmSync(folder, { recursive: true, force: true });
       fs.renameSync(side, folder);
       report(100);
     } finally {
-      fs.rmSync(part, { force: true, recursive: true });
+      if (!keepPart) fs.rmSync(part, { force: true, recursive: true });
       fs.rmSync(side, { force: true, recursive: true });
     }
   }

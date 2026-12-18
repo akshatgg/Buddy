@@ -27,7 +27,8 @@ function write(dir, entries) {
   }
 }
 
-function setup(t, { entries = ARCHIVE, status = 200, specPatch = {}, chunks = 1, extract, body: bodyIn } = {}) {
+function setup(t, { entries = ARCHIVE, status = 200, specPatch = {}, chunks = 1, extract, body: bodyIn, rangeSupport = true, rangeTotal = null, breakAfter = null } = {}) {
+  const ranges = [];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buddy-tts-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const body = bodyIn || Buffer.from('pretend this is a 350 MB archive '.repeat(50));
@@ -37,23 +38,39 @@ function setup(t, { entries = ARCHIVE, status = 200, specPatch = {}, chunks = 1,
   };
   const calls = [];
   const extracted = [];
-  const fetchImpl = async (url) => {
+  const fetchImpl = async (url, init) => {
     calls.push(url);
-    const size = Math.max(1, Math.ceil(body.length / chunks));
+    const range = init && init.headers && init.headers.Range;
+    ranges.push(range || null);
+    let from = 0;
+    const headers = {};
+    let code = status;
+    if (range && rangeSupport) {
+      from = Number(/bytes=(\d+)-/.exec(range)[1]);
+      code = 206;
+      headers['Content-Range'] = `bytes ${from}-${body.length - 1}/${rangeTotal ?? body.length}`;
+    }
+    const part = body.subarray(from);
+    const size = Math.max(1, Math.ceil(part.length / chunks));
+    let sent = 0;
+    let pieces = 0;
     const stream = new ReadableStream({
-      start(c) {
-        for (let i = 0; i < body.length; i += size) c.enqueue(new Uint8Array(body.subarray(i, i + size)));
-        c.close();
+      pull(c) {
+        if (breakAfter !== null && !range && pieces === breakAfter) { c.error(new Error('connection reset')); return; }
+        if (sent >= part.length) { c.close(); return; }
+        c.enqueue(new Uint8Array(part.subarray(sent, sent + size)));
+        sent += size;
+        pieces += 1;
       },
     });
-    return new Response(status === 200 ? stream : null, { status });
+    return new Response(code >= 400 ? null : stream, { status: code, headers });
   };
-  const fakeExtract = extract || (async (archive, into) => {
-    extracted.push({ archive, existed: fs.existsSync(archive), into });
-    write(into, entries);
+  const fakeExtract = extract || (async (archive, into, cwd) => {
+    extracted.push({ archive, into, cwd, existed: fs.existsSync(path.join(cwd, archive)) });
+    write(path.join(cwd, into), entries);
   });
   const make = (env = {}) => createTtsModel({ dir, env, fetchImpl, spec, extract: fakeExtract });
-  return { dir, spec, calls, extracted, make, model: make(), body };
+  return { dir, spec, calls, ranges, extracted, make, model: make(), body };
 }
 
 test('ensure() downloads, checks size and hash, unpacks, keeps only what is needed, and deletes the archive', async (t) => {
@@ -65,6 +82,7 @@ test('ensure() downloads, checks size and hash, unpacks, keeps only what is need
   await model.ensure({ onProgress: (p) => seen.push(p) });
   assert.strictEqual(calls.length, 1);
   assert.strictEqual(extracted[0].existed, true, 'the archive was there while it was unpacked');
+  assert.deepStrictEqual([extracted[0].archive, extracted[0].into, extracted[0].cwd], ['kokoro-x.tar.bz2.part', 'kokoro-x.unpacking', dir], 'relative names, run inside the folder: tar reads narrow arguments, which a user name with accents would break');
   assert.strictEqual(model.ready(), true);
   assert.strictEqual(model.state(), 'ready');
   assert.strictEqual(model.percent(), 100);
@@ -127,7 +145,7 @@ test('a failed download can be tried again', async (t) => {
   const { dir, spec, body } = setup(t);
   let fail = true;
   const fetchImpl = async () => (fail ? new Response(null, { status: 503 }) : new Response(body, { status: 200 }));
-  const model = createTtsModel({ dir, fetchImpl, spec, extract: async (a, into) => write(into, ARCHIVE) });
+  const model = createTtsModel({ dir, fetchImpl, spec, extract: async (a, into, cwd) => write(path.join(cwd, into), ARCHIVE) });
   await assert.rejects(model.ensure(), (err) => err.code === 'model_failed' && /503/.test(err.message));
   assert.strictEqual(model.state(), 'failed');
   fail = false;
@@ -223,4 +241,68 @@ test('with the real system tar: a .tar.bz2 with one top folder is unpacked and p
   const left = fs.readdirSync(path.join(dir, 'kokoro-x')).sort();
   assert.deepStrictEqual(left, ['LICENSE', 'date-zh.fst', 'dict', 'espeak-ng-data', 'lex-gb.txt', 'lex-us.txt', 'lex-zh.txt', 'model.onnx', 'tokens.txt', 'voices.bin']);
   assert.deepStrictEqual(fs.readdirSync(dir), ['kokoro-x']);
+});
+
+test('a connection that breaks leaves the part, and the next try asks for the rest with a Range and only gets the rest', async (t) => {
+  const first = setup(t, { chunks: 4, breakAfter: 1 });
+  await assert.rejects(first.model.ensure(), (err) => err.code === 'model_failed' && err.kind === 'network');
+  const partFile = path.join(first.dir, 'kokoro-x.tar.bz2.part');
+  const kept = fs.statSync(partFile).size;
+  assert.ok(kept > 0 && kept < first.body.length, `a part of ${kept} bytes is kept`);
+  const again = first.make();
+  const seen = [];
+  await again.ensure({ onProgress: (p) => seen.push(p) });
+  assert.strictEqual(first.ranges.at(-1), `bytes=${kept}-`);
+  assert.strictEqual(again.ready(), true);
+  assert.deepStrictEqual(fs.readdirSync(first.dir), ['kokoro-x'], 'the part is gone when done');
+});
+
+test('a server that sends the whole file again (200) or a different total restarts the download from the start', async (t) => {
+  const noRange = setup(t, { rangeSupport: false });
+  fs.writeFileSync(path.join(noRange.dir, 'kokoro-x.tar.bz2.part'), noRange.body.subarray(0, 100));
+  await noRange.model.ensure();
+  assert.strictEqual(noRange.model.ready(), true);
+  const wrongTotal = setup(t, { rangeTotal: 999 });
+  fs.writeFileSync(path.join(wrongTotal.dir, 'kokoro-x.tar.bz2.part'), wrongTotal.body.subarray(0, 100));
+  await wrongTotal.model.ensure();
+  assert.strictEqual(wrongTotal.model.ready(), true);
+  assert.strictEqual(wrongTotal.calls.length, 2, 'asked again, without a Range');
+  assert.strictEqual(wrongTotal.ranges.at(-1), null);
+});
+
+test('a part that is too big, or a resumed file with the wrong hash, is thrown away', async (t) => {
+  const big = setup(t);
+  fs.writeFileSync(path.join(big.dir, 'kokoro-x.tar.bz2.part'), Buffer.alloc(big.body.length + 10));
+  await big.model.ensure();
+  assert.strictEqual(big.ranges[0], null);
+  const bad = setup(t);
+  fs.writeFileSync(path.join(bad.dir, 'kokoro-x.tar.bz2.part'), Buffer.alloc(100, 7)); // not the start of the file
+  await assert.rejects(bad.model.ensure(), (err) => err.kind === 'checksum');
+  assert.deepStrictEqual(fs.readdirSync(bad.dir), [], 'a damaged part is not kept');
+});
+
+test('the failure says what kind it was: a bad checksum is different from the network', async (t) => {
+  const sum = setup(t, { specPatch: { sha256: 'a'.repeat(64) } });
+  await assert.rejects(sum.model.ensure(), (err) => err.kind === 'checksum');
+  const http = setup(t, { status: 503 });
+  await assert.rejects(http.model.ensure(), (err) => err.kind === 'network');
+});
+
+test('progress is told once for each whole percent, never for every piece of the body', async (t) => {
+  const { model } = setup(t, { chunks: 50 });
+  const seen = [];
+  await model.ensure({ onProgress: (p) => seen.push(p) });
+  assert.strictEqual(new Set(seen).size, seen.length);
+});
+
+test('a long download adds no listeners to the file stream (no MaxListeners warning)', async (t) => {
+  const body = Buffer.alloc(3 * 1024 * 1024, 1);
+  const { model } = setup(t, { body, chunks: 400 });
+  const warnings = [];
+  const on = (w) => warnings.push(w);
+  process.on('warning', on);
+  t.after(() => process.off('warning', on));
+  await model.ensure();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepStrictEqual(warnings.map((w) => w.name), []);
 });

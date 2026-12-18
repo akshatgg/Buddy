@@ -61,3 +61,18 @@ test('the page can say its port went quiet, and hand woke the engine that heard 
   ]);
   assert.strictEqual(exposed.ear.onWake, undefined, 'the wake no longer goes over the bridge: a port cannot');
 });
+
+test('follow: ear:follow reaches the page, and a follow-up request is marked', (t) => {
+  const { handlers, exposed, sent } = loadPreload(t);
+  const seen = [];
+  exposed.ear.onFollow((on) => seen.push(on));
+  handlers['ear:follow']({}, true);
+  handlers['ear:follow']({}, 0);
+  assert.deepStrictEqual(seen, [true, false]);
+  exposed.ear.request('AAAA', 'BBBB', null, true);
+  exposed.ear.request('AAAA', null, 'hi');
+  assert.deepStrictEqual(sent, [
+    ['ear:request', { audio: 'AAAA', phrase: 'BBBB', text: null, follow: true }],
+    ['ear:request', { audio: 'AAAA', phrase: null, text: 'hi' }],
+  ]);
+});

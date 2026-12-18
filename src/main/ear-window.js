@@ -32,12 +32,14 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
   const pending = new Map(); // id -> { resolve, timer }
   const listeners = { woke: [], request: [], early: [], gone: [] }; // main's ears on the wake loop (wake.js)
   let wakeArgs = null; // what the page was last told to listen for, sent again to a page made after a crash
+  let followOn = false; // conversation mode (wake.js): a voice with no wake phrase is a request; goes with the wake args to a new loop
   let quitting = false; // Buddy quits: no new window, and the loop is not told the window went
 
   // The wake loop's message to the page. With the hearing worker running (hearing.js) a port to it travels IN the same message, so
   // the page can never pair a port with the wrong wake: the page listens with the worker's keyword spotter when it has the port,
   // and with Vosk when it does not.
-  function sendWake(w, args) {
+  function sendWake(w, args0) {
+    const args = args0 && followOn ? { ...args0, follow: true } : args0;
     const port = args && hearing && hearing.running() ? hearing.portForPage() : null;
     if (port) w.webContents.postMessage('ear:wake', args, [port]);
     else w.webContents.send('ear:wake', args);
@@ -155,7 +157,9 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
     const phrase = phraseOf(msg?.phrase);
     // `text`: the words, when the page had them written down early (then there is no audio). Never longer than a request can be.
     const text = msg && typeof msg.text === 'string' && msg.text.trim() && msg.text.length <= TEXT_MAX ? msg.text.trim() : null;
-    for (const fn of listeners.request) fn({ audio, phrase, text });
+    const request = { audio, phrase, text };
+    if (msg?.follow === true) request.follow = true; // heard in conversation mode: no wake phrase came before it
+    for (const fn of listeners.request) fn(request);
   });
   // The page has a request so far and asks for it to be written down before the person has finished (early writing down):
   // main's listener decides whether that may be done at all (the checks a request gets) and answers { ok, text }.
@@ -209,7 +213,7 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
       clearTimeout(idleTimer);
       idleTimer = null;
     },
-    /** Listens for events from the wake loop: 'woke' ({ phrase, asks, engine: 'kws' | 'vosk' }), 'request' ({ audio, phrase, text }; audio may be null, text is the words when they were written down early; phrase is base64 PCM16 of the wake phrase or null), 'early' (async ({ audio, phrase }) => { ok, text }: the first listener answers) and 'gone' (the window went while the loop ran). */
+    /** Listens for events from the wake loop: 'woke' ({ phrase, asks, engine: 'kws' | 'vosk' }), 'request' ({ audio, phrase, text, follow? }; audio may be null, text is the words when they were written down early; phrase is base64 PCM16 of the wake phrase or null), 'early' (async ({ audio, phrase }) => { ok, text }: the first listener answers) and 'gone' (the window went while the loop ran). */
     on(event, fn) {
       if (listeners[event]) listeners[event].push(fn);
     },
@@ -233,6 +237,15 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
       } catch (err) {
         console.error('[buddy] the ear:', err.message);
       }
+    },
+    /**
+     * Conversation mode (wake.js) on or off: told to the loop live, without restarting it. A page made later gets it in its wake
+     * args. No window is made for it.
+     */
+    follow(on) {
+      followOn = Boolean(on);
+      if (!win || win.isDestroyed()) return;
+      try { win.webContents.send('ear:follow', followOn); } catch { /* the page is gone */ }
     },
     /** Never rejects: a page that is gone answers { gone: true }. `voices` is not queued (ear.js) and needs `quiet` only to avoid the model. */
     async call(cmd, args, { quiet = false } = {}) {

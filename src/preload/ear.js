@@ -18,7 +18,10 @@ contextBridge.exposeInMainWorld('ear', {
   // `engine`: 'kws' (the hearing worker's keyword spotter) or 'vosk', which heard it: main logs that, nothing of the words.
   woke: (msg) => ipcRenderer.send('ear:woke', { phrase: typeof msg?.phrase === 'string' ? msg.phrase : null, asks: msg?.asks === true, engine: msg?.engine === 'kws' ? 'kws' : 'vosk' }),
   // `text`: the request was already written down early (voice-early.js), so no `audio` follows it.
-  request: (audio, phrase, text) => ipcRenderer.send('ear:request', { audio, phrase, text: typeof text === 'string' ? text : null }),
+  // `follow`: heard in conversation mode, with no wake phrase before it (`phrase` is then the start of the request itself, for "Only my voice").
+  request: (audio, phrase, text, follow) => ipcRenderer.send('ear:request', { audio, phrase, text: typeof text === 'string' ? text : null, ...(follow === true ? { follow: true } : {}) }),
+  // Conversation mode is turned on or off while the loop runs (no restart).
+  onFollow: (fn) => ipcRenderer.on('ear:follow', (_event, on) => fn(on === true)),
   // Writes down a recording so far (base64 WAV) before the request has ended: main answers { ok, text } once its checks pass.
   early: (audio, phrase) => ipcRenderer.invoke('ear:early', { audio, phrase: typeof phrase === 'string' ? phrase : null }),
   // The page's port to the hearing worker took sound but never answered: main treats the worker as crashed.

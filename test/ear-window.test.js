@@ -393,3 +393,36 @@ test('ear:early answers not ok when main refuses, fails or has no listener', asy
   answer = { ok: true, text: 'a' };
   assert.deepStrictEqual(await ipcMain.handlers['ear:early'](page, { audio: 'UklG' }), { ok: true, text: 'a' }, 'the first listener answers');
 });
+
+test('follow: the page is told live with ear:follow, and a loop that starts again (a crash, new phrases) gets it in its wake args', async (t) => {
+  const { ear, made, tick } = setup(t);
+  const args = { phrases: ['hey buddy'], floor: 0.6 };
+  await ear.wake(args);
+  await tick();
+  ear.follow(true);
+  assert.deepStrictEqual(made[0].sent.at(-1), ['ear:follow', true]);
+  await ear.wake({ ...args, phrases: ['hey max', 'hey buddy'] });
+  assert.deepStrictEqual(made[0].sent.at(-1), ['ear:wake', { phrases: ['hey max', 'hey buddy'], floor: 0.6, follow: true }]);
+  ear.follow(false);
+  assert.deepStrictEqual(made[0].sent.at(-1), ['ear:follow', false]);
+  await ear.wake(args);
+  assert.deepStrictEqual(made[0].sent.at(-1), ['ear:wake', args], 'off: the args are as they were sent');
+});
+
+test('follow: with no window there is nobody to tell, and no window is made for it', async (t) => {
+  const { ear, made } = setup(t);
+  ear.follow(true);
+  assert.strictEqual(made.length, 0);
+});
+
+test('a request the page took without a wake phrase (follow-up) says so; any other says nothing', async (t) => {
+  const { ear, made, ipcMain, tick } = setup(t);
+  await ear.wake({ phrases: ['hey buddy'], floor: 0.6 });
+  await tick();
+  const seen = [];
+  ear.on('request', (r) => seen.push(r));
+  const page = { sender: made[0].webContents };
+  ipcMain.emit('ear:request', page, { audio: 'x', phrase: 'AAAA', follow: true });
+  ipcMain.emit('ear:request', page, { audio: 'x', phrase: 'AAAA', follow: 'yes' });
+  assert.deepStrictEqual(seen, [{ audio: 'x', phrase: 'AAAA', text: null, follow: true }, { audio: 'x', phrase: 'AAAA', text: null }]);
+});

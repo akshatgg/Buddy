@@ -154,3 +154,21 @@ test('wakeSpotPhrases: "hey <name>" and the bare name, "hey buddy" and "buddy"; 
   assert.deepStrictEqual(wakeSpotPhrases('Hey Max'), ['hey max', 'max', 'hey buddy', 'buddy']);
   assert.deepStrictEqual(wakeSpotPhrases(''), ['hey buddy', 'buddy']);
 });
+
+// ---- conversation mode ("Keep listening after I answer") ----
+
+test('the follow-up numbers: 2 minutes, 2 s of quiet mid-sentence, the first 1.5 s checked for Only my voice', () => {
+  assert.deepStrictEqual(rules.FOLLOW, {
+    windowMs: 120000, quietMs: 2000, nothingMs: 1500, maxMs: 30000, voiceClipMs: 1500, preRollMs: 300, wakeWithinMs: 1800, settleMs: 1200,
+  });
+});
+
+test('isStopPhrase: the whole utterance is a goodbye (the name and filler words do not matter)', () => {
+  const { isStopPhrase } = rules;
+  for (const said of ['bas', 'Bas karo', 'stop', 'Stop.', "that's all", 'That is all', 'thank you', 'Thank you!', 'thanks', 'ok bye', 'okay, bye', 'rehne do', 'thanks Max', 'thank you so much', 'bas karo Buddy', 'OK thanks']) {
+    assert.strictEqual(isStopPhrase(said, 'Max'), true, said);
+  }
+  for (const said of ['', 'stop the music', 'open youtube', 'thanks for the weather, what about tomorrow', 'bas ek minute', 'what is max speed', 'stop it please play something']) {
+    assert.strictEqual(isStopPhrase(said, 'Max'), false, said);
+  }
+});

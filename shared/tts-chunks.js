@@ -27,7 +27,7 @@ function speakable(text) {
   s = s.replace(/^\s{0,3}>\s?/gm, ''); // quotes
   s = s.replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, ''); // list marks
   s = s.replace(/[*_~]{1,3}(?=\S)/g, '').replace(/(?<=\S)[*_~]{1,3}/g, '');
-  s = s.replace(/[\p{Extended_Pictographic}️‍⃣]/gu, '');
+  s = s.replace(/\p{Extended_Pictographic}/gu, '').replace(/\uFE0F|\u200D|\u20E3/g, '');
   // Lines become sentences: a line that ends with no mark gets a full stop, except the last.
   const lines = s.split(/\n+/).map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const ended = /[.!?\u2026\u0964]["')\]\u201D\u2019]*$/;
@@ -86,7 +86,6 @@ function chunkText(text) {
         parts.push(head);
         if (rest) queue[0] = rest;
         else queue.shift();
-        used = limit;
         break;
       }
       if (used + w > limit) break;

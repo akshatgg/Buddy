@@ -7,11 +7,18 @@ const { createNaturalVoice } = require('../src/main/natural-voice');
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 /** Stand-ins for the ear, the voice worker's client and the model; the test says when the line is spoken. */
-function setup({ on = true, ready = true, available = true, voiceId = 'af_heart', sayResult = null } = {}) {
+function setup({ on = true, ready = true, available = true, voiceId = 'af_heart', sayResult = null, fixedLines = [], cached = {}, failure = null, loaded = true } = {}) {
   const state = { on, ready, available, voiceId };
   const pcm = [];
   const jobs = [];
-  const loaded = true;
+  const flags = { loaded, busy: false };
+  const cacheData = new Map(Object.entries(cached)); // `${voice}|${text}` -> ArrayBuffer
+  const stored = [];
+  let failureNow = failure;
+  const gone = [];
+  const ready_ = [];
+  const waits = [];
+  let ids = 1000;
   let release = null;
   const earSays = [];
   const ear = {
@@ -24,7 +31,13 @@ function setup({ on = true, ready = true, available = true, voiceId = 'af_heart'
   };
   const tts = {
     available: () => state.available,
-    loaded: () => loaded,
+    loaded: () => flags.loaded,
+    busy: () => flags.busy,
+    newId: () => ++ids,
+    resets: 0,
+    reset() { this.resets += 1; },
+    onGiveUp: (fn) => gone.push(fn),
+    onReady: (fn) => ready_.push(fn),
     warmed: 0,
     warm() { this.warmed += 1; },
     cancelAll() { jobs.forEach((j) => j.cancel()); },
@@ -37,19 +50,30 @@ function setup({ on = true, ready = true, available = true, voiceId = 'af_heart'
     closed: 0,
     close() { this.closed += 1; },
   };
+  const cache = {
+    get: async (v, text) => { const b = cacheData.get(`${v}|${text}`); return b ? b.slice(0) : null; },
+    put: async (v, text, b) => { cacheData.set(`${v}|${text}`, b); stored.push([v, text, b.byteLength]); },
+  };
+  const failures = { get: () => failureNow, set: (f) => { failureNow = f; } };
   const model = {
     ready: () => state.ready,
     st: state.ready ? 'ready' : 'missing',
     state() { return this.st; },
     percent: () => 40,
-    ensure: async () => { model.ensured = (model.ensured || 0) + 1; if (model.fail) throw Object.assign(new Error('x'), { code: 'model_failed' }); state.ready = true; model.st = 'ready'; },
+    ensure: async ({ onProgress } = {}) => { model.ensured = (model.ensured || 0) + 1; for (const p of model.progress || []) onProgress?.(p); if (model.fail) throw Object.assign(new Error('x'), { code: 'model_failed', kind: model.fail }); state.ready = true; model.st = 'ready'; },
+    removed: 0,
+    remove() { this.removed += 1; state.ready = false; this.st = 'missing'; },
   };
   const logs = [];
   let clock = 10000;
   const natural = createNaturalVoice({
     ear, tts, model, enabled: () => state.on, voice: () => state.voiceId, now: () => clock, log: (...a) => logs.push(a.join(' ')),
+    cache, fixedLines, failures, wait: async (ms) => { waits.push(ms); flags.busy = false; },
   });
-  return { natural, state, tts, model, pcm, jobs, earSays, logs, release: (r) => release(r), advance: (ms) => { clock += ms; }, tick };
+  return {
+    natural, state, tts, model, pcm, jobs, earSays, logs, release: (r) => release(r), advance: (ms) => { clock += ms; }, tick,
+    flags, stored, cacheData, failure: () => failureNow, gone: (reason) => gone.forEach((fn) => fn(reason)), ready: () => ready_.forEach((fn) => fn()), waits,
+  };
 }
 
 test('usable only when switched on, the model is there and the worker has not been given up', () => {
@@ -222,7 +246,7 @@ test('sleep() ends the worker', () => {
   assert.strictEqual(s.tts.closed, 1);
 });
 
-test('getting the model: only when the voice is on and the model is not there; the percent is told; when it is there the worker is warmed', async () => {
+test('getting the model: only when the voice is on and the model is not there; the percent is told', async () => {
   const s = setup({ ready: false });
   const told = [];
   s.natural.onChange(() => told.push(s.natural.section().state));
@@ -230,7 +254,7 @@ test('getting the model: only when the voice is on and the model is not there; t
   s.natural.getModel();
   await s.tick();
   assert.ok(s.model.ensured >= 1);
-  assert.strictEqual(s.tts.warmed, 1);
+  assert.strictEqual(s.tts.warmed, 0, 'the 400 MB worker is not loaded just because the download ended: the first wake or line does it');
   assert.ok(told.length >= 1);
   const off = setup({ ready: false, on: false });
   off.natural.getModel();
@@ -272,4 +296,187 @@ test('the Settings section words where it stands', () => {
   given.state.available = false;
   assert.match(given.natural.section().line, /system voice/);
   assert.strictEqual(given.natural.section().state, 'broken');
+});
+
+// ---- fixed lines ----
+
+const YES = [['af_heart|Yes?', Float32Array.from([0.1, 0.2, 0.3]).buffer]];
+
+test('a fixed line that is cached is played from the cache at once: no worker line, the ear gets one chunk and the end', async () => {
+  const s = setup({ fixedLines: ['Yes?'], cached: Object.fromEntries(YES) });
+  const p = s.natural.say('Yes?');
+  await s.tick();
+  assert.strictEqual(s.jobs.length, 0, 'the worker is not asked');
+  assert.deepStrictEqual(s.earSays, [['say', { natural: { job: 1001 } }]]);
+  assert.deepStrictEqual(s.pcm.map((m) => [m.job, m.seq, m.end, m.samples ? new Float32Array(m.samples).length : null, m.rate]), [[1001, 0, undefined, 3, 24000], [1001, undefined, true, null, undefined]]);
+  s.advance(40);
+  s.release({ startedAt: 10040 });
+  assert.deepStrictEqual(await p, { used: true });
+  assert.match(s.logs[0], /first sound 40 ms.*from the cache/);
+});
+
+test('the cache is by voice: the chosen one, else the saved one', async () => {
+  const s = setup({ fixedLines: ['Yes?'], cached: { 'am_michael|Yes?': new ArrayBuffer(8) }, voiceId: 'af_heart' });
+  assert.deepStrictEqual(await s.natural.say('Yes?'), { used: false }, 'only Michael has it');
+  const p = s.natural.say('Yes?', 'am_michael');
+  await s.tick();
+  s.release({});
+  assert.deepStrictEqual(await p, { used: true });
+});
+
+test('a fixed line that is not cached yet is left to the system voice at once, and the worker is told to make it for next time', async () => {
+  const warm = setup({ fixedLines: ['Yes?'], loaded: false });
+  assert.deepStrictEqual(await warm.natural.say('Yes?'), { used: false });
+  assert.strictEqual(warm.tts.warmed, 1, 'the worker is loaded, so that it can be made');
+  assert.strictEqual(warm.jobs.length, 0);
+  assert.strictEqual(warm.earSays.length, 0);
+  const loaded = setup({ fixedLines: ['Yes?'] });
+  assert.deepStrictEqual(await loaded.natural.say('Yes?'), { used: false });
+  await loaded.tick(); await loaded.tick();
+  assert.deepStrictEqual(loaded.jobs.map((j) => [j.request.chunks, j.request.low]), [[['Yes?'], true]], 'made at low priority');
+});
+
+test('a line that is not fixed is made as before, whatever the cache holds', async () => {
+  const s = setup({ fixedLines: ['Yes?'], cached: Object.fromEntries(YES) });
+  const p = s.natural.say('Yes? I can do that.');
+  await s.tick();
+  assert.strictEqual(s.jobs.length, 1);
+  s.release({});
+  await p;
+});
+
+test('fill() makes every missing fixed line one after the other, at low priority, and keeps them', async () => {
+  const s = setup({ fixedLines: ['Yes?', 'Okay, not sent.'], cached: {} });
+  const done = s.natural.fill();
+  await s.tick(); await s.tick();
+  assert.strictEqual(s.jobs.length, 1, 'one at a time');
+  assert.strictEqual(s.jobs[0].request.low, true);
+  assert.strictEqual(s.jobs[0].request.sid, 3);
+  s.jobs[0].h.onPcm({ seq: 0, samples: new Float32Array(100).fill(0.5).buffer, rate: 24000, ms: 5 });
+  s.jobs[0].h.onDone();
+  await s.tick(); await s.tick();
+  assert.strictEqual(s.jobs.length, 2);
+  s.jobs[1].h.onPcm({ seq: 0, samples: new Float32Array(50).fill(0.5).buffer, rate: 24000, ms: 5 });
+  s.jobs[1].h.onDone();
+  await done;
+  assert.deepStrictEqual(s.stored, [['af_heart', 'Yes?', 400], ['af_heart', 'Okay, not sent.', 200]]);
+});
+
+test('fill() skips what is cached, waits while the person\'s own line is being made, and does nothing when the worker is not loaded or the voice is off', async () => {
+  const s = setup({ fixedLines: ['Yes?', 'Sent.'], cached: Object.fromEntries(YES) });
+  s.flags.busy = true;
+  const done = s.natural.fill();
+  await s.tick(); await s.tick();
+  assert.deepStrictEqual(s.waits, [2000], 'it looked again later');
+  assert.strictEqual(s.jobs.length, 1);
+  assert.strictEqual(s.jobs[0].request.chunks[0], 'Sent.');
+  s.jobs[0].h.onDone(); // nothing made: nothing kept
+  await done;
+  assert.deepStrictEqual(s.stored, []);
+  const cold = setup({ fixedLines: ['Yes?'], loaded: false });
+  await cold.natural.fill();
+  assert.strictEqual(cold.jobs.length, 0);
+  const off = setup({ fixedLines: ['Yes?'], on: false });
+  await off.natural.fill();
+  assert.strictEqual(off.jobs.length, 0);
+});
+
+test('fill() runs when the worker has loaded its model, and only once at a time', async () => {
+  const s = setup({ fixedLines: ['Yes?'] });
+  s.ready();
+  s.ready();
+  await s.tick(); await s.tick();
+  assert.strictEqual(s.jobs.length, 1);
+});
+
+test('a line that fails to be made is only made again next time', async () => {
+  const s = setup({ fixedLines: ['Yes?'] });
+  const done = s.natural.fill();
+  await s.tick(); await s.tick();
+  s.jobs[0].h.onError('generate');
+  await done;
+  assert.deepStrictEqual(s.stored, []);
+});
+
+// ---- the download's backoff ----
+
+const DAY = 24 * 60 * 60 * 1000;
+
+test('a failed download is recorded, and is not started again by itself for a day', async () => {
+  const s = setup({ ready: false });
+  s.model.fail = 'network';
+  s.natural.getModel();
+  await s.tick(); await s.tick();
+  assert.deepStrictEqual(s.failure(), { at: 10000, kind: 'other' });
+  s.model.fail = null;
+  s.model.st = 'failed';
+  s.natural.getModel();
+  s.advance(DAY - 1);
+  s.natural.getModel();
+  await s.tick();
+  assert.strictEqual(s.model.ensured, 1, 'still waiting');
+  s.advance(2);
+  s.natural.getModel();
+  await s.tick(); await s.tick();
+  assert.strictEqual(s.model.ensured, 2, 'a day later');
+  assert.strictEqual(s.failure(), null, 'a good download forgets it');
+  assert.strictEqual(s.tts.resets, 1);
+});
+
+test('a download that did not match its checksum is never started again by itself', async () => {
+  const s = setup({ ready: false });
+  s.model.fail = 'checksum';
+  s.natural.getModel();
+  await s.tick(); await s.tick();
+  assert.strictEqual(s.failure().kind, 'checksum');
+  s.model.fail = null;
+  s.advance(30 * DAY);
+  s.natural.getModel();
+  await s.tick();
+  assert.strictEqual(s.model.ensured, 1);
+});
+
+test('switching the voice off and on (forgetFailure) lets it start at once', async () => {
+  const s = setup({ ready: false, failure: { at: 10000, kind: 'checksum' } });
+  s.natural.getModel();
+  await s.tick();
+  assert.strictEqual(s.model.ensured, undefined);
+  s.natural.forgetFailure();
+  assert.strictEqual(s.failure(), null);
+  s.natural.getModel();
+  await s.tick(); await s.tick();
+  assert.strictEqual(s.model.ensured, 1);
+});
+
+test('a failure from an earlier run shows in Settings as failed', () => {
+  const s = setup({ ready: false, failure: { at: 1, kind: 'other' } });
+  assert.strictEqual(s.natural.section().state, 'failed');
+  assert.match(s.natural.section().line, /Couldn't get/);
+});
+
+test('progress is told to Settings only when the whole percent changes', async () => {
+  const s = setup({ ready: false });
+  s.model.progress = [1, 1, 1, 2, 2, 3];
+  let told = 0;
+  s.natural.onChange(() => { told += 1; });
+  s.natural.getModel();
+  await s.tick(); await s.tick();
+  assert.ok(told <= 3 + 2, `${told} times: three percents, the start and the end`);
+});
+
+// ---- a model that cannot be loaded ----
+
+test('when the worker is given up because the model would not load, the files are deleted and the failure recorded, so that a new download can repair them', () => {
+  const s = setup();
+  s.gone('load');
+  assert.strictEqual(s.model.removed, 1);
+  assert.deepStrictEqual(s.failure(), { at: 10000, kind: 'other' });
+  assert.strictEqual(s.tts.resets, 1);
+});
+
+test('when the worker is given up for crashes, the files are kept', () => {
+  const s = setup();
+  s.gone('crash');
+  assert.strictEqual(s.model.removed, 0);
+  assert.strictEqual(s.failure(), null);
 });

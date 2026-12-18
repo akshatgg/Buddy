@@ -31,6 +31,7 @@ function speakable(text) {
   // Lines become sentences: a line that ends with no mark gets a full stop, except the last.
   const lines = s.split(/\n+/).map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const ended = /[.!?\u2026\u0964]["')\]\u201D\u2019]*$/;
+  if (!/[\p{L}\p{N}]/u.test(lines.join(' '))) return ''; // only marks and symbols: nothing to say
   return lines.map((line, i) => (i < lines.length - 1 && !ended.test(line) ? `${line}.` : line)).join(' ');
 }
 

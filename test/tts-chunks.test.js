@@ -22,6 +22,8 @@ test('nothing to say gives no chunks', () => {
   assert.deepStrictEqual(chunkText(''), []);
   assert.deepStrictEqual(chunkText('   \n '), []);
   assert.deepStrictEqual(chunkText('🎉🎉'), []);
+  assert.deepStrictEqual(chunkText('🎉 ***'), []);
+  assert.deepStrictEqual(chunkText('... ?!'), []);
   assert.deepStrictEqual(chunkText(undefined), []);
 });
 

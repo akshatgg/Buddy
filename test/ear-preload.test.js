@@ -61,3 +61,12 @@ test('the page can say its port went quiet, and hand woke the engine that heard 
   ]);
   assert.strictEqual(exposed.ear.onWake, undefined, 'the wake no longer goes over the bridge: a port cannot');
 });
+
+test('the natural voice\'s sound reaches the page through onPcm, from main only', (t) => {
+  const { handlers, exposed } = loadPreload(t);
+  const got = [];
+  exposed.ear.onPcm((m) => got.push(m));
+  handlers['ear:pcm']({}, { job: 1, seq: 0, samples: new ArrayBuffer(8), rate: 24000 });
+  assert.strictEqual(got.length, 1);
+  assert.strictEqual(got[0].job, 1);
+});

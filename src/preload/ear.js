@@ -14,6 +14,8 @@ ipcRenderer.on('ear:wake', (event, args) => {
 contextBridge.exposeInMainWorld('ear', {
   onDo: (fn) => ipcRenderer.on('ear:do', (_event, msg) => fn(msg)),
   onStop: (fn) => ipcRenderer.on('ear:stop', () => fn()),
+  // The natural voice's sound, chunk by chunk as main has it made (natural-play.js).
+  onPcm: (fn) => ipcRenderer.on('ear:pcm', (_event, msg) => fn(msg)),
   // `phrase`: the wake phrase's own audio (base64 PCM16) for "Only my voice", or null. `asks`: nothing followed the phrase, so main says "Yes?" and then asks for the request (listen).
   // `engine`: 'kws' (the hearing worker's keyword spotter) or 'vosk', which heard it: main logs that, nothing of the words.
   woke: (msg) => ipcRenderer.send('ear:woke', { phrase: typeof msg?.phrase === 'string' ? msg.phrase : null, asks: msg?.asks === true, engine: msg?.engine === 'kws' ? 'kws' : 'vosk' }),

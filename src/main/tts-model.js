@@ -125,10 +125,12 @@ function createTtsModel({ dir, env = process.env, fetchImpl = fetch, spec = TTS_
         const range = res.status === 206 ? rangeOf(res.headers?.get?.('content-range')) : null;
         if (range && range.from === have && range.total === spec.bytes) resumed = true;
         else {
-          try { await res.body?.cancel(); } catch { /* nothing to cancel */ }
           have = 0;
           fs.rmSync(part, { force: true });
-          res = await get(undefined); // the server did not take the Range (or sent another total): from the start
+          if (res.status !== 200) { // not a Range answer for this file, nor the whole file: asked again, from the start
+            try { await res.body?.cancel(); } catch { /* nothing to cancel */ }
+            res = await get(undefined);
+          } // a 200 is the whole file: it is used as it is
         }
       }
       if (res.ok === false) { keepPart = have > 0; throw failed(`HTTP ${res.status}`); }

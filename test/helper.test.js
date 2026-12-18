@@ -211,6 +211,8 @@ test('reading the selection, pasting and pressing keys wait on the person\'s app
     screenshotScreen: 10_000,
     screenshotRegion: 10_000,
     settle: 12_000,
+    apps: 15_000,
+    openApp: 8_000,
     default: 5_000,
   });
 });

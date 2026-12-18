@@ -130,7 +130,11 @@ function createTapDetector({ tapMs = TAP_MS } = {}) {
 const HOLD_MS = 300; // a key held this long on its own is a hold (a tap is over within TAP_MS)
 // The keys Settings offers for hold to talk, the default first: single modifiers the helper reports, none of them a letter key.
 const HOLD_KEYS = ['RightOption', 'RightCommand', 'RightControl', 'Fn'];
-const KEY_CODE = Object.fromEntries(Object.entries(MODIFIERS).map(([code, key]) => [key.name, Number(code)]));
+// On Windows (src/native/windows/InputWatch.cs sends the Mac's codes and flags, Alt as Option): the keys the helper hears
+// on their own, Right Ctrl first. Right Alt is also AltGr on many keyboards (Windows reports it as Ctrl + Alt), so the
+// hold may not start there, and Settings says so.
+const HOLD_KEYS_WIN = ['RightControl', 'RightShift', 'RightAlt'];
+const KEY_CODE = { ...Object.fromEntries(Object.entries(MODIFIERS).map(([code, key]) => [key.name, Number(code)])), RightAlt: 61, LeftAlt: 58 };
 
 /**
  * Hears one modifier key held on its own (Freefall's push to talk): `onStart()` once it has been down `holdMs` with nothing
@@ -225,4 +229,7 @@ function createHoldDetector({ key, onStart, onEnd, onSpoil = () => {}, holdMs = 
   return { feed, reset, held: () => started };
 }
 
-module.exports = { createTapDetector, TAP_MS, createHoldDetector, HOLD_MS, HOLD_KEYS };
+/** The keys a platform offers for hold to talk ('win32' or the Mac's), the default first. */
+const holdKeysFor = (platform) => (platform === 'win32' ? HOLD_KEYS_WIN : HOLD_KEYS);
+
+module.exports = { createTapDetector, TAP_MS, createHoldDetector, HOLD_MS, HOLD_KEYS, HOLD_KEYS_WIN, holdKeysFor };

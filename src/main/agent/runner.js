@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * One computer-agent job at a time on the Mac (spec §3, §7.3, §10): checks the switch, the permissions, the first-job
- * question and the AI's rank, then runs the shared loop (shared/agent/loop.js) with the Mac's hands, showing each step
+ * One computer-agent job at a time on the Mac or the PC (spec §3, §7.3, §10; all-platforms spec §5.5): checks the switch,
+ * the permissions, the first-job question and the AI's rank, then runs the shared loop (shared/agent/loop.js) with the
+ * platform's hands (their `platform`: 'mac' unless they say 'windows'), showing each step
  * in the speech bubble with a Stop button. A risky step is asked in the bubble (Yes / No), out loud too in a spoken job,
  * and a yes or no typed in the chat answers it as well (reply); only a yes acts. The AI's own question for the person
  * (ask_user) waits for their typed or spoken answer. Stop comes from the bubble, Esc (the helper's watchStop), "Hey
@@ -14,7 +15,8 @@ const { BuddyError } = require('../../../shared/errors');
 const { createAgentJob, goOnHeard, stopHeard, LOOP_LINES } = require('../../../shared/agent/loop');
 const { formatScreen } = require('../../../shared/agent/prompt');
 const { limitsFor, warningFor } = require('../../../shared/agent/limits');
-const { MAC_ABILITIES } = require('../../../shared/agent/actions');
+const { ABILITIES } = require('../../../shared/agent/actions');
+const { RUNNER_LINES: LINES_BY_PLATFORM } = require('../../../shared/agent/runner-lines');
 const { heardAnswer } = require('../../../shared/voice-words');
 const { isPasswordApp } = require('../../../shared/agent/safety');
 
@@ -41,15 +43,20 @@ const RUNNER_LINES = {
   noRouteElse: 'I have no AI to use right now. Check Settings.',
 };
 const FIRST_LOOK_MS = 5000; // a look taken while the AI decided what was asked (spec §11) is used only this soon after
+// Windows has no permission to ask for; what stops a job there is the secure desktop (UAC, the lock screen), which no program may drive.
+const SECURE_DESKTOP_LINE = 'Windows is asking for permission. Answer it yourself, then ask me again.';
 const rest = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 function createAgentRunner({
-  ai, hands, helper, talkBack = null, ui, lock, store, memory, myVoice = null, userName = () => '', randomId = () => crypto.randomUUID(), newToken = () => crypto.randomUUID(),
+  ai, hands, helper, talkBack = null, ui, lock, store, memory, myVoice = null, userName = () => '', platform = hands?.platform || 'mac', randomId = () => crypto.randomUUID(), newToken = () => crypto.randomUUID(),
   onChange = () => {}, waits = RUNNER_WAITS,
   freeGrid = () => false, // the free AI is Gemini (the server's agentGrid): it clicks on the 0-1000 grid
   log = (line) => console.log(line), // Buddy's main log: one timing line when a job ends (spec §14)
   now = Date.now,
 }) {
+  // What it says, by platform ("your Mac" / "your PC"). The Mac's are RUNNER_LINES above, which shared/agent/runner-lines.js says the same way.
+  const lines = LINES_BY_PLATFORM[platform] || LINES_BY_PLATFORM.mac;
+  const abilities = ABILITIES[platform] || ABILITIES.mac;
   let job = null; // { loop, gateOpen, stopped }
   let waiting = null; // what the job waits on from the person: { kind: 'ask'|'askUser'|'handover', done(value) }
 
@@ -154,7 +161,7 @@ function createAgentRunner({
     return gated(async () => {
       if (halted()) return 'no';
       const voiceOk = spoken && talkBack && !(risky && myVoice?.on?.());
-      const line = spoken && talkBack && !voiceOk ? `${question} ${RUNNER_LINES.tapYes}` : question;
+      const line = spoken && talkBack && !voiceOk ? `${question} ${lines.tapYes}` : question;
       const { entry, promise } = openWait('ask', waits.ask, signal, line, ['yes', 'no']);
       const answered = promise.then((a) => (a === 'yes' ? 'yes' : 'no'));
       if (!spoken || !talkBack) return answered;
@@ -203,7 +210,7 @@ function createAgentRunner({
   function askUser(question, { spoken, signal } = {}) {
     return gated(async () => {
       if (halted()) return null;
-      const { entry, promise } = openWait('askUser', waits.askUser, signal, `${question} ${RUNNER_LINES.typeAnswer}`, ['stop']);
+      const { entry, promise } = openWait('askUser', waits.askUser, signal, `${question} ${lines.typeAnswer}`, ['stop']);
       if (!spoken || !talkBack) return promise;
       await talkBack.say(question);
       if (waiting !== entry) return promise;
@@ -239,7 +246,7 @@ function createAgentRunner({
     const shot = input.observation.screen;
     return {
       goal: input.goal, log: input.log, lastOutput: input.lastOutput, note: input.note, step: input.step, maxSteps: input.maxSteps,
-      jobId, platform: 'mac', format: 2, coords, screen: formatScreen(input.observation, undefined, { version: 2, coords }),
+      jobId, platform, format: 2, coords, screen: formatScreen(input.observation, undefined, { version: 2, coords }),
       ...(shot ? { image: shot.image, imageSize: { width: shot.width, height: shot.height } } : {}),
       userName: userName(), facts: memory.facts(),
     };
@@ -250,32 +257,36 @@ function createAgentRunner({
    * password app. The job's first look uses it once, if it is under 5 s old and the same app is still in front.
    */
   async function start({ goal, spoken = false, firstLook = null }) {
-    if (job) throw new BuddyError('bad_request', RUNNER_LINES.busy);
+    if (job) throw new BuddyError('bad_request', lines.busy);
     job = { loop: null, gateOpen: false, stopped: null };
     onChange();
     const unlisten = lock.onLocked ? lock.onLocked(() => stop('locked')) : () => {};
     let watching = false;
+    let shielded = false;
     // A helper that restarted mid-job forgot to watch for Esc: tell it again, or stop the job if it will not.
     const rearm = () => { if (watching) helper.call('watchStop', { on: true }).catch(() => stop('helper')); };
     helper.on?.('started', rearm);
     try {
-      if (store.get('agentOn') === false) return { end: 'off', line: RUNNER_LINES.off, steps: [] };
+      if (store.get('agentOn') === false) return { end: 'off', line: lines.off, steps: [] };
       if (lock.locked()) {
         job.stopped = 'locked';
         return stoppedEnd();
       }
       const perms = await helper.call('permissions');
       if (halted()) return stoppedEnd();
-      if (!perms.accessibility) throw new BuddyError('no_accessibility', RUNNER_LINES.noAccess);
+      if (!perms.accessibility) {
+        if (platform === 'windows') throw new BuddyError('secure_desktop', SECURE_DESKTOP_LINE);
+        throw new BuddyError('no_accessibility', lines.noAccess);
+      }
       // The AI is chosen once, here, and its rank, limits and vision hold for the whole job.
       const info = await ai.brainInfo();
       if (halted()) return stoppedEnd();
-      if (!info?.route) throw new BuddyError(info?.reason || 'no_route', RUNNER_LINES.noRoute[info?.reason] || RUNNER_LINES.noRouteElse);
-      if (info.route === 'free' && info.rank === 'weak') throw new BuddyError('free_no_agent', RUNNER_LINES.freeWeak);
+      if (!info?.route) throw new BuddyError(info?.reason || 'no_route', lines.noRoute[info?.reason] || lines.noRouteElse);
+      if (info.route === 'free' && info.rank === 'weak') throw new BuddyError('free_no_agent', lines.freeWeak);
       if (store.get('agentAgreed') !== true) {
-        const agreed = await askYesNo(RUNNER_LINES.consent, { spoken, risky: true }); // a spoken yes cannot be checked as the owner's
+        const agreed = await askYesNo(lines.consent, { spoken, risky: true }); // a spoken yes cannot be checked as the owner's
         if (halted()) return stoppedEnd();
-        if (agreed !== 'yes') return { end: 'declined', line: RUNNER_LINES.declined, steps: [] };
+        if (agreed !== 'yes') return { end: 'declined', line: lines.declined, steps: [] };
         store.set({ agentAgreed: true });
       }
       const vision = info.vision && perms.screenRecording === true;
@@ -283,11 +294,12 @@ function createAgentRunner({
       if (warning) {
         const go = await askYesNo(warning, { spoken });
         if (halted()) return stoppedEnd();
-        if (go !== 'yes') return { end: 'declined', line: RUNNER_LINES.declined, steps: [] };
+        if (go !== 'yes') return { end: 'declined', line: lines.declined, steps: [] };
       }
       const jobId = randomId();
       if (halted()) return stoppedEnd();
       ui.mood('thinking');
+      if (ui.shield) { ui.shield(true); shielded = true; } // Windows: Buddy's own windows are left out of the pictures the AI sees
       await helper.call('watchStop', { on: true }).then(() => { watching = true; }, () => {});
       if (halted()) return stoppedEnd();
       const coords = coordsFor(info);
@@ -330,7 +342,7 @@ function createAgentRunner({
       };
       const loop = createAgentJob({
         goal, brain, hands: guarded, gate, show: (e) => { if (e.kind === 'step') ui.speech(e.text, ['stop']); },
-        limits: limitsFor(info.rank), vision, abilities: MAC_ABILITIES, format: 2, coords,
+        limits: limitsFor(info.rank), vision, abilities, format: 2, coords,
       });
       job.loop = loop;
       if (job.stopped) loop.stop(job.stopped);
@@ -342,6 +354,7 @@ function createAgentRunner({
       unlisten();
       helper.off?.('started', rearm);
       if (watching) helper.call('watchStop', { on: false }).catch(() => {});
+      if (shielded) ui.shield(false);
       job = null;
       waiting = null;
       onChange();

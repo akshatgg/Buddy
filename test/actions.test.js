@@ -2265,6 +2265,30 @@ test('on Windows a WhatsApp call and opening an app say where they work', async 
   assert.deepStrictEqual(lastItem(s), said(4, 'I can open apps on the Mac and Android for now.'));
 });
 
+test('on a PC with its app list, opening an app works, and a WhatsApp call still says where it works', async () => {
+  const s = setup({
+    windows: true, windowsApps: true, apps: [{ name: 'Notepad', path: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' }],
+    answers: [reply({ kind: 'open', app: 'notepad', say: 'Opening it!' }), calling({ how: 'whatsapp_video' })],
+  });
+  await s.actions.open();
+  await s.actions.send('open notepad');
+  assert.deepStrictEqual(entries(s.log, 'openApp'), [['openApp', 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App']]);
+  assert.deepStrictEqual(chatOf(s).slice(1), [
+    { id: 2, type: 'buddy', say: 'Opening it!', text: '', notes: [], buttons: [] },
+    { id: 3, type: 'event', text: '✅ Opened Notepad', buttons: [] },
+  ]);
+  await s.actions.send('video call prince on whatsapp');
+  assert.deepStrictEqual(lastItem(s), said(5, 'I can make WhatsApp calls from the Mac and Android apps for now.'));
+});
+
+test('the PC with its app list says in every chat request that it can open apps, and still cannot message or call', async () => {
+  const s = setup({ windows: true, windowsApps: true, answers: [reply({ text: 'ok' })] });
+  await s.actions.open();
+  await s.actions.send('hello');
+  const [a] = asked(s.log);
+  assert.deepStrictEqual([a.canOpen, Object.hasOwn(a, 'canMessage'), Object.hasOwn(a, 'canCall')], [true, false, false]);
+});
+
 // A WhatsApp call on the Mac: found as for a message, called only on Call
 
 const waCalls = (s) => entries(s.log, 'helper').filter((e) => e[1] === 'waCall');

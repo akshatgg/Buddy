@@ -162,7 +162,7 @@
       <h1>Permissions</h1>
       <p id="perm-updated" class="note" hidden>Buddy was updated, and macOS asks for Accessibility again after an update. Click Allow, then switch Buddy on in System Settings.</p>
       <div class="group">
-        <div class="group-row">
+        <div class="group-row" data-mac-only>
           <div class="grow">
             <p class="row-title">Accessibility</p>
             <p class="muted small">Read the text you select, and paste answers.</p>
@@ -170,7 +170,7 @@
           <span id="perm-accessibility" class="badge"></span>
           <button id="perm-accessibility-btn" class="btn small" type="button" aria-label="Allow Accessibility">Allow</button>
         </div>
-        <div class="group-row">
+        <div class="group-row" data-mac-only>
           <div class="grow">
             <p class="row-title">Screen Recording</p>
             <p class="muted small">See the window you're in, for Check screen.</p>
@@ -178,7 +178,7 @@
           <span id="perm-screenRecording" class="badge"></span>
           <button id="perm-screenRecording-btn" class="btn small" type="button" aria-label="Allow Screen Recording">Allow</button>
         </div>
-        <div class="group-row">
+        <div class="group-row" data-mac-only>
           <div class="grow">
             <p class="row-title">Microphone</p>
             <p class="muted small">Hear you when you talk to your buddy.</p>
@@ -188,7 +188,7 @@
         </div>
         <div id="agent-row" class="group-row">
           <div class="grow">
-            <p class="row-title">Use my Mac for me</p>
+            <p id="agent-title" class="row-title">Use my Mac for me</p>
             <p class="muted small">Buddy clicks and types in your apps when you ask. It always asks before deleting, paying, sending or changing settings. What's on your screen goes to your AI only while a job runs. Nothing is saved.</p>
           </div>
           <input id="agent-on" class="switch" type="checkbox" role="switch" aria-label="Use my Mac for me">
@@ -213,7 +213,7 @@
           </div>
           <input id="listen-on-open" class="switch" type="checkbox" role="switch" aria-label="Listen when the panel opens">
         </div>
-        <!-- Hold to talk (src/main/hold-to-talk.js): the Mac only; hold the key, speak, let go to send. -->
+        <!-- Hold to talk (src/main/hold-to-talk.js): hold the key, speak, let go to send. -->
         <div id="hold-row" class="group-row" hidden>
           <div class="grow">
             <p class="row-title">Hold to talk</p>

@@ -1590,7 +1590,7 @@ test('the snapshot holds the Only my voice section, and null without one or on W
   });
   assert.strictEqual('myVoiceOn' in withIt.settings, false);
   assert.strictEqual((await setup({}).call('settings:get')).myVoice, null);
-  assert.strictEqual((await setup({ myVoice: mv, platform: 'win32' }).call('settings:get')).myVoice, null);
+  assert.strictEqual((await setup({ myVoice: mv, platform: 'win32' }).call('settings:get')).myVoice.label, withIt.myVoice.label, 'a PC has the row too, when its build can load the engine');
   mv.setState({ on: true, line: 'On. Buddy answers only you.', tone: null, setting: false });
   const on = (await setup({ myVoice: mv }).call('settings:get')).myVoice;
   assert.deepStrictEqual([on.on, on.line], [true, 'On. Buddy answers only you.']);
@@ -1759,11 +1759,18 @@ test('hold to talk: a saved switch or key makes the key watch listen again', asy
   assert.deepStrictEqual(s.calls.filter(([k]) => k === 'holdRefresh').length, 2);
 });
 
-test('hold to talk is on the Mac only', async () => {
+test('hold to talk on Windows: its own keys (Right Ctrl, Right Shift, Right Alt), not the Mac\'s', async () => {
   const s = setup({ platform: 'win32' });
-  assert.deepStrictEqual(await s.call('settings:set', { holdToTalkOn: true }), refused('bad_request', 'Hold to talk is on the Mac only.'));
-  assert.strictEqual(s.store.get('holdToTalkOn'), false);
-  assert.strictEqual((await s.call('settings:set', { holdToTalkOn: false })).ok, true);
+  assert.strictEqual((await s.call('settings:set', { holdToTalkOn: true })).ok, true);
+  assert.strictEqual(s.store.get('holdToTalkOn'), true);
+  for (const key of ['RightControl', 'RightShift', 'RightAlt']) {
+    assert.strictEqual((await s.call('settings:set', { holdKey: key })).ok, true, key);
+    assert.strictEqual(s.store.get('holdKey'), key);
+  }
+  for (const key of ['RightOption', 'RightCommand', 'Fn']) {
+    assert.deepStrictEqual(await s.call('settings:set', { holdKey: key }), refused('bad_request', 'That key cannot be held to talk.'), key);
+  }
+  assert.deepStrictEqual(await setup().call('settings:set', { holdKey: 'RightAlt' }), refused('bad_request', 'That key cannot be held to talk.'), 'and not on the Mac');
 });
 
 test('the key held to talk is never also the key tapped to open the panel', async () => {

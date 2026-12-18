@@ -44,12 +44,31 @@ const ACTION_TYPES = {
   ask_user: { fields: { question: 'text:question' } },
   done: { fields: { summary: 'text:summary' } },
   stuck: { fields: { reason: 'text:summary' } },
+  // The phone's own (spec 2026-12-18 §4.3), at the end so the Mac's prompt stays what it was.
+  swipe: { fields: { from: 'point', to: 'point' } },
+  long_press: { fields: { id: 'id' } },
+  back: { fields: {} },
+  home: { fields: {} },
+  recents: { fields: {} },
+  notifications_shade: { fields: {} },
+  quick_settings: { fields: {} },
 };
-const MAC_ABILITIES = Object.freeze(Object.keys(ACTION_TYPES));
+const PHONE_ONLY = Object.freeze(['swipe', 'long_press', 'back', 'home', 'recents', 'notifications_shade', 'quick_settings']);
+const GLOBAL_ACTIONS = Object.freeze(['back', 'home', 'recents', 'notifications_shade', 'quick_settings']);
+// What each platform can do, in the order its prompt lists them. A step outside the list is refused ("This device cannot do X").
+const MAC_ABILITIES = Object.freeze(Object.keys(ACTION_TYPES).filter((type) => !PHONE_ONLY.includes(type)));
+const ABILITIES = Object.freeze({
+  mac: MAC_ABILITIES,
+  windows: Object.freeze(MAC_ABILITIES.filter((type) => type !== 'menu')),
+  android: Object.freeze([
+    'open_app', 'open_url', 'open_settings', 'type', 'click', 'long_press', 'set_value', 'toggle', 'pick', 'scroll', 'focus', 'click_at', 'swipe',
+    'zoom', ...GLOBAL_ACTIONS, 'look', 'wait', 'handover', 'ask_user', 'done', 'stuck',
+  ]),
+});
 // Actions only the version 2 prompt tells the AI about (version 1 keeps the prompt it always had).
 const V2_ONLY = Object.freeze(['zoom']);
 // After one of these the screen must be looked at again, so the steps after it are dropped (fast-agent spec §5.3.1).
-const BATCH_ENDERS = Object.freeze(['open_app', 'open_url', 'open_file', 'open_settings', 'menu', 'look', 'zoom', 'wait', 'ask_user', 'handover']);
+const BATCH_ENDERS = Object.freeze(['open_app', 'open_url', 'open_file', 'open_settings', 'menu', 'look', 'zoom', 'wait', 'ask_user', 'handover', ...GLOBAL_ACTIONS]);
 const MAX_BATCH = 5;
 
 // The AI's own flag can only raise risk, so any truthy value counts (except the words for no).
@@ -135,6 +154,7 @@ function describe(action) {
     case 'scroll': return `scroll ${action.dir}${action.id ? ` in ${action.id}` : ''}`;
     case 'click_at': return `click_at ${action.x},${action.y}`;
     case 'drag': return `drag ${action.from.x},${action.from.y} to ${action.to.x},${action.to.y}`;
+    case 'swipe': return `swipe ${action.from.x},${action.from.y} to ${action.to.x},${action.to.y}`;
     case 'zoom': return `zoom ${action.x},${action.y} ${action.w}x${action.h}`;
     case 'wait': return `wait ${action.ms} ms`;
     case 'handover': return `handover ${q(action.why)}`;
@@ -286,4 +306,4 @@ function parseSteps(rawText, { abilities, max = MAX_BATCH, grid = false } = {}) 
   return { steps, dropped, error };
 }
 
-module.exports = { ACTION_TYPES, FILE_OPS, SCROLL_DIRS, STEP_LIMITS, MAC_ABILITIES, V2_ONLY, BATCH_ENDERS, MAX_BATCH, NO_STEPS, parseStep, parseSteps, createStepReader, describe };
+module.exports = { ACTION_TYPES, FILE_OPS, SCROLL_DIRS, STEP_LIMITS, ABILITIES, MAC_ABILITIES, PHONE_ONLY, GLOBAL_ACTIONS, V2_ONLY, BATCH_ENDERS, MAX_BATCH, NO_STEPS, parseStep, parseSteps, createStepReader, describe };

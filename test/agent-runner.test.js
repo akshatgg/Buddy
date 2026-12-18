@@ -494,3 +494,46 @@ test('a first look is used once: a second job reads the screen', async () => {
   await s.runner.start({ goal: 'x' });
   assert.ok(s.hands.looks.length > reads);
 });
+
+// ---- Windows (all-platforms spec §5.5): the same runner, with the PC's hands ----
+
+test('Windows: the platform comes from the hands; the AI is asked as "windows", the lines say PC, and menu is not an ability', async () => {
+  const off = setup({ settings: { agentOn: false, agentAgreed: true }, extra: { platform: 'windows' } });
+  assert.deepStrictEqual(await off.runner.start({ goal: 'x' }), { end: 'off', line: 'Using your PC is off. Turn it on in Settings.', steps: [] });
+  const win = setup({ replies: [{ say: '', action: { type: 'menu', path: ['File'] } }, DONE], extra: { platform: 'windows' } });
+  await win.runner.start({ goal: 'x' });
+  assert.strictEqual(win.log.find((l) => l[0] === 'ask')[2].platform, 'windows');
+  assert.deepStrictEqual(win.hands.acts, [], 'menu is not on the PC: the step is dropped, never acted');
+  const mac = setup({ replies: [DONE] });
+  await mac.runner.start({ goal: 'x' });
+  assert.strictEqual(mac.log.find((l) => l[0] === 'ask')[2].platform, 'mac');
+});
+
+test('Windows: the hands\' own platform is used when none is given', async () => {
+  const hands = Object.assign(fakeHands({ screens: SCREEN, start: 'files' }), { platform: 'windows' });
+  const s = setup({ settings: { agentOn: false, agentAgreed: true }, extra: { hands } });
+  assert.match((await s.runner.start({ goal: 'x' })).line, /^Using your PC is off/);
+});
+
+test('Windows: no "accessibility" means the secure desktop is up (UAC, the lock screen): the job ends with its line', async () => {
+  const s = setup({ perms: { accessibility: false, screenRecording: false }, extra: { platform: 'windows' } });
+  await assert.rejects(s.runner.start({ goal: 'x' }), { code: 'secure_desktop', message: 'Windows is asking for permission. Answer it yourself, then ask me again.' });
+  assert.strictEqual(s.runner.running(), false);
+});
+
+test('Windows: Buddy\'s windows are shielded from pictures for the job and not after it (also after an error)', async () => {
+  const shield = [];
+  const ui = { speech: () => {}, mood: () => {}, shield: (on) => shield.push(on) };
+  const s = setup({ replies: [DONE], extra: { platform: 'windows', ui } });
+  await s.runner.start({ goal: 'x' });
+  assert.deepStrictEqual(shield, [true, false]);
+  const bad = setup({ replies: [DONE], extra: { platform: 'windows', ui: { ...ui, shield: (on) => shield.push(`again ${on}`) } } });
+  bad.hands.observe = async () => { throw Object.assign(new Error('x'), { code: 'elevated' }); };
+  await assert.rejects(bad.runner.start({ goal: 'x' }), { code: 'elevated' });
+  assert.deepStrictEqual(shield.slice(2), ['again true', 'again false']);
+});
+
+test('no shield on a Mac (it has none): nothing breaks', async () => {
+  const s = setup({ replies: [DONE] });
+  assert.strictEqual((await s.runner.start({ goal: 'x' })).end, 'done');
+});

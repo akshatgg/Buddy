@@ -293,7 +293,7 @@ test('asking again stops when the shortcut is no longer a single key', async (t)
   assert.strictEqual(s.timers.size, 0);
 });
 
-test('on Windows nothing is asked of the helper, and a single-key shortcut is refused: only the Mac helper hears one', async () => {
+test('on Windows a single-key shortcut is refused, and nothing is asked of the helper while there is no hold: only the Mac hears a tap', async () => {
   const helper = new EventEmitter();
   const calls = [];
   helper.call = async (...args) => { calls.push(args); };
@@ -306,8 +306,15 @@ test('on Windows nothing is asked of the helper, and a single-key shortcut is re
   helper.emit('started');
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepStrictEqual(calls, []);
-  assert.strictEqual(helper.listenerCount('keys'), 0);
   assert.deepStrictEqual(presses, []);
+});
+
+test('on another system (Linux) there is no key watch at all', async () => {
+  const helper = new EventEmitter();
+  const keyWatch = createKeyWatch({ helper, onPress() {}, platform: 'linux' });
+  assert.strictEqual(keyWatch.setShortcut('Tap:RightOption'), false);
+  assert.strictEqual(keyWatch.setHold({ key: 'RightControl', onStart() {}, onEnd() {} }), false);
+  assert.strictEqual(helper.listenerCount('keys'), 0);
 });
 
 // ---- hold to talk ----
@@ -411,12 +418,57 @@ test('hold to talk: a new helper, or one that lost its tap, ends a hold that was
   assert.deepStrictEqual(s.log, ['start', 'end:lost', 'start', 'end:lost']);
 });
 
-test('on Windows there is no hold to talk: it is refused, and none is fine', () => {
+// The Windows helper sends the Mac's codes and flags (src/native/windows/InputWatch.cs): Ctrl is 62 / 59, Shift 60 / 56, Alt (Option) 61 / 58.
+function windowsHold(key = 'RightControl') {
   const helper = new EventEmitter();
-  const keyWatch = createKeyWatch({ helper, onPress() {}, platform: 'win32' });
-  assert.strictEqual(keyWatch.setHold({ key: 'RightOption', onStart() {}, onEnd() {} }), false);
-  assert.strictEqual(keyWatch.setHold(null), true);
-  assert.strictEqual(keyWatch.holdConflict('RightOption'), false);
+  const calls = [];
+  helper.call = async (cmd, args) => { calls.push([cmd, args]); return { watching: args.on }; };
+  const log = [];
+  let fire = null;
+  const keyWatch = createKeyWatch({ helper, onPress() {}, platform: 'win32', later: (fn) => { fire = fn; return 1; }, cancelLater: () => { fire = null; } });
+  const ok = keyWatch.setHold({ key, onStart: () => log.push('start'), onEnd: (why) => log.push(`end:${why}`), onSpoil: () => log.push('spoil') });
+  return { helper, calls, log, ok, keyWatch, fire: () => fire?.() };
+}
+
+test('on Windows hold to talk works with Right Ctrl, Right Shift and Right Alt, and asks the helper to listen', async () => {
+  for (const [key, code, bit, any] of [['RightControl', 62, 0x2000, 0x40000], ['RightShift', 60, 0x04, 0x20000], ['RightAlt', 61, 0x40, 0x80000]]) {
+    const s = windowsHold(key);
+    assert.strictEqual(s.ok, true, key);
+    await tick();
+    assert.deepStrictEqual(s.calls, [['watchKeys', { on: true }]], key);
+    s.helper.emit('keys', change(code, bit | any, 1000));
+    s.fire();
+    s.helper.emit('keys', change(code, 0, 3000));
+    assert.deepStrictEqual(s.log, ['start', 'end:release'], key);
+  }
+});
+
+test('on Windows: Ctrl+C with Right Ctrl held is no hold; a key that is not offered (Right Command, fn) is refused; none is fine', async () => {
+  const s = windowsHold('RightControl');
+  s.helper.emit('keys', change(62, 0x42000, 1000));
+  s.helper.emit('keys', { kind: 'other' });
+  s.fire();
+  s.helper.emit('keys', change(62, 0, 1200));
+  assert.deepStrictEqual(s.log, []);
+  assert.strictEqual(s.keyWatch.setHold({ key: 'RightCommand', onStart() {}, onEnd() {} }), false);
+  assert.strictEqual(s.keyWatch.setHold({ key: 'Fn', onStart() {}, onEnd() {} }), false);
+  assert.strictEqual(s.keyWatch.setHold({ key: 'RightOption', onStart() {}, onEnd() {} }), false, 'Windows calls it Right Alt');
+  assert.strictEqual(s.keyWatch.setHold(null), true);
+  await tick();
+  assert.deepStrictEqual(s.calls.map((c) => c[1].on), [true, false]);
+});
+
+test('on Windows a lost helper ends the hold as lost, and a new helper is told to listen again', async () => {
+  const s = windowsHold('RightControl');
+  await tick();
+  s.helper.emit('keys', change(62, 0x42000, 1000));
+  s.fire();
+  s.helper.emit('keys', { kind: 'lost' });
+  assert.deepStrictEqual(s.log, ['start', 'end:lost']);
+  await tick();
+  s.helper.emit('started');
+  await tick();
+  assert.strictEqual(s.calls.filter((c) => c[1].on === true).length >= 2, true);
 });
 
 test('hold to talk: something else pressed after the hold started is told once; resetHold ends a hold as lost', (t) => {

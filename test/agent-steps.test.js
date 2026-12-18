@@ -17,7 +17,7 @@ test('zoom is an action: a box of four numbers, above zero in size', () => {
 });
 
 test('batch enders are the actions after which the screen must be looked at again', () => {
-  assert.deepStrictEqual([...BATCH_ENDERS].sort(), ['ask_user', 'handover', 'look', 'menu', 'open_app', 'open_file', 'open_settings', 'open_url', 'wait', 'zoom']);
+  assert.deepStrictEqual([...BATCH_ENDERS].sort(), ['ask_user', 'back', 'handover', 'home', 'look', 'menu', 'notifications_shade', 'open_app', 'open_file', 'open_settings', 'open_url', 'quick_settings', 'recents', 'wait', 'zoom']);
   assert.strictEqual(MAX_BATCH, 5);
 });
 

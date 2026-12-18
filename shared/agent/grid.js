@@ -7,7 +7,7 @@
  */
 
 const GRID = 1000;
-const GRID_TYPES = ['click_at', 'drag', 'zoom'];
+const GRID_TYPES = ['click_at', 'drag', 'zoom', 'swipe'];
 
 const isGridAction = (action) => GRID_TYPES.includes(action?.type);
 const onGrid = (n) => Number.isFinite(n) && n >= 0 && n <= GRID;
@@ -16,9 +16,9 @@ const WHY = (type) => `${type}: points must be on the 0-1000 grid.`;
 /** Why a step's numbers are not on the grid, or null. Values outside 0-1000 are a bad reply. */
 function gridError(action) {
   if (action.type === 'click_at') return onGrid(action.x) && onGrid(action.y) ? null : WHY('click_at');
-  if (action.type === 'drag') {
+  if (action.type === 'drag' || action.type === 'swipe') {
     const ok = [action.from, action.to].every((p) => p && onGrid(p.x) && onGrid(p.y));
-    return ok ? null : WHY('drag');
+    return ok ? null : WHY(action.type);
   }
   if (action.type === 'zoom') {
     const ok = onGrid(action.x) && onGrid(action.y) && action.w > 0 && action.h > 0 && onGrid(action.x + action.w) && onGrid(action.y + action.h);
@@ -33,7 +33,7 @@ const point = (p, size) => ({ x: toPx(p.x, size.width), y: toPx(p.y, size.height
 /** The step with its grid numbers turned into pixels of a picture `{ width, height }`. Other steps come back as they are. */
 function gridToPixels(action, size) {
   if (action.type === 'click_at') return { ...action, ...point(action, size) };
-  if (action.type === 'drag') return { ...action, from: point(action.from, size), to: point(action.to, size) };
+  if (action.type === 'drag' || action.type === 'swipe') return { ...action, from: point(action.from, size), to: point(action.to, size) };
   if (action.type === 'zoom') {
     const at = point(action, size);
     return {

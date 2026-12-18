@@ -501,7 +501,7 @@ function createActions({
     const asked = { message: you.text, history: historyBefore(c, you), facts: memory.facts(), appName: c.app?.name || '', userName: firstName() };
     if (jobs?.projects().length) asked.projects = jobs.projects().map((p) => p.name); // only when there are any
     if (system === 'darwin') asked.canMessage = true; // the Mac can message on WhatsApp; Windows cannot (yet)
-    if (system === 'darwin') asked.canOpen = true; // the Mac opens apps
+    if (system === 'darwin' || (system === 'win32' && apps)) asked.canOpen = true; // the Mac and a PC with its app list open apps
     if (system === 'darwin') asked.canCall = true; // the Mac makes WhatsApp calls (a phone call says it can't)
     if (agent) asked.canDo = true; // the Mac runs jobs on this computer (the "do" kind)
     if (mail) asked.canMail = true;
@@ -613,7 +613,7 @@ function createActions({
     if (reply.kind === 'message') return startMessage(c, reply);
     if (reply.kind === 'mail') return startMail(c, reply);
     if (['call', 'open', 'calls', 'notifs'].includes(reply.kind)
-      && (system === 'win32' || reply.kind === 'calls' || reply.kind === 'notifs' || (reply.kind === 'call' && reply.how === 'phone'))) {
+      && ((system === 'win32' && !(reply.kind === 'open' && apps)) || reply.kind === 'calls' || reply.kind === 'notifs' || (reply.kind === 'call' && reply.how === 'phone'))) {
       return elsewhere(c, reply);
     }
     if (reply.kind === 'do') return startDo(c, reply);

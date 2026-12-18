@@ -11,11 +11,14 @@
  * hold that ends while the panel is still opening still reaches the page after its start.
  */
 
-const { HOLD_KEYS } = require('./modifier-tap');
+const { holdKeysFor } = require('./modifier-tap');
 
 const DEFAULT_KEY = 'RightOption';
+const DEFAULT_KEY_WIN = 'RightControl';
 
-function createHoldToTalk({ store, keyWatch, power, actions, panel, powerMonitor = null }) {
+function createHoldToTalk({ store, keyWatch, power, actions, panel, powerMonitor = null, platform = process.platform }) {
+  const holdKeys = holdKeysFor(platform);
+  const defaultKey = platform === 'win32' ? DEFAULT_KEY_WIN : DEFAULT_KEY;
   let queue = Promise.resolve();
   let skipped = false; // the hold that is going on was not taken up (the panel could not be opened for it)
   const step = (work) => {
@@ -54,7 +57,7 @@ function createHoldToTalk({ store, keyWatch, power, actions, panel, powerMonitor
 
   /** Brings the key watch in line with Settings and whether Buddy is on. Says whether a hold is being listened for. */
   function refresh() {
-    const key = HOLD_KEYS.includes(store.get('holdKey')) ? store.get('holdKey') : DEFAULT_KEY;
+    const key = holdKeys.includes(store.get('holdKey')) ? store.get('holdKey') : defaultKey;
     if (store.get('holdToTalkOn') !== true || !power.isOn()) {
       keyWatch.setHold(null);
       return false;
@@ -68,4 +71,4 @@ function createHoldToTalk({ store, keyWatch, power, actions, panel, powerMonitor
   return { refresh };
 }
 
-module.exports = { createHoldToTalk, DEFAULT_KEY };
+module.exports = { createHoldToTalk, DEFAULT_KEY, DEFAULT_KEY_WIN };

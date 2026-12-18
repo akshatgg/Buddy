@@ -27,7 +27,7 @@ class QuickParseTest {
     /** A command as the JavaScript writes it, so each case compares the whole thing (the keys too: `play` is absent for Google). */
     private fun Quick.json(): JsonObject = buildJsonObject {
         when (this@json) {
-            is Quick.Open -> { put("kind", "open"); put("target", target); if (orPlay) put("orPlay", true) }
+            is Quick.Open -> { put("kind", "open"); put("target", target); if (orPlay) put("orPlay", true); browser?.let { put("browser", it) } }
             is Quick.Quit -> { put("kind", "quit"); put("target", target) }
             is Quick.Search -> {
                 put("kind", "search"); put("where", where); put("query", query)

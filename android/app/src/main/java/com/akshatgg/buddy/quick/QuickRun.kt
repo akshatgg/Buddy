@@ -47,6 +47,12 @@ private const val AGAIN_MS = QuickParse.AGAIN_MS // "again" within this long of 
 private const val YOUTUBE_PKG = "com.google.android.youtube"
 private const val SPOTIFY_PKG = "com.spotify.music"
 
+/** The browsers the phone can open a site in by name (Safari, Arc and Vivaldi have no Android app here: the normal path). */
+private val BROWSER_PKGS = mapOf(
+    "Google Chrome" to "com.android.chrome", "Firefox" to "org.mozilla.firefox", "Brave Browser" to "com.brave.browser",
+    "Microsoft Edge" to "com.microsoft.emmx", "Opera" to "com.opera.browser",
+)
+
 private val MEDIA_EVENTS = mapOf("pause" to "✅ Paused", "play" to "✅ Playing", "next" to "✅ Next song", "previous" to "✅ Previous song")
 
 private fun volumeEvent(c: Quick.Volume) = when (c.change) {
@@ -136,6 +142,8 @@ class QuickRunner(
     private suspend fun open(c: Quick.Open): QuickResult {
         val site = QuickParse.siteFor(c.target)
         if (site != null) {
+            val browserPkg = c.browser?.let { BROWSER_PKGS[it] }
+            if (browserPkg != null && device.installed(browserPkg) && device.view(site.url, browserPkg)) return QuickResult.Done(listOf("✅ Opened ${site.name} in ${c.browser}"))
             // A site that is an app too (WhatsApp, Spotify, Notion ...) opens the installed app first; any other site is its address,
             // which the phone hands to an installed app that handles it (YouTube, Instagram ...) or else the browser.
             if (site.app != null) {

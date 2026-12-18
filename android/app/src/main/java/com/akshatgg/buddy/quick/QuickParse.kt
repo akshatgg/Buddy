@@ -12,7 +12,7 @@ import java.text.Normalizer
  */
 sealed interface Quick {
     /** "open instagram", "instagram kholo". `orPlay`: "kesariya chalao" may be an app; when there is no such app, the song plays. */
-    data class Open(val target: String, val orPlay: Boolean = false) : Quick
+    data class Open(val target: String, val orPlay: Boolean = false, val browser: String? = null) : Quick
     data class Quit(val target: String) : Quick
     /** `where`: youtube, spotify or google. `play` is null for Google. `browser`: the browser it was asked to play in, as named. */
     data class Search(val where: String, val query: String, val play: Boolean?, val browser: String? = null) : Quick
@@ -400,6 +400,34 @@ object QuickParse {
         return true
     }
 
+    private val OPEN_IN_B = "(?:the )?($BROWSER_ALT)(?: (?:web )?browser)?"
+    private const val OPEN_IN_OPEN = "(?:open up|open|launch|start|go to|take me to)"
+    private const val OPEN_IN_KHOLO = "(?:kholo|khol do|open karo|open kar do|chalao)"
+    private const val OPEN_IN_AND = "(?:and|then|aur|phir|fir)"
+    private val OPEN_IN_1 = r("^$OPEN_IN_OPEN (.+?) (?:on|in|using|with|via) $OPEN_IN_B$")
+    private val OPEN_IN_2 = r("^(.+?) $OPEN_IN_B (?:me|mein|pe|par) $OPEN_IN_KHOLO$")
+    private val OPEN_IN_LEAD = r("^(?:(?:open|launch|start) $OPEN_IN_B $OPEN_IN_AND|$OPEN_IN_B $OPEN_IN_KHOLO $OPEN_IN_AND|$OPEN_IN_B (?:me|mein|pe|par)) (?:(?:open up|open|go to|take me to) (.+)|(.+) $OPEN_IN_KHOLO)$")
+
+    /**
+     * A website in a named browser: "open youtube on chrome", "open chrome and go to gmail", "chrome me youtube kholo".
+     * Only a known site or a domain (an app "in chrome" is not a thing to open), so anything else still goes to the AI.
+     */
+    private fun matchOpenIn(s: String): Quick.Open? {
+        val m = OPEN_IN_1.m(s) ?: OPEN_IN_2.m(s)
+        val lead = if (m == null) OPEN_IN_LEAD.m(s) else null
+        val site: String
+        val browser: String
+        if (m != null) {
+            site = m[1]!!
+            browser = m[2]!!
+        } else if (lead != null) {
+            browser = lead[1] ?: lead[2] ?: lead[3]!!
+            site = lead[4] ?: lead[5]!!
+        } else return null
+        val target = cleanTarget(site)
+        return if (validTarget(target) && siteFor(target) != null) Quick.Open(target, browser = BROWSERS[browser]) else null
+    }
+
     private class Play(val query: String, val where: String, val browser: String?, val orPlayOpen: String? = null)
 
     private val BROWSER_LEAD = r("""^(?:(?:open|launch|start) (?:the )?($BROWSER_ALT) (?:and|then|aur|phir|fir)|($BROWSER_ALT) (?:kholo|khol do|open karo|open kar do) (?:and|then|aur|phir|fir)|($BROWSER_ALT) (?:me|mein|pe|par)) (.+)$""")
@@ -698,6 +726,8 @@ object QuickParse {
         }
 
         if (s == PLAY_STORE) return Quick.Open("play store")
+
+        matchOpenIn(s)?.let { return it }
 
         val play = matchPlay(s)
         if (play?.orPlayOpen != null) return Quick.Open(play.orPlayOpen, orPlay = true)

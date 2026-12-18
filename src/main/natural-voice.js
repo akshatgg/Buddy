@@ -19,6 +19,8 @@ function createNaturalVoice({ ear, tts, model, enabled, voice, now = Date.now, l
   const listeners = [];
   const changed = () => { for (const fn of listeners) { try { fn(); } catch { /* a closed Settings */ } } };
 
+  tts.onGiveUp?.(changed); // Settings says it stopped working
+
   const usable = () => enabled() === true && model.ready() && tts.available();
 
   async function say(text, chosen) {

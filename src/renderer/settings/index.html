@@ -243,10 +243,19 @@
           </div>
           <input id="myvoice-on" class="switch" type="checkbox" role="switch" aria-label="Only my voice">
         </div>
+        <!-- Natural voice (src/main/natural-voice.js): Buddy speaks with a voice that sounds like a person. Its words and download come from main. -->
+        <div id="natural-row" class="group-row" hidden>
+          <div class="grow">
+            <p class="row-title">Natural voice</p>
+            <p class="muted small">Free, works offline, one download of about 330 MB. Until it is ready, Buddy uses your system voice.</p>
+            <p id="natural-status" class="status muted small" aria-live="polite"></p>
+          </div>
+          <input id="natural-on" class="switch" type="checkbox" role="switch" aria-label="Natural voice">
+        </div>
         <div id="voice-row" class="group-row" hidden>
           <div class="grow">
             <p class="row-title">Buddy's voice</p>
-            <p class="muted small">For a more natural voice, download one: System Settings → Accessibility → Spoken Content → System voice → Manage Voices. Premium voices sound best.</p>
+            <p id="voice-hint" class="muted small">For a more natural voice, download one: System Settings → Accessibility → Spoken Content → System voice → Manage Voices. Premium voices sound best.</p>
             <p id="voice-status" class="status muted small" aria-live="polite"></p>
           </div>
           <select id="voice" aria-label="Buddy's voice"></select>

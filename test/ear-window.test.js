@@ -9,7 +9,7 @@ const { createEarWindow } = require('../src/main/ear-window');
 const PAGE = path.join(__dirname, '..', 'src', 'renderer', 'ear', 'index.html');
 const PRELOAD = path.join(__dirname, '..', 'src', 'preload', 'ear.js');
 
-function setup(t, { model = null, idleMs = 120000, hearing = null } = {}) {
+function setup(t, { model = null, idleMs = 120000, hearing = null, loadGate = null } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const made = [];
   class FakeWindow {
@@ -29,7 +29,7 @@ function setup(t, { model = null, idleMs = 120000, hearing = null } = {}) {
       };
       made.push(this);
     }
-    loadFile(file, options) { this.loaded = file; this.loadOptions = options; return Promise.resolve(); }
+    loadFile(file, options) { this.loaded = file; this.loadOptions = options; return loadGate || Promise.resolve(); }
     on(event, fn) { this.events[event] = fn; }
     isDestroyed() { return this.destroyed; }
     close() { this.destroy(); }
@@ -177,26 +177,28 @@ test('wake sends ear:wake to the page; null ends it and never makes a window', a
 });
 
 function fakeHearing({ running = true } = {}) {
-  const h = { running: () => running, made: 0, restart: [], onRestart: (fn) => h.restart.push(fn) };
+  const h = { running: () => running, made: 0, restart: [], broken: 0, onRestart: (fn) => h.restart.push(fn), broken_: null };
+  h.broken = () => { h.brokenCalls = (h.brokenCalls || 0) + 1; };
   h.portForPage = () => ({ port: ++h.made });
   h.stop = () => { running = false; };
   return h;
 }
 
-test('with the hearing worker running, the page gets a port to it just before ear:wake', async (t) => {
+test('with the hearing worker running, the port goes in the SAME message as the wake args', async (t) => {
   const hearing = fakeHearing();
   const { ear, made, tick } = setup(t, { hearing });
   const args = { phrases: ['hey buddy'], floor: 0.6 };
   await ear.wake(args);
   await tick();
-  assert.deepStrictEqual(made[0].sent, [['ear:hearing', null, [{ port: 1 }]], ['ear:wake', { ...args, hearing: true }]]);
+  assert.deepStrictEqual(made[0].sent, [['ear:wake', args, [{ port: 1 }]]]);
 });
 
-test('without the worker there is no port (and without hearing at all, as the tests above, none either): the page uses Vosk', async (t) => {
+test('without the worker there is no port (and without hearing at all, as the tests above, none either)', async (t) => {
   const { ear, made, tick } = setup(t, { hearing: fakeHearing({ running: false }) });
-  await ear.wake({ phrases: ['hey buddy'], floor: 0.6 });
+  const args = { phrases: ['hey buddy'], floor: 0.6 };
+  await ear.wake(args);
   await tick();
-  assert.deepStrictEqual(made[0].sent.map(([c]) => c), ['ear:wake']);
+  assert.deepStrictEqual(made[0].sent, [['ear:wake', args]]);
 });
 
 test('ending the loop sends no port; a worker that began again after a crash sends the loop and a new port to the page', async (t) => {
@@ -209,9 +211,45 @@ test('ending the loop sends no port; a worker that began again after a crash sen
   assert.deepStrictEqual(made[0].sent.at(-1), ['ear:wake', null]);
   assert.strictEqual(hearing.made, 1);
   await ear.wake(args);
+  await tick();
   hearing.restart[0]();
-  assert.deepStrictEqual(made[0].sent.slice(-2).map(([c]) => c), ['ear:hearing', 'ear:wake']);
+  await tick();
+  assert.deepStrictEqual(made[0].sent.at(-1), ['ear:wake', args, [{ port: 3 }]]);
   assert.strictEqual(hearing.made, 3);
+});
+
+test('a worker that restarts while the page is still loading is sent to the page only once it has loaded, port and args together', async (t) => {
+  let open;
+  const loadGate = new Promise((resolve) => { open = resolve; });
+  const hearing = fakeHearing();
+  const { ear, made, tick } = setup(t, { hearing, loadGate });
+  const args = { phrases: ['hey buddy'], floor: 0.6 };
+  ear.wake(args);
+  await tick();
+  hearing.restart[0]();
+  await tick();
+  assert.deepStrictEqual(made[0].sent, [], 'nothing reaches a page that has not loaded');
+  open();
+  await tick();
+  await tick();
+  assert.ok(made[0].sent.length >= 1);
+  for (const [channel, value, ports] of made[0].sent) {
+    assert.strictEqual(channel, 'ear:wake');
+    assert.deepStrictEqual(value, args);
+    assert.strictEqual(ports.length, 1, 'every wake carries its own port');
+  }
+  assert.strictEqual(new Set(made[0].sent.map((m) => m[2][0].port)).size, made[0].sent.length, 'and no port is sent twice');
+});
+
+test('the page saying its port went quiet reaches the hearing worker\'s broken(), from the ear\'s own page only', async (t) => {
+  const hearing = fakeHearing();
+  const { ear, made, ipcMain, tick } = setup(t, { hearing });
+  await ear.wake({ phrases: ['hey buddy'], floor: 0.6 });
+  await tick();
+  ipcMain.emit('ear:hearing-dead', { sender: {} });
+  assert.strictEqual(hearing.brokenCalls, undefined);
+  ipcMain.emit('ear:hearing-dead', { sender: made[0].webContents });
+  assert.strictEqual(hearing.brokenCalls, 1);
 });
 
 test('the page\'s woke and request reach main\'s listeners, only from the ear\'s own page', async (t) => {

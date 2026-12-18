@@ -5,7 +5,7 @@
  * runs) and recognises yes or no on the device (vosk). Made on first use, closed `idleMs` after the last call (unless
  * kept), made again after a crash. Main sends the page `ear:do` { id, cmd, args } and `ear:stop`; the page answers
  * `ear:done` { id, result }, accepted only from this window's own page. Commands: say, hear, listen, voices (ear.js).
- * With the hearing worker running (hearing.js) the page also gets `ear:hearing`, a MessagePort to it, before each `ear:wake`.
+ * With the hearing worker running (hearing.js) `ear:wake` carries a MessagePort to it (and `ear:hearing-dead` is the page saying the port went quiet).
  * Once Buddy quits (quit()) no window is made any more: one made while Electron closes the windows would keep Buddy open.
  */
 
@@ -34,24 +34,22 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
   let wakeArgs = null; // what the page was last told to listen for, sent again to a page made after a crash
   let quitting = false; // Buddy quits: no new window, and the loop is not told the window went
 
-  // The wake loop's message to the page, with a port to the hearing worker before it when there is one (hearing.js): the page
-  // listens with the worker's keyword spotter when it gets the port, and with Vosk when it does not.
+  // The wake loop's message to the page. With the hearing worker running (hearing.js) a port to it travels IN the same message, so
+  // the page can never pair a port with the wrong wake: the page listens with the worker's keyword spotter when it has the port,
+  // and with Vosk when it does not.
   function sendWake(w, args) {
-    let message = args;
-    if (args && hearing && hearing.running()) {
-      const port = hearing.portForPage();
-      if (port) {
-        w.webContents.postMessage('ear:hearing', null, [port]);
-        message = { ...args, hearing: true }; // the page waits for the port that is on its way
-      }
-    }
-    w.webContents.send('ear:wake', message);
+    const port = args && hearing && hearing.running() ? hearing.portForPage() : null;
+    if (port) w.webContents.postMessage('ear:wake', args, [port]);
+    else w.webContents.send('ear:wake', args);
   }
-  // A worker that crashed and began again has no channel to the page: the loop is told again, with a new port.
+  // A worker that crashed and began again has no channel to the page: the loop is told again, with a new port, once the page has loaded.
   hearing?.onRestart?.(() => {
-    if (win && !win.isDestroyed() && wakeArgs) {
-      try { sendWake(win, wakeArgs); } catch { /* the page is gone */ }
-    }
+    const w = win;
+    if (!w || w.isDestroyed() || !wakeArgs) return;
+    Promise.resolve(ready).then(() => {
+      if (w !== win || w.isDestroyed() || !wakeArgs) return;
+      try { sendWake(w, wakeArgs); } catch { /* the page is gone */ }
+    });
   });
 
   const mine = (sender) => Boolean(win) && !win.isDestroyed() && sender === win.webContents;
@@ -146,6 +144,10 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
   // The always-on wake loop (ear.js): the page says it heard the phrase, and sends the request that followed.
   ipcMain.on('ear:woke', (event, msg) => {
     if (mine(event?.sender)) for (const fn of listeners.woke) fn({ phrase: phraseOf(msg?.phrase), asks: msg?.asks === true, engine: msg?.engine === 'kws' ? 'kws' : 'vosk' });
+  });
+  // The page heard nothing from the hearing worker though sound went in: the worker is treated as crashed (restarted, or given up).
+  ipcMain.on('ear:hearing-dead', (event) => {
+    if (mine(event?.sender)) hearing?.broken?.();
   });
   ipcMain.on('ear:request', (event, msg) => {
     if (!mine(event?.sender)) return;

@@ -410,9 +410,10 @@ function failedToOpen(run) {
 // instead of Vosk: it answers with where a voice was (`vad`) and with the phrase when it heard it (`spot`). A spot waits
 // for the voice history to say whether the request follows in the same breath (EarCore.createSpotTurn); the request, and
 // everything after the wake, is then as with Vosk, except that the voice history (1 where a voice was, 0 where not) is
-// what VoiceTiming and the early writing down are fed, with the sound's own loudness only when the worker stops answering.
-const VAD_LATE_MS = 300; // the worker is this far behind the microphone: the request uses the loudness meanwhile
+// what VoiceTiming and the early writing down are fed. A port that takes sound but never answers is dead: see the watchdog.
 const DECIDE_MAX_MS = 1500; // a spot that waits this long for the voice history is decided without it
+const WORKER_FIRST_MS = 4000; // sound has gone to the worker this long with no answer at all (it may still be loading): it is dead
+const WORKER_SILENT_MS = 2000; // ...or this long since its last answer
 
 async function hearingWake(args, run) {
   const port = args.port;
@@ -431,6 +432,8 @@ async function hearingWake(args, run) {
   const spots = EarCore.createSpotTurn({ phrases: args.phrases, keepSamples: WAKE_KEEP_S * RATE });
   let request = null; // while the request after a wake is listened to: { fromSample, timing, phrase, early, fedTo } (also run.request)
   let decideTimer = null;
+  const startedAt = Date.now();
+  let lastAnswerAt = 0; // when the worker last said anything
   run.cleanup = () => { clearTimeout(decideTimer); port.onmessage = null; };
 
   const sendRequest = () => {
@@ -445,7 +448,7 @@ async function hearingWake(args, run) {
     });
   };
 
-  // Feeds the request's timing from the voice history (and, when it is late, from the loudness of the sound itself).
+  // Feeds the request's timing from the voice history: 1 where a voice was, 0 where not.
   const feedRequest = () => {
     if (!request) return;
     const feed = (level, to) => {
@@ -458,14 +461,6 @@ async function hearingWake(args, run) {
       if (!feed(item.level, item.to)) { sendRequest(); return; }
     }
     request.fedTo = fed.fedTo;
-    if (keeper.total - spots.history.end() > VAD_LATE_MS * 16 && keeper.total > request.fedTo) {
-      const tail = keeper.from(request.fedTo);
-      const levels = EarCore.levelsOf(tail);
-      for (let i = 0; i < levels.length; i++) {
-        if (!feed(levels[i], request.fedTo + Math.min((i + 1) * 1600, tail.length))) { sendRequest(); return; }
-      }
-      request.fedTo = keeper.total;
-    }
   };
 
   const decide = (force = false) => {
@@ -486,6 +481,7 @@ async function hearingWake(args, run) {
   port.onmessage = (event) => {
     const m = event.data;
     if (run.over || !m) return;
+    lastAnswerAt = Date.now();
     if (m.type === 'vad') {
       spots.vad(m);
       if (request) feedRequest();
@@ -507,7 +503,21 @@ async function hearingWake(args, run) {
     // Copied, not transferred: main's end of the channel got null for a message with a transferred buffer.
     try { port.postMessage({ type: 'pcm', from, samples: pcm }); } catch { /* the worker's end is gone: main sends a new port */ }
     if (request) feedRequest();
+    // The watchdog: sound goes in and nothing comes back, so the port is dead (the worker is stuck, or was replaced). Main treats
+    // the worker as crashed (restart, or give up for this run); meanwhile Vosk listens, and what was said so far is sent.
+    const quiet = Date.now() - (lastAnswerAt || startedAt);
+    if (quiet > (lastAnswerAt ? WORKER_SILENT_MS : WORKER_FIRST_MS)) workerDead(run);
   };
+}
+
+function workerDead(run) {
+  if (run.over || wakeRun !== run) return;
+  stopWake({ finishRequest: true });
+  if (hearingPort) { try { hearingPort.close(); } catch { /* gone */ } }
+  hearingPort = null;
+  if (wanted) wanted = { ...wanted, port: null };
+  window.ear.hearingDead();
+  maybeResumeWake(0);
 }
 
 // A microphone was plugged in or went away (AirPods): the loop moves to the default one, unless a request is being heard.
@@ -519,49 +529,24 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
   });
 }
 
-// Main sends a port to the hearing worker ("buddy-hearing-port", through the preload) just before an ear:wake that says
-// `hearing`. The port comes as a message of the page's own window, which may arrive after the ear:wake that goes with it.
-let arrivedPort = null;
-const portWaiters = [];
-let hearingPort = null; // the port the loop now listens with
-let wakeGen = 0;
-window.addEventListener('message', (event) => {
-  if (event.source !== window || event.data !== 'buddy-hearing-port' || !event.ports || !event.ports[0]) return;
-  const waiter = portWaiters.shift();
-  if (waiter) { waiter(event.ports[0]); return; }
-  if (arrivedPort) { try { arrivedPort.close(); } catch { /* gone */ } }
-  arrivedPort = event.ports[0];
-});
+// The wake loop's message comes from the preload as one message of this window: { buddyEarWake, args }, with the port to the hearing
+// worker as its port when main made one (hearing.js). The port is the page's only way to the worker, so it is kept here.
+let hearingPort = null;
 
-function takeHearingPort() {
-  return new Promise((resolve) => {
-    if (arrivedPort) {
-      const port = arrivedPort;
-      arrivedPort = null;
-      resolve(port);
-      return;
-    }
-    const waiter = (port) => { clearTimeout(timer); resolve(port); };
-    const timer = setTimeout(() => { // no port came: Vosk listens
-      const at = portWaiters.indexOf(waiter);
-      if (at > -1) portWaiters.splice(at, 1);
-      resolve(null);
-    }, 3000);
-    portWaiters.push(waiter);
-  });
+function onWake(args, port) {
+  // A worker that began again while a request is being heard sends its port with the loop's new message: what was said so far is
+  // sent, not dropped. Any other new wake (or its end) cancels a request, as it always did.
+  stopWake({ finishRequest: Boolean(port && wakeRun && wakeRun.request) });
+  wanted = null; // nothing may start a run on the old port (a resume timer) while this one is taken
+  if (hearingPort && hearingPort !== port) { try { hearingPort.close(); } catch { /* gone */ } }
+  hearingPort = port;
+  wanted = args && args.phrases && args.phrases.length ? { ...args, port } : null;
+  maybeResumeWake(0);
 }
 
-window.ear.onWake((args) => {
-  stopWake();
-  const gen = ++wakeGen;
-  const begin = (port) => {
-    if (hearingPort && hearingPort !== port) { try { hearingPort.close(); } catch { /* gone */ } }
-    hearingPort = port;
-    wanted = args && args.phrases && args.phrases.length ? { ...args, port } : null;
-    maybeResumeWake(0);
-  };
-  if (args && args.hearing) takeHearingPort().then((port) => { if (gen === wakeGen) begin(port); else if (port) port.close(); });
-  else begin(null);
+window.addEventListener('message', (event) => {
+  if (event.source !== window || !event.data || event.data.buddyEarWake !== true) return;
+  onWake(event.data.args, event.ports && event.ports[0] ? event.ports[0] : null);
 });
 
 window.ear.onDo(({ id, cmd, args }) => {

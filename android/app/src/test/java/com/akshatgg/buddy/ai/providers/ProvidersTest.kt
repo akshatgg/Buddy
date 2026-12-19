@@ -57,6 +57,46 @@ class ProvidersTest {
         assertTrue(req.body!!.contains("\"maxOutputTokens\":4096"))
     }
 
+    private fun thinkingOf(model: String, thinking: String? = THINKING_MIN): String? {
+        val (p, _) = providers { HttpResponse(200, "{}") }
+        return (p.get("gemini") as Gemini).thinkingFor(model, thinking)?.toString()
+    }
+
+    @Test fun geminiAsksForTheLeastThinkingOnlyWhenToldTo() {
+        assertEquals("""{"thinkingLevel":"low"}""", thinkingOf("gemini-flash-latest"))
+        assertEquals("""{"thinkingLevel":"low"}""", thinkingOf("gemini-3-pro-preview"))
+        assertEquals("""{"thinkingBudget":0}""", thinkingOf("gemini-2.5-flash"))
+        assertEquals("2.5 Pro cannot go under 128", """{"thinkingBudget":128}""", thinkingOf("gemini-2.5-pro"))
+        assertNull("the lite models do not think by default", thinkingOf("gemini-flash-lite-latest"))
+        assertNull(thinkingOf("gemini-2.5-flash-lite"))
+        assertNull("nothing asked for: the model's own default", thinkingOf("gemini-flash-latest", null))
+    }
+
+    @Test fun geminiSendsTheThinkingSettingAndAsksAgainWithoutItWhenTheModelRefusesIt() = runTest {
+        var refuse = true
+        val (p, http) = providers { r -> if (refuse && r.body!!.contains("thinkingConfig")) HttpResponse(400, """{"error":{"status":"INVALID_ARGUMENT","message":"thinking level is not supported"}}""") else HttpResponse(200, """{"candidates":[{"content":{"parts":[{"text":"Answer"}]}}]}""") }
+        assertEquals("Answer", p.get("gemini").complete("AIzaK", "gemini-flash-latest", ask, 1024, THINKING_MIN).text)
+        assertEquals(2, http.requests.size)
+        assertTrue(http.requests[0].body!!.contains("\"thinkingConfig\":{\"thinkingLevel\":\"low\"}"))
+        assertFalse(http.requests[1].body!!.contains("thinkingConfig"))
+        // Without the setting asked for, an error is an error: no second request.
+        http.requests.clear()
+        val (r, h3) = providers { HttpResponse(400, """{"error":{"status":"INVALID_ARGUMENT","message":"bad"}}""") }
+        assertEquals("upstream", error { r.get("gemini").complete("AIzaK", "gemini-flash-latest", ask, 1024) }.code)
+        assertEquals(1, h3.requests.size)
+        // A refusal that is not about the request (a bad key) is not asked again either.
+        http.requests.clear()
+        val (q, h2) = providers { HttpResponse(403, "{}") }
+        assertEquals("bad_key", error { q.get("gemini").complete("AIzaK", "gemini-flash-latest", ask, 1024, THINKING_MIN) }.code)
+        assertEquals(1, h2.requests.size)
+    }
+
+    @Test fun theOtherProvidersIgnoreThinking() = runTest {
+        val (p, http) = providers { HttpResponse(200, """{"content":[{"type":"text","text":"ok"}]}""") }
+        p.get("anthropic").complete("sk-ant-k", "claude-sonnet-4-5", ask, 1024, THINKING_MIN)
+        assertFalse(http.requests.single().body!!.contains("thinking"))
+    }
+
     @Test fun openAiAsksReasoningModelsToKeepItShort() = runTest {
         val (p, http) = providers { HttpResponse(200, """{"model":"gpt-5","choices":[{"message":{"content":"Done"}}]}""") }
         p.get("openai").complete("sk-k", "gpt-5", ask, 1024)

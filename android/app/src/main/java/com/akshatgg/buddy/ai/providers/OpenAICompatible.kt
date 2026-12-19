@@ -28,7 +28,7 @@ class OpenAICompatible(
 ) : Provider {
     override fun isVisionModel(model: String) = vision(model)
 
-    override suspend fun complete(apiKey: String, model: String, prompt: Prompt, maxTokens: Int): Completion {
+    override suspend fun complete(apiKey: String, model: String, prompt: Prompt, maxTokens: Int, thinking: String?): Completion {
         val content = if (prompt.image != null) {
             buildJsonArray {
                 add(buildJsonObject { put("type", "text"); put("text", prompt.user) })

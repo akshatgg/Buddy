@@ -18,7 +18,7 @@ class Anthropic(override val facts: ProviderFacts, private val http: Http) : Pro
 
     override fun isVisionModel(model: String) = true
 
-    override suspend fun complete(apiKey: String, model: String, prompt: Prompt, maxTokens: Int): Completion {
+    override suspend fun complete(apiKey: String, model: String, prompt: Prompt, maxTokens: Int, thinking: String?): Completion {
         val content = if (prompt.image != null) {
             buildJsonArray {
                 add(buildJsonObject {

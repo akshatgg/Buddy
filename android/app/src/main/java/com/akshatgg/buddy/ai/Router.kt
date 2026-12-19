@@ -8,6 +8,7 @@ import com.akshatgg.buddy.agent.AgentLimits
 import com.akshatgg.buddy.agent.AgentPrompt
 import com.akshatgg.buddy.agent.BrainInfo
 import com.akshatgg.buddy.ai.providers.Providers
+import com.akshatgg.buddy.ai.providers.THINKING_MIN
 import com.akshatgg.buddy.cloud.CloudClient
 import com.akshatgg.buddy.cloud.FreeSettings
 import com.akshatgg.buddy.core.BuddyError
@@ -19,6 +20,14 @@ data class Answer(val text: String, val model: String, val check: CheckResult? =
 
 // What the server says when it will not answer for free; the settings are fetched again after each.
 private val FREE_REFUSALS = listOf("free_limit", "free_off", "blocked", "free_no_agent")
+
+// Fast answers (the Mac's ai.js, measured by tools/measure-ai.js): Gemini flash-lite answers a chat in ~0.6 s to the first text and
+// Gemini flash with the least thinking in ~3.2 s, but flash-lite ranks 'weak' for using a computer. So with the person's own Gemini
+// key a chat goes to flash-lite and a job step to their saved Gemini model (default gemini-flash-latest), both with the least thinking.
+internal const val GEMINI_CHAT_MODEL = "gemini-flash-lite-latest"
+
+/** The model a request goes to and its `thinking` (null: the model's own default). */
+internal data class Pick(val model: String, val thinking: String?)
 
 /**
  * Answers one panel action, by one of two routes (Phase 2 spec §5, "Routing"), as the Mac's ai.js does:
@@ -43,17 +52,32 @@ class Router(
 
     private fun hasOwnKey() = secrets.has(settings.provider)
 
+    /**
+     * The model for a panel action on the person's own key. Gemini is the fast route: a chat goes to [GEMINI_CHAT_MODEL] (a
+     * chat with a picture too, when that model reads pictures), with the least thinking; writing, fixing and checking stay on the saved
+     * model with its own thinking, as on the Mac. Every other provider: the saved model.
+     */
+    internal fun ownPick(providerId: String, action: Action, hasImage: Boolean): Pick {
+        val saved = modelFor(providerId)
+        if (providerId != "gemini" || action != Action.CHAT) return Pick(saved, null)
+        if (hasImage && !providers.get(providerId).isVisionModel(GEMINI_CHAT_MODEL)) return Pick(saved, THINKING_MIN)
+        return Pick(GEMINI_CHAT_MODEL, THINKING_MIN)
+    }
+
+    /** The model for one step of a job on the person's own key: the saved one; with Gemini, with the least thinking. */
+    internal fun agentPick(providerId: String): Pick = Pick(modelFor(providerId), if (providerId == "gemini") THINKING_MIN else null)
+
     /** The person's own key, straight to their provider: Phase 1's route. */
     private suspend fun askOwn(action: Action, input: AskInput): Answer {
         val providerId = settings.provider
         val provider = providers.get(providerId)
         val apiKey = secrets.get(providerId)?.ifEmpty { null } ?: throw BuddyError("no_key", "Add your API key in Settings first.")
         val prompt = prompts.build(action, input)
-        val model = modelFor(providerId)
+        val (model, thinking) = ownPick(providerId, action, prompt.image != null)
         if (prompt.image != null && !provider.isVisionModel(model)) {
             throw BuddyError("no_vision", "This model can't read screenshots. Pick another in Settings.")
         }
-        val out = provider.complete(apiKey, model, prompt, prompts.maxTokens)
+        val out = provider.complete(apiKey, model, prompt, prompts.maxTokens, thinking)
         return Answer(out.text, out.model, if (action == Action.CHECK) Prompts.parseCheck(out.text) else null)
     }
 
@@ -187,12 +211,12 @@ class Router(
         val providerId = settings.provider
         val provider = providers.get(providerId)
         val apiKey = secrets.get(providerId)?.ifEmpty { null } ?: throw BuddyError("no_key", "Add your API key in Settings first.")
-        val model = modelFor(providerId)
+        val (model, thinking) = agentPick(providerId)
         val user = prompt.user(input)
         if (user.image != null && !provider.isVisionModel(model)) {
             throw BuddyError("no_vision", "This model can't read screenshots. Pick another in Settings.")
         }
-        val out = provider.complete(apiKey, model, Prompt(prompt.system(input), user.user, user.image), data.maxTokens)
+        val out = provider.complete(apiKey, model, Prompt(prompt.system(input), user.user, user.image), data.maxTokens, thinking)
         return Answer(out.text, out.model)
     }
 

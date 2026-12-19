@@ -170,3 +170,26 @@ test('"hey max" and a greeting the recognizer wrote another way ("he max") are t
   feed(gate2, at2, 800, true);
   assert.deepStrictEqual(feed(gate2, at2, 300, false), []);
 });
+
+test('a greeting mushed by the room ("the max", "a max", "eh max") is the name called, but only when the name ends it', () => {
+  for (const said of ['THE MAX', 'A MAX', 'EH MAX', 'AY MAX', 'ARE MAX']) {
+    const gate = createNameGate({ recognizer: fakeRecognizer(() => word(said)), names: ['max'] });
+    const at = { t: 0 };
+    feed(gate, at, 1000, false);
+    const spots = [...feed(gate, at, 500, true), ...feed(gate, at, 300, false)];
+    assert.strictEqual(spots.length, 1, said);
+  }
+  for (const said of ['THE MAXIMUM IS TEN', 'A MAX OF FIVE', 'THE MAX SPEED', 'ARE MAX READY', 'THE BUDDY SYSTEM']) {
+    const gate = createNameGate({ recognizer: fakeRecognizer(() => word(said)), names: ['max', 'buddy'] });
+    const at = { t: 0 };
+    feed(gate, at, 1000, false);
+    const spots = [...feed(gate, at, 800, true), ...feed(gate, at, 300, false)];
+    assert.strictEqual(spots.length, 0, said);
+  }
+  for (const said of ['YO MAX OPEN CHROME', 'OYE MAX VOLUME DOWN', 'ARRE MAX STOP']) {
+    const gate = createNameGate({ recognizer: fakeRecognizer(() => word(said)), names: ['max'] });
+    const at = { t: 0 };
+    feed(gate, at, 1000, false);
+    assert.strictEqual([...feed(gate, at, 800, true), ...feed(gate, at, 300, false)].length, 1, said);
+  }
+});

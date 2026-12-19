@@ -20,7 +20,10 @@ const WORD_END_PAD_S = -0.15; // the recognizer's token times run late: measured
 const MIN_SPAN_S = 0.45; // a span too short cannot be checked for whose voice it is
 
 // What may come before the name and still be calling it: "hey max" (the recognizer writes the "hey" as he, hi, hay or pay too).
-const GREETINGS = new Set(['HEY', 'HE', 'HI', 'HELLO', 'HAY', 'HEI', 'OK', 'OKAY', 'PAY']);
+const GREETINGS = new Set(['HEY', 'HE', 'HI', 'HELLO', 'HAY', 'HEI', 'OK', 'OKAY', 'PAY', 'YO', 'OYE', 'ARRE']);
+// Through a speaker and a room the "hey" of a lone "hey max" comes out as "the", "a", "eh": these count only when the name is the last
+// word ("the max."), never in front of more words ("the maximum is ten", "a max of five", "the buddy system").
+const WEAK_GREETINGS = new Set(['THE', 'A', 'EH', 'AY', 'ARE']);
 
 /** The words of a recognizer result: [{ text, last }], `last` the index of the word's last token. */
 function wordsOf(result) {
@@ -44,10 +47,12 @@ function wordsOf(result) {
 function findName(result, labels) {
   const words = wordsOf(result);
   if (!words.length) return null;
-  const at = GREETINGS.has(words[0].text) && !labels.has(words[0].text) ? 1 : 0;
+  const weak = WEAK_GREETINGS.has(words[0].text) && !labels.has(words[0].text);
+  const at = (GREETINGS.has(words[0].text) || weak) && !labels.has(words[0].text) ? 1 : 0;
   if (at === 1 && words.length < 2) return { waiting: true };
   const w = words[at];
-  if (labels.has(w.text)) return { index: at, more: words.length > at + 1, last: w.last, word: w.text };
+  if (labels.has(w.text) && weak && words.length > 2) return { none: true };
+  if (labels.has(w.text)) return { index: at, more: words.length > at + 1 && !weak, last: w.last, word: w.text };
   return words.length > at + 1 || (at === 0 && words.length > 1) ? { none: true } : { waiting: true };
 }
 

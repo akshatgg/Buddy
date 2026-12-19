@@ -235,11 +235,11 @@ function clip(dir, voice, text) {
 }
 
 /** The real worker, as the page uses it: a chunk of 2048 samples at a time, 0.5 s of quiet before and 1 s after each clip. */
-function realEars(phrases) {
+function realEars(phrases, names = []) {
   const model = require('../src/main/hearing-model').createHearingModel({ dir: os.tmpdir(), env: { BUDDY_HEARING_MODEL_DIR: MODEL_DIR } });
   const posted = [];
   const ears = makeEars({ paths: model.paths(), post: (m) => posted.push(m), fail: (m) => posted.push(m) });
-  ears.handle({ type: 'start', keywords: keywordsText(phrases).text, kws: rules.WAKE_KWS });
+  ears.handle({ type: 'start', keywords: keywordsText(phrases).text, kws: rules.WAKE_KWS, ...(names.length ? { names } : {}) });
   let offset = 0;
   const noise = (n) => Int16Array.from({ length: n }, () => Math.round((Math.random() - 0.5) * 130));
   return {
@@ -332,4 +332,44 @@ test('a recognizer that will not load only means no bare names: the spotter and 
   pcm(0, 2048);
   assert.deepStrictEqual(failed, []);
   assert.strictEqual(posted.filter((m) => m.type === 'vad').length, 1);
+});
+
+
+// A capture of "hey max" played through the Mac's speakers into its microphone (loud, the "hey" mushed by the room): the dev run's
+// real-microphone miss. It must wake, by whichever of the spotter and the recognizer hears it.
+const haveModel = MODEL_DIR ? test : test.skip;
+function wakesOf(ears, pcm, phrases) {
+  const heard = ears.listen(pcm);
+  return heard.spots.map((s) => rules.wakeFromSpot(s, phrases)).filter(Boolean);
+}
+function fixturePcm(name) {
+  const wav = fs.readFileSync(path.join(__dirname, 'fixtures', 'hearing', name));
+  const at = wav.indexOf('data') + 8;
+  const end = wav.length - ((wav.length - at) % 2);
+  return new Int16Array(wav.buffer.slice(wav.byteOffset + at, wav.byteOffset + end));
+}
+
+haveModel('real worker: "hey max" through the speakers and the room still wakes (a real microphone capture)', () => {
+  const phrases = rules.wakeSpotPhrases('Max');
+  const ears = realEars(phrases.filter((p) => p.includes(' ')), phrases.filter((p) => !p.includes(' ')));
+  try {
+    const pcm = fixturePcm('hey-max-through-the-room.wav');
+    const quiet = new Int16Array(16000); // a second of quiet before it, as the loop always has
+    const all = new Int16Array(quiet.length + pcm.length);
+    all.set(pcm, quiet.length);
+    assert.ok(wakesOf(ears, all, phrases).length >= 1, 'woke');
+  } finally { ears.stop(); }
+});
+
+real('real worker: no false wake on sentences with the name or "buddy" in them, or on other names', () => {
+  const phrases = rules.wakeSpotPhrases('Max');
+  const ears = realEars(phrases.filter((p) => p.includes(' ')), phrases.filter((p) => !p.includes(' ')));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buddy-ears-'));
+  try {
+    for (const voice of ['Samantha', 'Daniel', 'Rishi']) {
+      for (const text of ['the maximum is ten', 'a max of five', 'the buddy system', 'hey mike', 'maximum', 'I am at max level', 'what is the max speed of a car', 'mix it', 'text me', 'relax']) {
+        assert.deepStrictEqual(wakesOf(ears, clip(dir, voice, text), phrases), [], `${voice}: ${text}`);
+      }
+    }
+  } finally { ears.stop(); }
 });

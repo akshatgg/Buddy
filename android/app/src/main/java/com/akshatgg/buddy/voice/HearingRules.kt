@@ -238,6 +238,43 @@ object HearingRules {
         return dropNameRemnant(rest, name)
     }
 
+    // The speech writer puts commas and full stops where the person only paused: "Hey, Max. Volume down." A full stop counts only
+    // before a space or the end, so "github.com" is left alone.
+    private const val COMMAND_SEP = """(?:[\s,!?:;-]|\.(?=\s|$))+"""
+    private val NAME_HEAD = Regex("""^(?:(?:hey|hi|hello|ok|okay)[\s,.!?]+)?([a-z]+(?:[-\s]+[a-z]+)?)\s*[,.!?]+(?:\s+|$)""")
+    private val NOT_LETTER = Regex("[^a-z]")
+
+    /**
+     * `stripWake` for the instant commands (shared/quick-parse.js stripWake). A command acts only when what is left of the words is
+     * one, so it may take more off than the chat may: the name before the order with no "hey" or comma ("Max open gmail"), and the
+     * speech writer's spellings of "Hey Max" ("Hey Macs, mute.", "Hey, B-Mex. Volume down."). `names` are already plain lowercase
+     * (QuickParse.normalize); "buddy" is always one. What the shared rule takes off is taken first.
+     */
+    fun stripWakeForCommand(text: String, names: List<String>): String {
+        val list = (names + "buddy").filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
+        val strict = stripWake(text, names.firstOrNull().orEmpty())
+        if (strict != JsText.trim(text)) return strict
+        for (name in list) {
+            val re = Regex("""^(?:(?:hey|hi|hello|ok|okay)$COMMAND_SEP)?${Regex.escape(name)}(?:$COMMAND_SEP|$)""", RegexOption.IGNORE_CASE)
+            if (re.containsMatchIn(text)) return JsText.trim(re.replaceFirst(text, ""))
+        }
+        return JsText.trim(text.removePrefix(misheardName(text, list)))
+    }
+
+    /**
+     * The start of `s` (one or two words, letters only, joined) when a comma, full stop, "!" or "?" follows it and it is within two
+     * edits of "hey" + the name, the name or "buddy" (one edit when it has only three letters: "Mom," is not "Max,"). Never without
+     * the mark ("Make a note"). That start as it is written in `s`; "" when there is none.
+     */
+    private fun misheardName(s: String, names: List<String>): String {
+        val head = NAME_HEAD.find(s) ?: return ""
+        val heard = head.groupValues[1].replace(NOT_LETTER, "")
+        if (heard.length < 3) return ""
+        val allowed = if (heard.length < 4) 1 else 2
+        val targets = names.flatMap { name -> name.replace(NOT_LETTER, "").let { plain -> if (plain.isEmpty()) emptyList() else listOf(plain, "hey$plain") } }
+        return if (targets.any { editDistance(heard, it) <= allowed }) head.value else ""
+    }
+
     private val LETTER = Regex("\\p{L}")
 
     /** Whether `text` has a letter in it: "." and "..." are what Whisper writes for a silence, and are nothing. */

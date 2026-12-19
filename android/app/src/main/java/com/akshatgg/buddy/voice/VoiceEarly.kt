@@ -230,6 +230,9 @@ class Early(
         return if (r.text != null) EarlyState.READY else EarlyState.NONE
     }
 
+    /** The early words, without taking them: only while they are back and still good, else null. */
+    fun peekText(): String? = if (peek() == EarlyState.READY) run?.text else null
+
     /** The early words (once), or null: waits for a run still on its way, but not for ever. */
     suspend fun take(): String? {
         val mine = run

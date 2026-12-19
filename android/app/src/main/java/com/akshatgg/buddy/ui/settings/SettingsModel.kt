@@ -146,6 +146,10 @@ data class SettingsState(
     val wakeNameHeard: Boolean = true,
     /** On and the model is there: it is listening (for "Hey Buddy" at least), so a hint shows under the switch. */
     val wakeListening: Boolean = false,
+    /** Keep listening after I answer (conversation mode, bubble/WakeControl.kt). */
+    val wakeFollowOn: Boolean = true,
+    /** Lower other sound while I listen (voice/Ducking.kt). */
+    val lowerSoundOn: Boolean = true,
     /** Only my voice (voice/MyVoice.kt): on, i.e. Buddy answers only the owner. */
     val myVoiceOn: Boolean = false,
     /** What it says under the switch: the setup's steps, "On", or that the voice needs setting up again. */
@@ -242,6 +246,8 @@ class SettingsModel(
             agentOn = settings.agentOn,
             learning = memory.learning,
             wakeOn = settings.wakeOn,
+            wakeFollowOn = settings.wakeFollowOn,
+            lowerSoundOn = settings.lowerSoundOn,
             wakeNameHeard = heard(settings.buddyName),
             wakeListening = settings.wakeOn && (voiceModel?.ready() != false || hearingModel?.ready() == true),
             myVoiceOn = settings.myVoiceOn,
@@ -388,6 +394,21 @@ class SettingsModel(
     fun setTagOn(on: Boolean) {
         settings.tagOn = on
         current.update { it.copy(tagOn = on) }
+        say(Line.BUDDY, Status("Saved ✓", Tone.GOOD))
+    }
+
+    /** Keep listening after I answer: for two minutes after an answer a voice with no "Hey <name>" is a request too. */
+    fun setWakeFollowOn(on: Boolean) {
+        settings.wakeFollowOn = on
+        current.update { it.copy(wakeFollowOn = on) }
+        wakeChanged() // the listening starts again with or without it
+        say(Line.BUDDY, Status("Saved ✓", Tone.GOOD))
+    }
+
+    /** Lower other sound while I listen: music and videos turn down while a request is listened to. Read at each listening. */
+    fun setLowerSoundOn(on: Boolean) {
+        settings.lowerSoundOn = on
+        current.update { it.copy(lowerSoundOn = on) }
         say(Line.BUDDY, Status("Saved ✓", Tone.GOOD))
     }
 

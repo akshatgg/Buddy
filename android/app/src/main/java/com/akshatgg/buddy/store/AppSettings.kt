@@ -96,6 +96,19 @@ class AppSettings(private val kv: KeyValue) {
         set(v) = kv.putString("wakeOn", v.toString())
 
     /**
+     * "Keep listening after I answer" (conversation mode): after "Hey <name>" and an answer Buddy listens for two more minutes, and
+     * a voice with no wake phrase is a request. On unless the person turns it off; only the sharper ears can do it.
+     */
+    var wakeFollowOn: Boolean
+        get() = flag("wakeFollowOn", true)
+        set(v) = kv.putString("wakeFollowOn", v.toString())
+
+    /** "Lower other sound while I listen": music and videos are turned down while Buddy listens to a request (voice/Ducking.kt). */
+    var lowerSoundOn: Boolean
+        get() = flag("lowerSoundOn", true)
+        set(v) = kv.putString("lowerSoundOn", v.toString())
+
+    /**
      * "Only my voice": after "Hey <name>" Buddy answers only the owner. The voice itself is not here: it is in its own
      * file (voice/MyVoice.kt), never in the settings.
      */

@@ -12,12 +12,15 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.akshatgg.buddy.AppGraph
+import com.akshatgg.buddy.voice.AudioFocusDucking
 import com.akshatgg.buddy.voice.AudioRecordSource
+import com.akshatgg.buddy.voice.Conversation
 import com.akshatgg.buddy.voice.HearingEars
 import com.akshatgg.buddy.voice.HearingFailed
 import com.akshatgg.buddy.voice.HearingListener
 import com.akshatgg.buddy.voice.HearingRules
 import com.akshatgg.buddy.voice.SherpaParts
+import com.akshatgg.buddy.voice.TurnEnd
 import com.akshatgg.buddy.voice.WakeTokens
 import com.akshatgg.buddy.voice.MicBus
 import com.akshatgg.buddy.voice.MyVoiceRules
@@ -32,10 +35,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.io.File
+
+private const val SETTLE_MS = 400L // after Buddy has finished speaking, before the conversation's window listens (the 500 ms of quiet before it is on top)
 
 /**
  * Runs the wake listener inside the bubble's microphone service, while WakeRules say it may listen, and lets go of the
@@ -47,6 +53,12 @@ import java.io.File
  * recognizer) when their 4.5 MB model is there, and Vosk (WakeListener) when it is not, or when the ears will not load or
  * break twice in a minute (HearingHealth). The model is fetched in the background while the switch is on; when it arrives
  * the listening moves to the sharper ears by itself. Both give the same events and follow the same rules.
+ *
+ * Conversation mode (the sharper ears only, and while "Keep listening after I answer" is on): when a request that began with the
+ * wake phrase has been answered and said, the window opens for two minutes, the face listens, and a voice with no wake phrase is
+ * a request too (HearingListener's FollowUp). Each answered turn starts the window again; a goodbye ("thanks", "bas karo") ends
+ * it; talk that is not for Buddy leaves it as it was. Other sound is lowered while a request is listened to (AudioFocus) and
+ * is always put back before Buddy answers, or when the listening stops any way.
  */
 class WakeControl(
     private val context: Context,
@@ -55,7 +67,7 @@ class WakeControl(
     private val chatBusy: () -> Boolean = { false }, // the hands-free chat is still answering
     private val canAsk: () -> Boolean = { false }, // a wake with nothing after it may be answered with "Yes?"
     private val ask: suspend () -> Unit = {},
-    private val onRequest: suspend (ByteArray?, String?) -> Unit, // the recording, or the words written down early
+    private val onRequest: suspend (ByteArray?, String?, Boolean) -> TurnEnd, // the recording, or the words written down early; whether it came with no wake phrase
 ) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private var job: Job? = null
@@ -64,6 +76,13 @@ class WakeControl(
     @Volatile private var silenced = false
     @Volatile private var turnRunning = false
     private var recordingCallback: AudioManager.AudioRecordingCallback? = null
+    @Volatile private var followOn = false // the sharper ears listen with conversation mode now
+
+    /** The window after an answer; its end gives the listening face back. */
+    private val conversation = Conversation(scope, onEnd = { if (!turnRunning) BubbleBus.mood(Mood.IDLE) })
+
+    /** Lowers other apps' sound while a request is listened to (Settings: "Lower other sound while I listen"). */
+    private val duck by lazy { AudioFocusDucking.of(audio, enabled = { graph.settings.lowerSoundOn }) }
 
     /** The service is a microphone one now: listening may begin. */
     fun start() {
@@ -85,6 +104,8 @@ class WakeControl(
         micService = false
         watching?.cancel(); watching = null
         job?.cancel(); job = null
+        conversation.end()
+        duck.restore()
         unwatchRecordings()
     }
 
@@ -111,7 +132,8 @@ class WakeControl(
             if (situation.wakeOn && situation.signedIn && situation.micAllowed && !graph.hearingModel.ready() && !graph.hearingHealth.gaveUp) {
                 graph.hearingModel.fetchInBackground()
             }
-            if (!WakeRules.listen(situation)) return@launch
+            if (!WakeRules.listen(situation)) { conversation.end(); return@launch }
+            if (!graph.settings.wakeFollowOn) conversation.end() // turned off in Settings: the open window closes
             // "Only my voice": the check on each wake phrase (normal listening and Test it, not setup). Warmed now, so that
             // the first wake does not wait for the engine to load.
             val checkVoice = graph.settings.myVoiceOn && !clips
@@ -147,28 +169,18 @@ class WakeControl(
             when (event) {
                 is WakeEvent.Woke -> if (clips) BubbleBus.clip(event.phrase) else if (testOnly) BubbleBus.woke() else { woken = true; wokeAt = SystemClock.elapsedRealtime(); BubbleBus.mood(Mood.LISTENING) }
                 WakeEvent.NotYou -> BubbleBus.notYou()
-                is WakeEvent.Request -> {
-                    woken = false
-                    turnRunning = true
-                    BubbleBus.mood(Mood.THINKING) // written down, then answered
-                    try {
-                        timing("wake -> request handed over", wokeAt)
-                        onRequest(event.wav, event.words)
-                        // the chat answers (and speaks) after the request is handed over: the microphone stays
-                        // let go of until it is quiet again
-                        WakeRules.untilQuiet { chatBusy() || MicBus.busy.value > 0 }
-                    } finally {
-                        turnRunning = false
-                        BubbleBus.mood(Mood.IDLE)
-                    }
-                }
+                is WakeEvent.Request -> { woken = false; turn(event.wav, event.words, follow = false, wokeAt) }
+                // A voice with no wake phrase in the quiet after an answer: nobody woke Buddy
+                is WakeEvent.FollowUp -> turn(event.wav, event.words, follow = true, 0L)
             }
         }
         try {
             kotlinx.coroutines.withContext(Dispatchers.IO) {
                 while (true) {
                     val sharper = if (graph.sharperEars()) sharperListener(only, testOnly, check, askYes) else null
+                    followOn = sharper != null && !testOnly && only == null && graph.settings.wakeFollowOn
                     if (sharper == null) {
+                        conversation.end() // Vosk cannot hear a voice with no phrase: as on the Mac, no conversation mode
                         vosk(only, testOnly, check, askYes).run(onEvent)
                         break
                     }
@@ -191,7 +203,31 @@ class WakeControl(
         } catch (e: Exception) {
             Log.w("Buddy", "wake: stopped (${e.javaClass.simpleName})")
         } finally {
+            duck.restore() // however the listening ended (switched off, stopped, an error), other sound is back
             if (woken) BubbleBus.mood(Mood.IDLE)
+        }
+    }
+
+    /**
+     * A request handed over (after the wake phrase, or with none in conversation mode): answered by the chat, and the window of the
+     * conversation follows what came of it. The microphone stays let go of until Buddy has finished speaking.
+     */
+    private suspend fun turn(wav: ByteArray?, words: String?, follow: Boolean, since: Long) {
+        turnRunning = true
+        BubbleBus.mood(Mood.THINKING) // written down, then answered
+        val began = SystemClock.elapsedRealtime()
+        try {
+            if (!follow) timing("wake -> request handed over", since) // a follow-up's own timings are the listener's
+            val end = onRequest(wav, words, follow)
+            if (follow) timing("follow-up request -> answered and said", began)
+            conversation.turnEnded(end, follow, followOn) // each answered turn starts the window again
+            // the chat answers (and speaks) after the request is handed over: the microphone stays
+            // let go of until it is quiet again
+            WakeRules.untilQuiet { chatBusy() || MicBus.busy.value > 0 }
+            if (conversation.on) delay(SETTLE_MS) // Buddy's own voice has died away before the window listens
+        } finally {
+            turnRunning = false
+            BubbleBus.mood(if (conversation.on) Mood.LISTENING else Mood.IDLE) // the face listens while the window is open
         }
     }
 
@@ -209,6 +245,7 @@ class WakeControl(
         // Early writing down: only after the wake (the listener's own rule), and only while Buddy is on and the chat is free.
         early = { wav -> graph.cloud.transcribe(wav, "audio/wav") },
         mayEarly = { graph.settings.buddyOn && !chatBusy() && !silenced },
+        duck = duck,
     )
 
     /**
@@ -233,6 +270,8 @@ class WakeControl(
             ask = askYes,
             early = { wav -> graph.cloud.transcribe(wav, "audio/wav") },
             mayEarly = { graph.settings.buddyOn && !chatBusy() && !silenced },
+            follow = if (graph.settings.wakeFollowOn && !testOnly && only == null) conversation else null,
+            duck = duck,
             note = { line -> Log.i("Buddy", "wake-timing: $line") },
         )
     }

@@ -15,6 +15,11 @@ sealed interface WakeEvent {
      * recording: nothing more is sent), else a WAV of it for the server to write down; both null when nothing was said.
      */
     class Request(val wav: ByteArray?, val words: String? = null) : WakeEvent
+    /**
+     * Conversation mode: a voice with no wake phrase in the quiet after an answer (HearingListener only), recorded and handed over
+     * as a Request is. The words (or the recording) are heard without Buddy's name, so they may be talk that is not for Buddy.
+     */
+    class FollowUp(val wav: ByteArray?, val words: String? = null) : WakeEvent
 }
 
 /**
@@ -45,6 +50,8 @@ class WakeListener(
     // early either. Null: no early writing down.
     private val early: (suspend (ByteArray) -> String)? = null,
     private val mayEarly: () -> Boolean = { true },
+    private val duck: Ducking = Ducking.NONE, // other sound is lowered while the request is listened to, and always put back
+    private val checkOn: kotlin.coroutines.CoroutineContext = kotlinx.coroutines.Dispatchers.Default, // where the voice check runs
 ) {
     private companion object {
         const val CHUNK = 1_600 // 100 ms
@@ -54,7 +61,7 @@ class WakeListener(
         const val AFTER_YES_MS = 250L // quiet after "Yes?", so its tail is not heard
     }
 
-    private val taker = RequestTaker(early, mayEarly)
+    private val taker = RequestTaker(early, mayEarly, duck)
 
     /** Listens until cancelled: each wake gives Woke, then (unless testOnly) Request with the WAV of what followed. */
     suspend fun run(on: suspend (WakeEvent) -> Unit) {
@@ -93,7 +100,9 @@ class WakeListener(
 
                 // The phrase's own audio, cut out of what is kept (spotter times count from where the recognizer began).
                 val phrase = MyVoiceRules.phraseSpan(wake.startSec, wake.endSec)?.let { kept.range(spotterStart + it.from, spotterStart + it.to) }
-                if (check != null && !check.invoke(phrase)) {
+                // The check takes up to 3 s: the microphone goes on being read meanwhile (kept, for a request said in the same breath).
+                val allowed = check == null || readWhile(live, chunk, { n -> total += n; kept.add(chunk, n) }, checkOn) { check.invoke(phrase) }
+                if (!allowed) {
                     if (testOnly) on(WakeEvent.NotYou)
                     runCatching { spotter?.close() }
                     spotter = spotters.make(grammar); spotterStart = total

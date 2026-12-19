@@ -438,6 +438,23 @@ test('a request the page took without a wake phrase (follow-up) says so; any oth
   assert.deepStrictEqual(seen, [{ audio: 'x', phrase: 'AAAA', text: null, follow: true }, { audio: 'x', phrase: 'AAAA', text: null }]);
 });
 
+test('a short follow-up (little voice) says so; short alone, without follow, says nothing', async (t) => {
+  const { ear, made, ipcMain, tick } = setup(t);
+  await ear.wake({ phrases: ['hey buddy'], floor: 0.6 });
+  await tick();
+  const seen = [];
+  ear.on('request', (r) => seen.push(r));
+  const page = { sender: made[0].webContents };
+  ipcMain.emit('ear:request', page, { audio: 'x', phrase: 'AAAA', follow: true, short: true });
+  ipcMain.emit('ear:request', page, { audio: 'x', phrase: 'AAAA', follow: true, short: 'yes' });
+  ipcMain.emit('ear:request', page, { audio: 'x', phrase: 'AAAA', short: true });
+  assert.deepStrictEqual(seen, [
+    { audio: 'x', phrase: 'AAAA', text: null, follow: true, short: true },
+    { audio: 'x', phrase: 'AAAA', text: null, follow: true },
+    { audio: 'x', phrase: 'AAAA', text: null },
+  ]);
+});
+
 test('pcm() sends the natural voice\'s sound to the page once it has loaded, in order; false with no page', async (t) => {
   let open;
   const gate = new Promise((resolve) => { open = resolve; });

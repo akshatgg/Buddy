@@ -289,7 +289,8 @@ function stopWake({ finishRequest = false } = {}) {
   if (run.request) run.request.early.cancel(); // the recording itself is sent, or dropped, as it always was
   run.stop();
   if (finishRequest && run.request && run.request.follow) { // a follow-up request cut off: sent as it is when a voice was heard, else dropped
-    if (audio && run.request.speechMs >= run.request.cfg.minSpeechMs) window.ear.request(audio, requestPhrase(run.request, run.keeper), undefined, true);
+    const ms = run.request.speechMs;
+    if (audio && ms >= run.request.cfg.shortMinMs) window.ear.request(audio, requestPhrase(run.request, run.keeper), undefined, true, ms < run.request.cfg.minSpeechMs);
     return;
   }
   if (finishRequest && run.request) window.ear.request(audio, run.request.phrase); // null audio is "heard the name, nothing after"
@@ -480,18 +481,21 @@ async function hearingWake(args, run) {
   const sendRequest = () => {
     const req = request;
     const heard = req.timing.heardVoice();
+    let short = false;
     request = null;
     run.request = null;
     if (req.follow) {
       // Voice that never reached 300 ms is a click, a cough or a word to someone else: nothing is sent, and it listens on.
       // After a request the loop waits for main to say the quiet has come again (the answer comes first).
-      if (!heard || req.speechMs < req.cfg.minSpeechMs) { req.early.cancel(); return; }
+      // Under shortMinMs it is dropped; from there to minSpeechMs it is "short": sent, and main acts on it only if it is a goodbye or an instant command.
+      if (!heard || req.speechMs < req.cfg.shortMinMs) { req.early.cancel(); return; }
+      short = req.speechMs < req.cfg.minSpeechMs;
       run.follow = false;
     }
     (heard ? req.early.take() : Promise.resolve(null)).then((e) => {
       if (run.over || wakeRun !== run) return; // as with Vosk: a stop of the loop drops the request (a command that began sent it itself)
-      if (e) return window.ear.request(null, requestPhrase(req, keeper), e.text, req.follow);
-      window.ear.request(heard ? Wav.base64(keeper.from(req.fromSample)) : null, requestPhrase(req, keeper), undefined, req.follow);
+      if (e) return window.ear.request(null, requestPhrase(req, keeper), e.text, req.follow, short);
+      window.ear.request(heard ? Wav.base64(keeper.from(req.fromSample)) : null, requestPhrase(req, keeper), undefined, req.follow, short);
     });
   };
 

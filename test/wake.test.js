@@ -983,6 +983,33 @@ test('conversation: a follow-up is marked as heard without the wake word; a requ
   assert.deepStrictEqual(s.log.filter((l) => l[0] === 'voice-options'), [['voice-options', { follow: true }]]);
 });
 
+test('conversation: a short follow-up (little voice) that is a goodbye ends it; an instant command is sent; anything else is dropped and the window goes on', async (t) => {
+  const SHORT_REQ = { ...FOLLOW_REQ, short: true };
+  for (const [said, outcome] of [['thanks', 'ends'], ['pause', 'sent'], ['next', 'sent'], ['open youtube', 'sent'], ['yeah', 'dropped'], ['what', 'dropped'], ['hmm', 'dropped'], ['you', 'dropped']]) {
+    const s = setup(t, { hearing: fakeHearing() });
+    s.wake.refresh();
+    await answered(s);
+    t.mock.timers.tick(FOLLOW.settleMs);
+    s.actions.transcribe = async () => ({ text: said });
+    await s.handlers.request(SHORT_REQ);
+    assert.deepStrictEqual(voices(s), outcome === 'sent' ? ['call mom', said] : ['call mom'], `${said}: ${outcome}`);
+    assert.deepStrictEqual(s.talk.said, [], `${said}: nothing said`);
+    t.mock.timers.tick(FOLLOW.settleMs + FOLLOW.windowMs);
+    if (outcome === 'ends') assert.deepStrictEqual(follows(s), [true, false], `${said}: it stays over`);
+    else assert.strictEqual(follows(s).at(-1), true, `${said}: the conversation is not over`);
+  }
+});
+
+test('conversation: the same words with enough voice (not short) are a normal follow-up: sent to the chat', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  s.actions.transcribe = async () => ({ text: 'what' });
+  await s.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(voices(s), ['call mom', 'what']);
+});
+
 test('conversation: a follow-up the chat ignores (side talk) leaves no sound, no face, and the listening window as it was', async (t) => {
   const s = setup(t, { hearing: fakeHearing(), voiceResult: (words, options) => (options?.follow ? { ignored: true } : {}) });
   s.wake.refresh();

@@ -77,9 +77,13 @@ test('follow: ear:follow reaches the page, and a follow-up request is marked', (
   assert.deepStrictEqual(seen, [true, false]);
   exposed.ear.request('AAAA', 'BBBB', null, true);
   exposed.ear.request('AAAA', null, 'hi');
+  exposed.ear.request('AAAA', 'BBBB', null, true, true);
+  exposed.ear.request('AAAA', 'BBBB', null, false, true); // short only means something for a follow-up
   assert.deepStrictEqual(sent, [
     ['ear:request', { audio: 'AAAA', phrase: 'BBBB', text: null, follow: true }],
     ['ear:request', { audio: 'AAAA', phrase: null, text: 'hi' }],
+    ['ear:request', { audio: 'AAAA', phrase: 'BBBB', text: null, follow: true, short: true }],
+    ['ear:request', { audio: 'AAAA', phrase: 'BBBB', text: null }],
   ]);
 });
 

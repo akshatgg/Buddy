@@ -37,6 +37,7 @@ class QuickParseTest {
             is Quick.Volume -> { put("kind", "volume"); put("change", change); level?.let { put("level", it) } }
             is Quick.Media -> { put("kind", "media"); put("change", change) }
             is Quick.Again -> { put("kind", "again"); put("half", half) }
+            is Quick.Now -> { put("kind", "now"); put("what", what) }
             is Quick.Ui.Keys -> {
                 put("kind", "ui"); put("act", "keys"); put("combo", combo)
                 if (browser) put("browser", true)
@@ -98,7 +99,7 @@ class QuickParseTest {
         assertEquals(keys.getValue("modifiers").jsonArray.map { it.jsonPrimitive.content }, QuickParse.KEY_MODIFIERS)
         assertEquals(root.getValue("multiSplit").jsonObject.getValue("source").jsonPrimitive.content, QuickParse.MULTI_SPLIT_SOURCE)
         assertEquals(root.getValue("notInAChain").jsonArray.map { it.jsonPrimitive.content }.toSet(), QuickParse.NOT_IN_A_CHAIN)
-        assertTrue(QuickParse.inAChain(Quick.Open("x")) && !QuickParse.inAChain(Quick.Again(false)) && !QuickParse.inAChain(Quick.Ui.Scroll("up", 1)))
+        assertTrue(QuickParse.inAChain(Quick.Open("x")) && !QuickParse.inAChain(Quick.Again(false)) && !QuickParse.inAChain(Quick.Now("time")) && !QuickParse.inAChain(Quick.Ui.Scroll("up", 1)))
     }
 
     @Test fun siteForKnowsNamesAndDomains() {

@@ -22,6 +22,8 @@ sealed interface Quick {
     data class Media(val change: String) : Quick
     /** "again", "once more": the last volume or media act once more; `half` is "a little more". */
     data class Again(val half: Boolean) : Quick
+    /** "what time is it", "aaj kya date hai": answered from the phone's clock (never by the AI). `what`: time, date or day. */
+    data class Now(val what: String) : Quick
 
     /** Acts on the screen in front (keys, scrolling, typing, clicking): the phone has no hands for them yet, so they go to the AI. */
     sealed interface Ui : Quick {
@@ -94,7 +96,7 @@ object QuickParse {
     val KEY_MODIFIERS = listOf("cmd", "command", "ctrl", "control", "alt", "option", "opt", "shift", "fn")
 
     /** A chain of asks is for the AI when any one of them is one of these kinds. */
-    val NOT_IN_A_CHAIN = setOf("ui", "again")
+    val NOT_IN_A_CHAIN = setOf("ui", "again", "now")
 
     const val MAX_CHAIN = 4 // the most commands in one request
     const val AGAIN_MS = 15_000L // "again" repeats the last scroll, volume or media act this long after it
@@ -220,13 +222,46 @@ object QuickParse {
         return "https://www.google.com/search?q=$q"
     }
 
+    // The speech writer puts commas and full stops where the person only paused: "Hey, Max. Volume down." A full stop counts only
+    // before a space or the end, so "github.com" is left alone.
+    private const val NAME_SEP = """(?:[\s,!?:;-]|\.(?=\s|$))+"""
+
     private fun stripWake(s: String, names: List<String>): String {
         val list = (names + "buddy").map(::normalize).filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
         for (name in list) {
-            val re = Regex("""^(?:(?:hey|ok|okay)\s+)?${Regex.escape(name)}(?:\s*,\s*|\s+|$)""", RegexOption.IGNORE_CASE)
+            val re = Regex("""^(?:(?:hey|hi|hello|ok|okay)$NAME_SEP)?${Regex.escape(name)}(?:$NAME_SEP|$)""", RegexOption.IGNORE_CASE)
             if (re.containsMatchIn(s)) return jsTrim(re.replaceFirst(s, ""))
         }
-        return s
+        return jsTrim(s.removePrefix(misheardName(s, list)))
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val row = IntArray(b.length + 1)
+            row[0] = i
+            for (j in 1..b.length) row[j] = minOf(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            prev = row
+        }
+        return prev[b.length]
+    }
+
+    private val NAME_HEAD = Regex("""^(?:(?:hey|hi|hello|ok|okay)[\s,.!?]+)?([a-z]+(?:[-\s]+[a-z]+)?)\s*[,.!?]+(?:\s+|$)""")
+    private val NOT_LETTER = Regex("[^a-z]")
+
+    /**
+     * The speech writer's spellings of "Hey Max" ("Emax,", "B-Mex,", "Heymax.", "Hey Macs,"): the start of `s` (one or two words,
+     * letters only, joined) when a comma, full stop, "!" or "?" follows it and it is within two edits of "hey" + the name, the name or
+     * "buddy" (one edit when it has only three letters: "Mom," is not "Max,"). Never without the mark ("Make a note"). That start
+     * as it is written in `s`; "" when there is none.
+     */
+    private fun misheardName(s: String, names: List<String>): String {
+        val head = NAME_HEAD.find(s) ?: return ""
+        val heard = head.groupValues[1].replace(NOT_LETTER, "")
+        if (heard.length < 3) return ""
+        val allowed = if (heard.length < 4) 1 else 2
+        val targets = names.flatMap { name -> name.replace(NOT_LETTER, "").let { plain -> if (plain.isEmpty()) emptyList() else listOf(plain, "hey$plain") } }
+        return if (targets.any { editDistance(heard, it) <= allowed }) head.value else ""
     }
 
     private val TRAIL_APP = Regex("""\s+(?:app|application|website|site|(?:web )?browser)$""")
@@ -276,6 +311,38 @@ object QuickParse {
         while (LEAD_POLITE.containsMatchIn(s)) s = jsTrim(s.replaceFirst(LEAD_POLITE, ""))
         while (TRAIL_FILLER.containsMatchIn(s)) s = jsTrim(s.replaceFirst(TRAIL_FILLER, ""))
         return s
+    }
+
+    // "What time is it", "kitne baje hain", "what's the date", "aaj kaun sa din hai": answered from the clock, never by the AI.
+    // Anchored whole: "what time is it in Tokyo" or "what time does the meeting start" are for the AI.
+    private const val NOW_TAIL = """(?: (?:right|now|right now|today|abhi|please))?"""
+    private val NOW_PATTERNS = listOf(
+        "time" to r("""^(?:what(?:'s| is|s)? (?:the )?(?:current )?time(?: is it)?|what time is it|tell me the (?:current )?time|(?:the )?current time|(?:abhi )?(?:ka )?time (?:kya (?:hua|ho raha) hai|kya hua|kya hai|kitna hua hai|batao|bata do|bataiye)|(?:abhi )?kitne baje(?: hain| hai| hue hain)?|samay (?:kya hua hai|kya hai|batao))$NOW_TAIL$"""),
+        "date" to r("""^(?:what(?:'s| is|s)? (?:the |today's |todays )(?:date|current date)(?: today)?|what is todays date|(?:today's|todays) date|tell me the date|aaj (?:kya date hai|ki date kya hai|ki date batao|kitni tareekh hai|kya tareekh hai|ki tareekh kya hai)|(?:aaj ki )?(?:date|tareekh) (?:batao|bata do|kya hai|kya hai aaj))$NOW_TAIL$"""),
+        "day" to r("""^(?:what day is it|which day is it|what(?:'s| is|s)? the day|what(?:'s| is|s)? today|which day is today|tell me the day|aaj (?:kaun ?sa|kon ?sa|kya) din hai|aaj kaun ?sa din|(?:aaj ka )?din batao)$NOW_TAIL$"""),
+    )
+
+    /** Now(what) when the words ask the time or the date; else null. */
+    private fun matchNow(s: String): Quick? {
+        val t = s.replace('\u2018', '\'').replace('\u2019', '\'')
+        return NOW_PATTERNS.firstOrNull { it.second.containsMatchIn(t) }?.let { Quick.Now(it.first) }
+    }
+
+    private val WEEKDAYS = listOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+    private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+
+    /**
+     * The answer to a Now command for `at` (the phone's own time zone): "It's 4:35 PM.", "It's Thursday, 18 December." The same
+     * English lines as the Mac's (shared/quick-parse.js nowAnswer), whatever language the phone is set to.
+     */
+    fun nowAnswer(what: String, at: java.time.ZonedDateTime): String {
+        if (what == "time") {
+            val h = at.hour
+            return "It's ${if (h % 12 == 0) 12 else h % 12}:${at.minute.toString().padStart(2, '0')} ${if (h < 12) "AM" else "PM"}."
+        }
+        val day = WEEKDAYS[at.dayOfWeek.value % 7]
+        if (what == "day") return "It's $day."
+        return "It's $day, ${at.dayOfMonth} ${MONTHS[at.monthValue - 1]}."
     }
 
     private val VOLUME_UP = r("""^(?:volume up|turn up (?:the )?volume|turn (?:the )?volume up|(?:increase|raise) (?:the )?volume|(?:volume|awaaz|aawaz|awaz|sound) (?:badhao|badha do|tez karo|zyada karo|up|increase))$""")
@@ -711,6 +778,8 @@ object QuickParse {
     internal fun parseCleaned(s: String): Quick? {
         if (s.isEmpty()) return null
 
+        matchNow(s)?.let { return it }
+
         matchVolume(s)?.let { return it }
         matchMedia(s)?.let { return it }
         matchUi(s)?.let { return it }
@@ -759,7 +828,7 @@ object QuickParse {
     /**
      * A whole request as the commands to run in order: one command ("open youtube" -> that), or a chain of two to four
      * ("open youtube and spotify", "open insta, then mute"). null when it is for the AI: nothing matched, a part is not a plain
-     * command, a part is a key, scroll, click, type or "again" (one act on their own), or there are more than four parts. A later
+     * command, a part is a key, scroll, click, type, "again" or the time (one act on their own), or there are more than four parts. A later
      * part with no verb of its own takes the first part's "open". The platform runs the list in order.
      */
     fun parseCommands(text: String?, names: List<String> = emptyList()): List<Quick>? {
@@ -783,5 +852,5 @@ object QuickParse {
     }
 
     /** Whether a command is one of the kinds a chain of asks may hold (a screen act or "again" sends the whole chain to the AI). */
-    fun inAChain(q: Quick): Boolean = !(q is Quick.Ui || q is Quick.Again)
+    fun inAChain(q: Quick): Boolean = !(q is Quick.Ui || q is Quick.Again || q is Quick.Now)
 }

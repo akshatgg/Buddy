@@ -18,8 +18,11 @@ interface PcmSource {
     fun stop()
 }
 
-/** The phone's microphone for voice recognition. `start()` is false when it cannot record. */
-class AudioRecordSource : PcmSource {
+/**
+ * The phone's microphone for voice recognition. `start()` is false when it cannot record. `bufferSamples` is how much sound
+ * Android keeps for us while we are busy (200 ms is enough to write a word down; the sharper ears ask for 1 s).
+ */
+class AudioRecordSource(private val bufferSamples: Int = 3200) : PcmSource {
     private var record: AudioRecord? = null
     private var noise: NoiseSuppressor? = null
     private var echo: AcousticEchoCanceler? = null
@@ -31,7 +34,7 @@ class AudioRecordSource : PcmSource {
             val min = AudioRecord.getMinBufferSize(Wav.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val r = AudioRecord(
                 MediaRecorder.AudioSource.VOICE_RECOGNITION, Wav.RATE, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, max(min, 3200 * 2),
+                AudioFormat.ENCODING_PCM_16BIT, max(min, bufferSamples * 2),
             )
             if (r.state != AudioRecord.STATE_INITIALIZED) { r.release(); return false }
             if (NoiseSuppressor.isAvailable()) noise = NoiseSuppressor.create(r.audioSessionId)?.also { it.enabled = true }

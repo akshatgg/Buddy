@@ -55,6 +55,8 @@ class MainViewModel(saved: SavedStateHandle) : ViewModel() {
         graph.account, graph.cloud, graph.settings, graph.memory, viewModelScope, graph.lookEnabled, graph.memorySyncer::request,
         graph.lookMayBeBlocked,
         voiceModel = graph.voiceModel,
+        hearingModel = graph.hearingModel,
+        nameHeard = graph::nameHeard,
         wakeChanged = { BubbleService.listen(graph.appContext); BubbleService.wakeChanged(graph.appContext) },
         micAllowed = { ContextCompat.checkSelfPermission(graph.appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
         modelMissing = { graph.shared.voiceModelMissing },

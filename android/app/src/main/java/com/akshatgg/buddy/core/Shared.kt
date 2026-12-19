@@ -4,6 +4,7 @@ import android.content.Context
 import com.akshatgg.buddy.agent.AgentData
 import com.akshatgg.buddy.ai.providers.ProviderFacts
 import com.akshatgg.buddy.voice.ModelSpec
+import com.akshatgg.buddy.voice.HearingModelSpec
 import com.akshatgg.buddy.voice.SpeakerModelSpec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -95,6 +96,17 @@ class Shared(json: String) {
             name = v.getValue("name").jsonPrimitive.content, file = v.getValue("file").jsonPrimitive.content,
             url = v.getValue("url").jsonPrimitive.content, sha256 = v.getValue("sha256").jsonPrimitive.content,
             bytes = v.getValue("bytes").jsonPrimitive.long, dim = v.getValue("dim").jsonPrimitive.int,
+        )
+    }
+
+    // Buddy's sharper ears (shared/hearing-model.js): the .tar.gz Android downloads when the wake switch is on.
+    val hearingModel: HearingModelSpec = root.getValue("hearingModel").jsonObject.let { v ->
+        val files = v.getValue("files").jsonObject
+        fun file(key: String) = files.getValue(key).jsonPrimitive.content
+        HearingModelSpec(
+            name = v.getValue("name").jsonPrimitive.content, url = v.getValue("url").jsonPrimitive.content,
+            sha256 = v.getValue("sha256").jsonPrimitive.content, bytes = v.getValue("bytes").jsonPrimitive.long,
+            encoder = file("encoder"), decoder = file("decoder"), joiner = file("joiner"), tokens = file("tokens"), vad = file("vad"),
         )
     }
 

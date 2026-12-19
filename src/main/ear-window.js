@@ -164,6 +164,7 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
     const text = msg && typeof msg.text === 'string' && msg.text.trim() && msg.text.length <= TEXT_MAX ? msg.text.trim() : null;
     const request = { audio, phrase, text };
     if (msg?.follow === true) request.follow = true; // heard in conversation mode: no wake phrase came before it
+    if (msg?.follow === true && msg.short === true) request.short = true; // ...with little voice: only a goodbye or an instant command is acted on
     for (const fn of listeners.request) fn(request);
   });
   // The page has a request so far and asks for it to be written down before the person has finished (early writing down):

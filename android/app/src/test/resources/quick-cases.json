@@ -1614,6 +1614,123 @@
     },
     {
       "family": "volume",
+      "text": "louder",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "a bit louder",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "a little louder please",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "turn it up",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "turn up the volume",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "awaaz tez karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "quieter",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "a bit softer",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "softer",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "turn it down",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "lower the volume",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "awaaz kam karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "awaaz dheere karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
       "text": "mute",
       "names": [],
       "expected": {
@@ -1658,7 +1775,49 @@
     },
     {
       "family": "volume",
-      "text": "turn it up",
+      "text": "the music is louder than before",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "turn it up to eleven in the story",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "louder than words",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "make it louder than the neighbours",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "she was quieter today",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "turn it down and play music",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "thoda kam",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "turn it on",
       "names": [],
       "expected": null
     },

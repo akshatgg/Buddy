@@ -5,6 +5,7 @@ const { WAKE_FLOOR, REQUEST, WAKE_LINES, VOICE_LINES, wakePhrase, wakePhrases, w
 const { keywordsText, labelOf } = require('../../shared/wake-tokens');
 const { wakeSpotPhrases, FOLLOW, isStopPhrase, stripWake, hasLetters, isHallucination } = require('../../shared/hearing-rules');
 const { echoesPrompt } = require('../../shared/prompt-echo');
+const { shortFollowAllowed } = require('../../shared/follow-short');
 
 /**
  * "Hey <name>" on the Mac: the ear window listens for the phrase all the time, on the device (nothing leaves the Mac before
@@ -327,7 +328,7 @@ function createWake({
     try {
       if (!awake() || busy() || turns > 0 || agent?.running() || clipping || testing || store.get('wakeOn') !== true) return;
       if (!(await voiceAllows(msg.phrase))) return; // someone else: silence
-      await handle(msg.audio, msg.text, { follow: true });
+      await handle(msg.audio, msg.text, { follow: true, short: msg.short === true });
     } finally {
       handling -= 1;
       scheduleFollow(FOLLOW.settleMs);
@@ -383,7 +384,7 @@ function createWake({
 
   // `early`: the words, when the ear page had them written down while the person paused (then there is no audio): they are
   // used as they are, once, and nothing is written down a second time.
-  async function handle(audio, early = null, { follow = false } = {}) {
+  async function handle(audio, early = null, { follow = false, short = false } = {}) {
     if (!audio && !early) return; // nothing said: stay quiet, the person just says "Hey <name>" again
     feel?.mood('thinking'); // written down, then answered (actions.js takes the face over from there)
     if (!follow) { handling += 1; pauseFollow(); }
@@ -413,6 +414,12 @@ function createWake({
       }
       // Whisper's words for near-silence ("you", "Indeed, hi.") in a follow-up: nobody spoke to Buddy. The window stays as it is.
       if (follow && isHallucination(said)) {
+        feel?.mood('idle');
+        return;
+      }
+      // A short follow-up (little voice: FOLLOW.shortMinMs to minSpeechMs) is a goodbye (above) or an instant command, nothing else:
+      // "thanks", "pause", "next" are real, but a cough or a click that Whisper wrote words for is the same length. The window stays as it is.
+      if (follow && short && !shortFollowAllowed(said, [name()])) {
         feel?.mood('idle');
         return;
       }

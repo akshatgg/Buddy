@@ -23,7 +23,8 @@ contextBridge.exposeInMainWorld('ear', {
   started: () => ipcRenderer.send('ear:started'),
   // `text`: the request was already written down early (voice-early.js), so no `audio` follows it.
   // `follow`: heard in conversation mode, with no wake phrase before it (`phrase` is then the start of the request itself, for "Only my voice").
-  request: (audio, phrase, text, follow) => ipcRenderer.send('ear:request', { audio, phrase, text: typeof text === 'string' ? text : null, ...(follow === true ? { follow: true } : {}) }),
+  // `short`: a follow-up with little voice (hearing-rules FOLLOW.shortMinMs to minSpeechMs): main acts on it only if it is a goodbye or an instant command.
+  request: (audio, phrase, text, follow, short) => ipcRenderer.send('ear:request', { audio, phrase, text: typeof text === 'string' ? text : null, ...(follow === true ? { follow: true } : {}), ...(follow === true && short === true ? { short: true } : {}) }),
   // Conversation mode is turned on or off while the loop runs (no restart).
   onFollow: (fn) => ipcRenderer.on('ear:follow', (_event, on) => fn(on === true)),
   // Writes down a recording so far (base64 WAV) before the request has ended: main answers { ok, text } once its checks pass.

@@ -6,6 +6,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /** The instant commands as the phone runs them: what is done for each kind, and what is left to the AI. */
 class QuickRunnerTest {
@@ -23,7 +25,8 @@ class QuickRunnerTest {
     }
     private val answers = ArrayDeque<Opened>()
     private val apps = AppOpening { asked -> log += "app $asked"; answers.removeFirstOrNull() ?: Opened.Say("I couldn't find $asked on this phone.", none = true) }
-    private val runner = QuickRunner(device, apps, { listOf("Rahul") }, { clock })
+    private var wall: ZonedDateTime = ZonedDateTime.of(2026, 12, 19, 16, 35, 0, 0, ZoneId.of("Asia/Kolkata"))
+    private val runner = QuickRunner(device, apps, { listOf("Rahul") }, { clock }, { wall })
 
     private fun done(vararg lines: String) = QuickResult.Done(lines.toList())
 
@@ -155,5 +158,32 @@ class QuickRunnerTest {
     @Test fun aVolumeSaidAsAPercentIsTheStreamsOwnStep() {
         assertEquals(0, volumeIndex(0, 15)); assertEquals(6, volumeIndex(40, 15)); assertEquals(15, volumeIndex(100, 15)); assertEquals(15, volumeIndex(250, 15))
         assertTrue(volumeIndex(1, 15) in 0..1)
+    }
+
+    @Test fun theTimeTheDateAndTheDayAreSaidFromThePhonesClockWithTheMacsLines() = runTest {
+        assertEquals(QuickResult.Say("It's 4:35 PM."), runner.run("what time is it"))
+        assertEquals(QuickResult.Say("It's Saturday, 19 December."), runner.run("aaj kya date hai"))
+        assertEquals(QuickResult.Say("It's Saturday."), runner.run("what day is it"))
+        assertEquals(QuickResult.Say("It's 4:35 PM."), runner.run("Hey Rahul, kitne baje hain?"))
+        assertEquals("nothing is done on the phone for it", emptyList<String>(), log)
+    }
+
+    @Test fun theTimeIsReadInThePhonesOwnZoneAndNotRepeatedByAgain() = runTest {
+        wall = ZonedDateTime.of(2026, 1, 5, 0, 7, 0, 0, ZoneId.of("America/Los_Angeles"))
+        assertEquals(QuickResult.Say("It's 12:07 AM."), runner.run("what's the time"))
+        assertEquals(QuickResult.Say("It's Monday, 5 January."), runner.run("what's today's date"))
+        wall = wall.withHour(12).withMinute(0)
+        assertEquals("It's 12:00 PM.", (runner.run("what time is it") as QuickResult.Say).line)
+        wall = wall.withHour(23).withMinute(59)
+        assertEquals("It's 11:59 PM.", (runner.run("what time is it") as QuickResult.Say).line)
+        runner.run("volume up")
+        runner.run("what time is it")
+        assertEquals("the time leaves nothing to repeat", QuickResult.Pass, runner.run("again"))
+    }
+
+    @Test fun theTimeInAChainOrAboutAPlaceIsForTheAI() = runTest {
+        assertEquals(QuickResult.Pass, runner.run("what time is it and open youtube"))
+        assertEquals(QuickResult.Pass, runner.run("what time is it in Tokyo"))
+        assertEquals(emptyList<String>(), log)
     }
 }

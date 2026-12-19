@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import com.akshatgg.buddy.apps.AppOpening
 import com.akshatgg.buddy.apps.Opened
+import java.time.ZonedDateTime
 
 /** What an instant command came to: a line for the chat's events (✅ …), something Buddy says, or "not mine: the AI takes it". */
 sealed interface QuickResult {
@@ -66,7 +67,7 @@ private fun volumeEvent(c: Quick.Volume) = when (c.change) {
 /**
  * The phone's side of src/main/quick.js: the words go through the shared parser (QuickParse), and what it can do on a phone is
  * done at once: open an app (Apps.kt, which asks "which one" for two to four near matches) or a site, search YouTube,
- * Spotify or Google, volume, media keys and "again" for those. Everything else (keys, scrolling, typing, clicking, quitting
+ * Spotify or Google, volume, media keys and "again" for those, and the time, the date and the day from the phone's clock. Everything else (keys, scrolling, typing, clicking, quitting
  * an app, a named browser, calls and messages, and every sentence that is not a plain command) is [QuickResult.Pass]: the
  * AI takes it, as before. A chain of plain commands ("open instagram and open youtube") is run in order.
  */
@@ -75,6 +76,8 @@ class QuickRunner(
     private val apps: AppOpening,
     private val names: () -> List<String> = { emptyList() },
     private val now: () -> Long = SystemClock::elapsedRealtime,
+    /** The wall clock for "what time is it": the phone's own time zone (a test passes a fixed one). */
+    private val wallClock: () -> ZonedDateTime = { ZonedDateTime.now() },
 ) : QuickRunning {
     private class Last(val cmd: Quick, val at: Long)
 
@@ -110,6 +113,8 @@ class QuickRunner(
     private suspend fun runOne(cmd: Quick): QuickResult {
         val result = when (cmd) {
             is Quick.Again -> return again(cmd)
+            // The time, the date or the day: said and shown as an answer (the same words as the Mac), not an act: nothing to repeat.
+            is Quick.Now -> QuickResult.Say(QuickParse.nowAnswer(cmd.what, wallClock()))
             is Quick.Ui, is Quick.Quit -> QuickResult.Pass // the phone has no hands for the screen in front yet
             is Quick.Open -> open(cmd)
             is Quick.Search -> search(cmd)

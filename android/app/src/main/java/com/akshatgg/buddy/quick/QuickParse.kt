@@ -314,10 +314,16 @@ object QuickParse {
 
     private val VOLUME_UP = r("""^(?:volume up|turn up (?:the )?volume|turn (?:the )?volume up|(?:increase|raise) (?:the )?volume|(?:volume|awaaz|aawaz|awaz|sound) (?:badhao|badha do|tez karo|zyada karo|up|increase))$""")
     private val VOLUME_DOWN = r("""^(?:volume down|turn down (?:the )?volume|turn (?:the )?volume down|(?:decrease|lower) (?:the )?volume|(?:volume|awaaz|aawaz|awaz|sound) (?:down|kam karo|ghatao|dheere karo|decrease|lower))$""")
+    // The everyday words: "louder", "a bit quieter", "turn it up". Only the whole phrase counts ("the music is louder than before" is not a command).
+    private const val MORE = """(?:(?:a bit|a little bit|a little|bit|much|even|way|thoda|zara) )?"""
+    private val VOLUME_LOUDER = r("^(?:${MORE}louder|turn it up(?: a bit| a little)?)$")
+    private val VOLUME_QUIETER = r("^(?:${MORE}(?:quieter|softer)|turn it down(?: a bit| a little)?)$")
     private val VOLUME_MUTE = r("""^(?:mute(?: karo)?|chup|silent)$""")
     private val VOLUME_SET = r("""^(?:set (?:the )?volume to|volume) (\d+)(?:\s*(?:%|percent))?$""")
 
     private fun matchVolume(s: String): Quick? {
+        if (VOLUME_LOUDER.containsMatchIn(s)) return Quick.Volume("up")
+        if (VOLUME_QUIETER.containsMatchIn(s)) return Quick.Volume("down")
         if (VOLUME_UP.containsMatchIn(s)) return Quick.Volume("up")
         if (VOLUME_DOWN.containsMatchIn(s)) return Quick.Volume("down")
         if (VOLUME_MUTE.containsMatchIn(s)) return Quick.Volume("mute")

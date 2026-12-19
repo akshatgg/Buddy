@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createQuick, parseQuick, siteFor, searchUrl, SITES } = require('../src/main/quick');
+const { createQuick, parseQuick, siteFor, searchUrl, SITES, MEDIA_KEY_SCRIPT } = require('../src/main/quick');
 const { findApp } = require('../src/main/apps');
 
 function fakeApps(list = [], { openResult = '', openError = null } = {}) {
@@ -532,57 +532,49 @@ test('createQuick: Spotify uses app URI on Mac when installed, else web search U
   assert.deepStrictEqual(webUrls, ['https://open.spotify.com/search/lofi%20chill']);
 });
 
-test('createQuick: media scripts on Mac and failure handling', async () => {
-  const scripts = [];
-  let fail = false;
-  const quick = createQuick({
-    apps: fakeApps(),
-    openUrl: async () => {},
-    osascript: async (args) => {
-      if (fail) throw new Error('osa failed');
-      scripts.push(args);
-    },
-    system: 'darwin',
-  });
+const spotify = (verb) => ['-e', 'if application "Spotify" is running then', '-e', `tell application "Spotify" to ${verb}`, '-e', 'else if application "Music" is running then', '-e', `tell application "Music" to ${verb}`, '-e', 'end if'];
+const keyCall = (key) => ['-l', 'JavaScript', '-e', MEDIA_KEY_SCRIPT, String(key)];
+const isKey = (args) => args[0] === '-l';
 
+test('createQuick: media on the Mac sends the system media key, so YouTube in Chrome pauses too; the key goes in as an argument', async () => {
+  const scripts = [];
+  const quick = createQuick({ apps: fakeApps(), openUrl: async () => {}, osascript: async (args) => { scripts.push(args); }, system: 'darwin' });
   assert.deepStrictEqual(await quick.try('pause')(), { ok: true, event: '✅ Paused' });
   assert.deepStrictEqual(await quick.try('gaana chalao')(), { ok: true, event: '✅ Playing' });
   assert.deepStrictEqual(await quick.try('next song')(), { ok: true, event: '✅ Next song' });
   assert.deepStrictEqual(await quick.try('previous track')(), { ok: true, event: '✅ Previous song' });
+  // "pause" first asks whether Spotify or Music is playing (nothing says so here), then the key.
+  assert.deepStrictEqual(scripts.filter(isKey), [keyCall(16), keyCall(16), keyCall(17), keyCall(18)]);
+  for (const call of scripts.filter(isKey)) {
+    assert.match(call[4], /^\d+$/, 'the key is its own argument');
+    assert.strictEqual(call[3], MEDIA_KEY_SCRIPT, 'the script is the same text every time');
+  }
+  assert.strictEqual(scripts.filter((a) => !isKey(a)).length, 1, 'only the question whether a player is playing');
+});
 
-  assert.deepStrictEqual(scripts, [
-    [
-      '-e', 'if application "Spotify" is running then',
-      '-e', 'tell application "Spotify" to pause',
-      '-e', 'else if application "Music" is running then',
-      '-e', 'tell application "Music" to pause',
-      '-e', 'end if',
-    ],
-    [
-      '-e', 'if application "Spotify" is running then',
-      '-e', 'tell application "Spotify" to play',
-      '-e', 'else if application "Music" is running then',
-      '-e', 'tell application "Music" to play',
-      '-e', 'end if',
-    ],
-    [
-      '-e', 'if application "Spotify" is running then',
-      '-e', 'tell application "Spotify" to next track',
-      '-e', 'else if application "Music" is running then',
-      '-e', 'tell application "Music" to next track',
-      '-e', 'end if',
-    ],
-    [
-      '-e', 'if application "Spotify" is running then',
-      '-e', 'tell application "Spotify" to previous track',
-      '-e', 'else if application "Music" is running then',
-      '-e', 'tell application "Music" to previous track',
-      '-e', 'end if',
-    ],
-  ]);
+test('createQuick: "pause" pauses Spotify or Music for certain when one is playing (a key would toggle it); else the key', async () => {
+  for (const [stdout, expectKey] of [['yes\n', false], ['no\n', true], ['', true]]) {
+    const scripts = [];
+    const quick = createQuick({ apps: fakeApps(), openUrl: async () => {}, osascript: async (args) => { scripts.push(args); return { stdout }; }, system: 'darwin' });
+    assert.deepStrictEqual(await quick.try('pause')(), { ok: true, event: '✅ Paused' });
+    assert.deepStrictEqual(scripts.at(-1), expectKey ? keyCall(16) : spotify('pause'), stdout);
+  }
+  // A question that fails is "not known": the key.
+  const scripts = [];
+  const quick = createQuick({ apps: fakeApps(), openUrl: async () => {}, osascript: async (args) => { if (!isKey(args)) throw new Error('no'); scripts.push(args); }, system: 'darwin' });
+  assert.deepStrictEqual(await quick.try('pause')(), { ok: true, event: '✅ Paused' });
+  assert.deepStrictEqual(scripts, [keyCall(16)]);
+});
 
-  fail = true;
-  assert.deepStrictEqual(await quick.try('music band karo')(), { ok: false, line: "I couldn't do that." });
+test('createQuick: when the media key cannot be posted, Spotify and Music are driven as before; both failing is a line', async () => {
+  const scripts = [];
+  const quick = createQuick({ apps: fakeApps(), openUrl: async () => {}, osascript: async (args) => { scripts.push(args); if (isKey(args)) throw new Error('no accessibility'); }, system: 'darwin' });
+  assert.deepStrictEqual(await quick.try('next song')(), { ok: true, event: '✅ Next song' });
+  assert.deepStrictEqual(scripts.at(-1), spotify('next track'));
+  assert.deepStrictEqual(await quick.try('gaana chalao')(), { ok: true, event: '✅ Playing' });
+  assert.deepStrictEqual(scripts.at(-1), spotify('play'));
+  const dead = createQuick({ apps: fakeApps(), openUrl: async () => {}, osascript: async () => { throw new Error('osa failed'); }, system: 'darwin' });
+  assert.deepStrictEqual(await dead.try('music band karo')(), { ok: false, line: "I couldn't do that." });
 });
 
 test('createQuick: multi-command sentences, verb inheritance, single-command precedence, and must-stay-null cases', async () => {

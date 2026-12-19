@@ -1,0 +1,4283 @@
+{
+  "note": "Made by tools/sync-android-shared.js from shared/wake-tokens.js. Do not edit: run npm run sync:android.",
+  "pieces": [
+    {
+      "text": "BUDDY",
+      "pieces": [
+        "▁BU",
+        "D",
+        "D",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY BUDDY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁BU",
+        "D",
+        "D",
+        "Y"
+      ]
+    },
+    {
+      "text": "MAX",
+      "pieces": [
+        "▁MA",
+        "X"
+      ]
+    },
+    {
+      "text": "HEY MAX",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MA",
+        "X"
+      ]
+    },
+    {
+      "text": "RAJU",
+      "pieces": [
+        "▁RA",
+        "J",
+        "U"
+      ]
+    },
+    {
+      "text": "HEY RAJU",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁RA",
+        "J",
+        "U"
+      ]
+    },
+    {
+      "text": "PRIYA",
+      "pieces": [
+        "▁P",
+        "RI",
+        "Y",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY PRIYA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁P",
+        "RI",
+        "Y",
+        "A"
+      ]
+    },
+    {
+      "text": "JARVIS",
+      "pieces": [
+        "▁JA",
+        "R",
+        "VI",
+        "S"
+      ]
+    },
+    {
+      "text": "HEY JARVIS",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁JA",
+        "R",
+        "VI",
+        "S"
+      ]
+    },
+    {
+      "text": "AKSHAT",
+      "pieces": [
+        "▁A",
+        "K",
+        "SH",
+        "AT"
+      ]
+    },
+    {
+      "text": "HEY AKSHAT",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "K",
+        "SH",
+        "AT"
+      ]
+    },
+    {
+      "text": "ALEXA",
+      "pieces": [
+        "▁A",
+        "LE",
+        "X",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ALEXA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "LE",
+        "X",
+        "A"
+      ]
+    },
+    {
+      "text": "SIRI",
+      "pieces": [
+        "▁S",
+        "I",
+        "RI"
+      ]
+    },
+    {
+      "text": "HEY SIRI",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁S",
+        "I",
+        "RI"
+      ]
+    },
+    {
+      "text": "FRIDAY",
+      "pieces": [
+        "▁F",
+        "RI",
+        "DAY"
+      ]
+    },
+    {
+      "text": "HEY FRIDAY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁F",
+        "RI",
+        "DAY"
+      ]
+    },
+    {
+      "text": "ROCKY",
+      "pieces": [
+        "▁RO",
+        "CK",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY ROCKY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁RO",
+        "CK",
+        "Y"
+      ]
+    },
+    {
+      "text": "DANISH",
+      "pieces": [
+        "▁DA",
+        "N",
+        "ISH"
+      ]
+    },
+    {
+      "text": "HEY DANISH",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁DA",
+        "N",
+        "ISH"
+      ]
+    },
+    {
+      "text": "RAHUL",
+      "pieces": [
+        "▁RA",
+        "H",
+        "UL"
+      ]
+    },
+    {
+      "text": "HEY RAHUL",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁RA",
+        "H",
+        "UL"
+      ]
+    },
+    {
+      "text": "ANJALI",
+      "pieces": [
+        "▁AN",
+        "J",
+        "AL",
+        "I"
+      ]
+    },
+    {
+      "text": "HEY ANJALI",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁AN",
+        "J",
+        "AL",
+        "I"
+      ]
+    },
+    {
+      "text": "NEHA",
+      "pieces": [
+        "▁NE",
+        "HA"
+      ]
+    },
+    {
+      "text": "HEY NEHA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁NE",
+        "HA"
+      ]
+    },
+    {
+      "text": "ARJUN",
+      "pieces": [
+        "▁A",
+        "R",
+        "J",
+        "UN"
+      ]
+    },
+    {
+      "text": "HEY ARJUN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "R",
+        "J",
+        "UN"
+      ]
+    },
+    {
+      "text": "KARAN",
+      "pieces": [
+        "▁K",
+        "AR",
+        "AN"
+      ]
+    },
+    {
+      "text": "HEY KARAN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁K",
+        "AR",
+        "AN"
+      ]
+    },
+    {
+      "text": "SIMRAN",
+      "pieces": [
+        "▁S",
+        "IM",
+        "RA",
+        "N"
+      ]
+    },
+    {
+      "text": "HEY SIMRAN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁S",
+        "IM",
+        "RA",
+        "N"
+      ]
+    },
+    {
+      "text": "POOJA",
+      "pieces": [
+        "▁PO",
+        "O",
+        "J",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY POOJA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁PO",
+        "O",
+        "J",
+        "A"
+      ]
+    },
+    {
+      "text": "VIKRAM",
+      "pieces": [
+        "▁VI",
+        "K",
+        "RA",
+        "M"
+      ]
+    },
+    {
+      "text": "HEY VIKRAM",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁VI",
+        "K",
+        "RA",
+        "M"
+      ]
+    },
+    {
+      "text": "ADITYA",
+      "pieces": [
+        "▁A",
+        "D",
+        "ITY",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ADITYA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "D",
+        "ITY",
+        "A"
+      ]
+    },
+    {
+      "text": "ROHAN",
+      "pieces": [
+        "▁RO",
+        "HA",
+        "N"
+      ]
+    },
+    {
+      "text": "HEY ROHAN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁RO",
+        "HA",
+        "N"
+      ]
+    },
+    {
+      "text": "SNEHA",
+      "pieces": [
+        "▁S",
+        "NE",
+        "HA"
+      ]
+    },
+    {
+      "text": "HEY SNEHA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁S",
+        "NE",
+        "HA"
+      ]
+    },
+    {
+      "text": "KAVYA",
+      "pieces": [
+        "▁K",
+        "A",
+        "V",
+        "Y",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY KAVYA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁K",
+        "A",
+        "V",
+        "Y",
+        "A"
+      ]
+    },
+    {
+      "text": "ISHAAN",
+      "pieces": [
+        "▁IS",
+        "HA",
+        "AN"
+      ]
+    },
+    {
+      "text": "HEY ISHAAN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁IS",
+        "HA",
+        "AN"
+      ]
+    },
+    {
+      "text": "MEERA",
+      "pieces": [
+        "▁ME",
+        "ER",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY MEERA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁ME",
+        "ER",
+        "A"
+      ]
+    },
+    {
+      "text": "TARA",
+      "pieces": [
+        "▁TA",
+        "RA"
+      ]
+    },
+    {
+      "text": "HEY TARA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁TA",
+        "RA"
+      ]
+    },
+    {
+      "text": "ZARA",
+      "pieces": [
+        "▁",
+        "Z",
+        "AR",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ZARA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "Z",
+        "AR",
+        "A"
+      ]
+    },
+    {
+      "text": "LEO",
+      "pieces": [
+        "▁LE",
+        "O"
+      ]
+    },
+    {
+      "text": "HEY LEO",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁LE",
+        "O"
+      ]
+    },
+    {
+      "text": "LUNA",
+      "pieces": [
+        "▁",
+        "LU",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY LUNA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "LU",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "MILO",
+      "pieces": [
+        "▁MI",
+        "LO"
+      ]
+    },
+    {
+      "text": "HEY MILO",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MI",
+        "LO"
+      ]
+    },
+    {
+      "text": "NOVA",
+      "pieces": [
+        "▁NO",
+        "V",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY NOVA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁NO",
+        "V",
+        "A"
+      ]
+    },
+    {
+      "text": "KAI",
+      "pieces": [
+        "▁K",
+        "A",
+        "I"
+      ]
+    },
+    {
+      "text": "HEY KAI",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁K",
+        "A",
+        "I"
+      ]
+    },
+    {
+      "text": "ARIA",
+      "pieces": [
+        "▁A",
+        "RI",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ARIA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "RI",
+        "A"
+      ]
+    },
+    {
+      "text": "EZRA",
+      "pieces": [
+        "▁E",
+        "Z",
+        "RA"
+      ]
+    },
+    {
+      "text": "HEY EZRA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "Z",
+        "RA"
+      ]
+    },
+    {
+      "text": "JACK",
+      "pieces": [
+        "▁JA",
+        "CK"
+      ]
+    },
+    {
+      "text": "HEY JACK",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁JA",
+        "CK"
+      ]
+    },
+    {
+      "text": "EMMA",
+      "pieces": [
+        "▁E",
+        "M",
+        "MA"
+      ]
+    },
+    {
+      "text": "HEY EMMA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "M",
+        "MA"
+      ]
+    },
+    {
+      "text": "OLIVIA",
+      "pieces": [
+        "▁O",
+        "LI",
+        "VI",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY OLIVIA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁O",
+        "LI",
+        "VI",
+        "A"
+      ]
+    },
+    {
+      "text": "NOAH",
+      "pieces": [
+        "▁NO",
+        "A",
+        "H"
+      ]
+    },
+    {
+      "text": "HEY NOAH",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁NO",
+        "A",
+        "H"
+      ]
+    },
+    {
+      "text": "LIAM",
+      "pieces": [
+        "▁LI",
+        "A",
+        "M"
+      ]
+    },
+    {
+      "text": "HEY LIAM",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁LI",
+        "A",
+        "M"
+      ]
+    },
+    {
+      "text": "SOPHIA",
+      "pieces": [
+        "▁SO",
+        "PH",
+        "IA"
+      ]
+    },
+    {
+      "text": "HEY SOPHIA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁SO",
+        "PH",
+        "IA"
+      ]
+    },
+    {
+      "text": "AVA",
+      "pieces": [
+        "▁A",
+        "V",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY AVA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "V",
+        "A"
+      ]
+    },
+    {
+      "text": "MIA",
+      "pieces": [
+        "▁MI",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY MIA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MI",
+        "A"
+      ]
+    },
+    {
+      "text": "AMELIA",
+      "pieces": [
+        "▁A",
+        "ME",
+        "LI",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY AMELIA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "ME",
+        "LI",
+        "A"
+      ]
+    },
+    {
+      "text": "HARPER",
+      "pieces": [
+        "▁HA",
+        "R",
+        "PER"
+      ]
+    },
+    {
+      "text": "HEY HARPER",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁HA",
+        "R",
+        "PER"
+      ]
+    },
+    {
+      "text": "EVELYN",
+      "pieces": [
+        "▁E",
+        "VE",
+        "LY",
+        "N"
+      ]
+    },
+    {
+      "text": "HEY EVELYN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "VE",
+        "LY",
+        "N"
+      ]
+    },
+    {
+      "text": "ABIGAIL",
+      "pieces": [
+        "▁A",
+        "B",
+        "IG",
+        "A",
+        "IL"
+      ]
+    },
+    {
+      "text": "HEY ABIGAIL",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "B",
+        "IG",
+        "A",
+        "IL"
+      ]
+    },
+    {
+      "text": "ELLA",
+      "pieces": [
+        "▁E",
+        "LL",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ELLA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "LL",
+        "A"
+      ]
+    },
+    {
+      "text": "SCARLETT",
+      "pieces": [
+        "▁S",
+        "C",
+        "AR",
+        "LE",
+        "T",
+        "T"
+      ]
+    },
+    {
+      "text": "HEY SCARLETT",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁S",
+        "C",
+        "AR",
+        "LE",
+        "T",
+        "T"
+      ]
+    },
+    {
+      "text": "GRACE",
+      "pieces": [
+        "▁GRA",
+        "CE"
+      ]
+    },
+    {
+      "text": "HEY GRACE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁GRA",
+        "CE"
+      ]
+    },
+    {
+      "text": "CHLOE",
+      "pieces": [
+        "▁",
+        "CH",
+        "LO",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY CHLOE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "CH",
+        "LO",
+        "E"
+      ]
+    },
+    {
+      "text": "LILY",
+      "pieces": [
+        "▁LI",
+        "LY"
+      ]
+    },
+    {
+      "text": "HEY LILY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁LI",
+        "LY"
+      ]
+    },
+    {
+      "text": "HANNAH",
+      "pieces": [
+        "▁HA",
+        "N",
+        "N",
+        "A",
+        "H"
+      ]
+    },
+    {
+      "text": "HEY HANNAH",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁HA",
+        "N",
+        "N",
+        "A",
+        "H"
+      ]
+    },
+    {
+      "text": "NORA",
+      "pieces": [
+        "▁NO",
+        "RA"
+      ]
+    },
+    {
+      "text": "HEY NORA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁NO",
+        "RA"
+      ]
+    },
+    {
+      "text": "RILEY",
+      "pieces": [
+        "▁RI",
+        "LE",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY RILEY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁RI",
+        "LE",
+        "Y"
+      ]
+    },
+    {
+      "text": "ZOEY",
+      "pieces": [
+        "▁",
+        "Z",
+        "O",
+        "E",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY ZOEY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "Z",
+        "O",
+        "E",
+        "Y"
+      ]
+    },
+    {
+      "text": "STELLA",
+      "pieces": [
+        "▁ST",
+        "EL",
+        "LA"
+      ]
+    },
+    {
+      "text": "HEY STELLA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁ST",
+        "EL",
+        "LA"
+      ]
+    },
+    {
+      "text": "HAZEL",
+      "pieces": [
+        "▁HA",
+        "Z",
+        "EL"
+      ]
+    },
+    {
+      "text": "HEY HAZEL",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁HA",
+        "Z",
+        "EL"
+      ]
+    },
+    {
+      "text": "ELLIE",
+      "pieces": [
+        "▁E",
+        "LL",
+        "I",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY ELLIE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "LL",
+        "I",
+        "E"
+      ]
+    },
+    {
+      "text": "PAISLEY",
+      "pieces": [
+        "▁PA",
+        "IS",
+        "LE",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY PAISLEY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁PA",
+        "IS",
+        "LE",
+        "Y"
+      ]
+    },
+    {
+      "text": "AUDREY",
+      "pieces": [
+        "▁A",
+        "U",
+        "D",
+        "RE",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY AUDREY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "U",
+        "D",
+        "RE",
+        "Y"
+      ]
+    },
+    {
+      "text": "SKYLAR",
+      "pieces": [
+        "▁S",
+        "K",
+        "Y",
+        "L",
+        "AR"
+      ]
+    },
+    {
+      "text": "HEY SKYLAR",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁S",
+        "K",
+        "Y",
+        "L",
+        "AR"
+      ]
+    },
+    {
+      "text": "VIOLET",
+      "pieces": [
+        "▁VI",
+        "OL",
+        "ET"
+      ]
+    },
+    {
+      "text": "HEY VIOLET",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁VI",
+        "OL",
+        "ET"
+      ]
+    },
+    {
+      "text": "CLAIRE",
+      "pieces": [
+        "▁C",
+        "LA",
+        "I",
+        "RE"
+      ]
+    },
+    {
+      "text": "HEY CLAIRE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁C",
+        "LA",
+        "I",
+        "RE"
+      ]
+    },
+    {
+      "text": "BELLA",
+      "pieces": [
+        "▁BE",
+        "LL",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY BELLA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁BE",
+        "LL",
+        "A"
+      ]
+    },
+    {
+      "text": "AURORA",
+      "pieces": [
+        "▁A",
+        "UR",
+        "OR",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY AURORA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "UR",
+        "OR",
+        "A"
+      ]
+    },
+    {
+      "text": "LUCY",
+      "pieces": [
+        "▁",
+        "LU",
+        "C",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY LUCY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "LU",
+        "C",
+        "Y"
+      ]
+    },
+    {
+      "text": "ANNA",
+      "pieces": [
+        "▁AN",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ANNA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁AN",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "SAMANTHA",
+      "pieces": [
+        "▁SA",
+        "MAN",
+        "TH",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY SAMANTHA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁SA",
+        "MAN",
+        "TH",
+        "A"
+      ]
+    },
+    {
+      "text": "CAROLINE",
+      "pieces": [
+        "▁CA",
+        "RO",
+        "LINE"
+      ]
+    },
+    {
+      "text": "HEY CAROLINE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁CA",
+        "RO",
+        "LINE"
+      ]
+    },
+    {
+      "text": "GENESIS",
+      "pieces": [
+        "▁G",
+        "EN",
+        "ES",
+        "IS"
+      ]
+    },
+    {
+      "text": "HEY GENESIS",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁G",
+        "EN",
+        "ES",
+        "IS"
+      ]
+    },
+    {
+      "text": "AALIYAH",
+      "pieces": [
+        "▁A",
+        "AL",
+        "I",
+        "Y",
+        "A",
+        "H"
+      ]
+    },
+    {
+      "text": "HEY AALIYAH",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "AL",
+        "I",
+        "Y",
+        "A",
+        "H"
+      ]
+    },
+    {
+      "text": "KENNEDY",
+      "pieces": [
+        "▁K",
+        "EN",
+        "N",
+        "ED",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY KENNEDY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁K",
+        "EN",
+        "N",
+        "ED",
+        "Y"
+      ]
+    },
+    {
+      "text": "KINSLEY",
+      "pieces": [
+        "▁K",
+        "IN",
+        "S",
+        "LE",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY KINSLEY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁K",
+        "IN",
+        "S",
+        "LE",
+        "Y"
+      ]
+    },
+    {
+      "text": "ALLISON",
+      "pieces": [
+        "▁ALL",
+        "IS",
+        "ON"
+      ]
+    },
+    {
+      "text": "HEY ALLISON",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁ALL",
+        "IS",
+        "ON"
+      ]
+    },
+    {
+      "text": "MAYA",
+      "pieces": [
+        "▁MA",
+        "Y",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY MAYA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MA",
+        "Y",
+        "A"
+      ]
+    },
+    {
+      "text": "SARAH",
+      "pieces": [
+        "▁SA",
+        "RA",
+        "H"
+      ]
+    },
+    {
+      "text": "HEY SARAH",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁SA",
+        "RA",
+        "H"
+      ]
+    },
+    {
+      "text": "MADELYN",
+      "pieces": [
+        "▁MADE",
+        "LY",
+        "N"
+      ]
+    },
+    {
+      "text": "HEY MADELYN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MADE",
+        "LY",
+        "N"
+      ]
+    },
+    {
+      "text": "ADELINE",
+      "pieces": [
+        "▁A",
+        "DE",
+        "LINE"
+      ]
+    },
+    {
+      "text": "HEY ADELINE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "DE",
+        "LINE"
+      ]
+    },
+    {
+      "text": "ARIANA",
+      "pieces": [
+        "▁A",
+        "RI",
+        "AN",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ARIANA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "RI",
+        "AN",
+        "A"
+      ]
+    },
+    {
+      "text": "ELENA",
+      "pieces": [
+        "▁E",
+        "LE",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ELENA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "LE",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "GABRIELLA",
+      "pieces": [
+        "▁GA",
+        "B",
+        "RI",
+        "EL",
+        "LA"
+      ]
+    },
+    {
+      "text": "HEY GABRIELLA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁GA",
+        "B",
+        "RI",
+        "EL",
+        "LA"
+      ]
+    },
+    {
+      "text": "NAOMI",
+      "pieces": [
+        "▁NA",
+        "OM",
+        "I"
+      ]
+    },
+    {
+      "text": "HEY NAOMI",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁NA",
+        "OM",
+        "I"
+      ]
+    },
+    {
+      "text": "ALICE",
+      "pieces": [
+        "▁A",
+        "LI",
+        "CE"
+      ]
+    },
+    {
+      "text": "HEY ALICE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "LI",
+        "CE"
+      ]
+    },
+    {
+      "text": "SADIE",
+      "pieces": [
+        "▁SA",
+        "DI",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY SADIE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁SA",
+        "DI",
+        "E"
+      ]
+    },
+    {
+      "text": "HAILEY",
+      "pieces": [
+        "▁HA",
+        "IL",
+        "E",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY HAILEY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁HA",
+        "IL",
+        "E",
+        "Y"
+      ]
+    },
+    {
+      "text": "EVA",
+      "pieces": [
+        "▁E",
+        "V",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY EVA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "V",
+        "A"
+      ]
+    },
+    {
+      "text": "EMILIA",
+      "pieces": [
+        "▁E",
+        "M",
+        "IL",
+        "IA"
+      ]
+    },
+    {
+      "text": "HEY EMILIA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "M",
+        "IL",
+        "IA"
+      ]
+    },
+    {
+      "text": "AUTUMN",
+      "pieces": [
+        "▁A",
+        "U",
+        "T",
+        "UM",
+        "N"
+      ]
+    },
+    {
+      "text": "HEY AUTUMN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "U",
+        "T",
+        "UM",
+        "N"
+      ]
+    },
+    {
+      "text": "QUINN",
+      "pieces": [
+        "▁QU",
+        "IN",
+        "N"
+      ]
+    },
+    {
+      "text": "HEY QUINN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁QU",
+        "IN",
+        "N"
+      ]
+    },
+    {
+      "text": "NEVAEH",
+      "pieces": [
+        "▁NE",
+        "V",
+        "A",
+        "E",
+        "H"
+      ]
+    },
+    {
+      "text": "HEY NEVAEH",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁NE",
+        "V",
+        "A",
+        "E",
+        "H"
+      ]
+    },
+    {
+      "text": "PIPER",
+      "pieces": [
+        "▁PI",
+        "PER"
+      ]
+    },
+    {
+      "text": "HEY PIPER",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁PI",
+        "PER"
+      ]
+    },
+    {
+      "text": "RUBY",
+      "pieces": [
+        "▁RU",
+        "B",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY RUBY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁RU",
+        "B",
+        "Y"
+      ]
+    },
+    {
+      "text": "SERENITY",
+      "pieces": [
+        "▁SE",
+        "RE",
+        "N",
+        "ITY"
+      ]
+    },
+    {
+      "text": "HEY SERENITY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁SE",
+        "RE",
+        "N",
+        "ITY"
+      ]
+    },
+    {
+      "text": "WILLOW",
+      "pieces": [
+        "▁WILL",
+        "OW"
+      ]
+    },
+    {
+      "text": "HEY WILLOW",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁WILL",
+        "OW"
+      ]
+    },
+    {
+      "text": "EVERLY",
+      "pieces": [
+        "▁E",
+        "VER",
+        "LY"
+      ]
+    },
+    {
+      "text": "HEY EVERLY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "VER",
+        "LY"
+      ]
+    },
+    {
+      "text": "CORA",
+      "pieces": [
+        "▁CO",
+        "RA"
+      ]
+    },
+    {
+      "text": "HEY CORA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁CO",
+        "RA"
+      ]
+    },
+    {
+      "text": "KAYLEE",
+      "pieces": [
+        "▁K",
+        "A",
+        "Y",
+        "LE",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY KAYLEE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁K",
+        "A",
+        "Y",
+        "LE",
+        "E"
+      ]
+    },
+    {
+      "text": "LYDIA",
+      "pieces": [
+        "▁",
+        "LY",
+        "D",
+        "IA"
+      ]
+    },
+    {
+      "text": "HEY LYDIA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "LY",
+        "D",
+        "IA"
+      ]
+    },
+    {
+      "text": "AUBREE",
+      "pieces": [
+        "▁A",
+        "U",
+        "B",
+        "RE",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY AUBREE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "U",
+        "B",
+        "RE",
+        "E"
+      ]
+    },
+    {
+      "text": "ARIANNA",
+      "pieces": [
+        "▁A",
+        "RI",
+        "AN",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ARIANNA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "RI",
+        "AN",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "ELIANA",
+      "pieces": [
+        "▁E",
+        "LI",
+        "AN",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ELIANA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "LI",
+        "AN",
+        "A"
+      ]
+    },
+    {
+      "text": "PEYTON",
+      "pieces": [
+        "▁P",
+        "E",
+        "Y",
+        "T",
+        "ON"
+      ]
+    },
+    {
+      "text": "HEY PEYTON",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁P",
+        "E",
+        "Y",
+        "T",
+        "ON"
+      ]
+    },
+    {
+      "text": "MELANIE",
+      "pieces": [
+        "▁ME",
+        "LA",
+        "N",
+        "I",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY MELANIE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁ME",
+        "LA",
+        "N",
+        "I",
+        "E"
+      ]
+    },
+    {
+      "text": "GIANNA",
+      "pieces": [
+        "▁G",
+        "IAN",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY GIANNA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁G",
+        "IAN",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "ISABELLE",
+      "pieces": [
+        "▁IS",
+        "A",
+        "B",
+        "EL",
+        "LE"
+      ]
+    },
+    {
+      "text": "HEY ISABELLE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁IS",
+        "A",
+        "B",
+        "EL",
+        "LE"
+      ]
+    },
+    {
+      "text": "JULIA",
+      "pieces": [
+        "▁JU",
+        "LI",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY JULIA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁JU",
+        "LI",
+        "A"
+      ]
+    },
+    {
+      "text": "VALENTINA",
+      "pieces": [
+        "▁VA",
+        "L",
+        "ENT",
+        "IN",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY VALENTINA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁VA",
+        "L",
+        "ENT",
+        "IN",
+        "A"
+      ]
+    },
+    {
+      "text": "CLARA",
+      "pieces": [
+        "▁C",
+        "LA",
+        "RA"
+      ]
+    },
+    {
+      "text": "HEY CLARA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁C",
+        "LA",
+        "RA"
+      ]
+    },
+    {
+      "text": "VIVIAN",
+      "pieces": [
+        "▁VI",
+        "VI",
+        "AN"
+      ]
+    },
+    {
+      "text": "HEY VIVIAN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁VI",
+        "VI",
+        "AN"
+      ]
+    },
+    {
+      "text": "REAGAN",
+      "pieces": [
+        "▁RE",
+        "A",
+        "G",
+        "AN"
+      ]
+    },
+    {
+      "text": "HEY REAGAN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁RE",
+        "A",
+        "G",
+        "AN"
+      ]
+    },
+    {
+      "text": "MACKENZIE",
+      "pieces": [
+        "▁MA",
+        "CK",
+        "EN",
+        "Z",
+        "I",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY MACKENZIE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MA",
+        "CK",
+        "EN",
+        "Z",
+        "I",
+        "E"
+      ]
+    },
+    {
+      "text": "MADELINE",
+      "pieces": [
+        "▁MADE",
+        "LINE"
+      ]
+    },
+    {
+      "text": "HEY MADELINE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MADE",
+        "LINE"
+      ]
+    },
+    {
+      "text": "BRIELLE",
+      "pieces": [
+        "▁B",
+        "RI",
+        "EL",
+        "LE"
+      ]
+    },
+    {
+      "text": "HEY BRIELLE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁B",
+        "RI",
+        "EL",
+        "LE"
+      ]
+    },
+    {
+      "text": "DELILAH",
+      "pieces": [
+        "▁DE",
+        "LI",
+        "LA",
+        "H"
+      ]
+    },
+    {
+      "text": "HEY DELILAH",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁DE",
+        "LI",
+        "LA",
+        "H"
+      ]
+    },
+    {
+      "text": "ISLA",
+      "pieces": [
+        "▁IS",
+        "LA"
+      ]
+    },
+    {
+      "text": "HEY ISLA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁IS",
+        "LA"
+      ]
+    },
+    {
+      "text": "RYLEE",
+      "pieces": [
+        "▁",
+        "RY",
+        "LE",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY RYLEE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "RY",
+        "LE",
+        "E"
+      ]
+    },
+    {
+      "text": "KATHERINE",
+      "pieces": [
+        "▁K",
+        "A",
+        "THER",
+        "IN",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY KATHERINE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁K",
+        "A",
+        "THER",
+        "IN",
+        "E"
+      ]
+    },
+    {
+      "text": "SOPHIE",
+      "pieces": [
+        "▁SO",
+        "PH",
+        "I",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY SOPHIE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁SO",
+        "PH",
+        "I",
+        "E"
+      ]
+    },
+    {
+      "text": "JOSEPHINE",
+      "pieces": [
+        "▁JO",
+        "SE",
+        "PH",
+        "IN",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY JOSEPHINE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁JO",
+        "SE",
+        "PH",
+        "IN",
+        "E"
+      ]
+    },
+    {
+      "text": "IVY",
+      "pieces": [
+        "▁I",
+        "V",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY IVY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁I",
+        "V",
+        "Y"
+      ]
+    },
+    {
+      "text": "LILIANA",
+      "pieces": [
+        "▁LI",
+        "LI",
+        "AN",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY LILIANA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁LI",
+        "LI",
+        "AN",
+        "A"
+      ]
+    },
+    {
+      "text": "JADE",
+      "pieces": [
+        "▁JA",
+        "DE"
+      ]
+    },
+    {
+      "text": "HEY JADE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁JA",
+        "DE"
+      ]
+    },
+    {
+      "text": "MARIA",
+      "pieces": [
+        "▁MAR",
+        "IA"
+      ]
+    },
+    {
+      "text": "HEY MARIA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MAR",
+        "IA"
+      ]
+    },
+    {
+      "text": "TAYLOR",
+      "pieces": [
+        "▁TA",
+        "Y",
+        "L",
+        "OR"
+      ]
+    },
+    {
+      "text": "HEY TAYLOR",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁TA",
+        "Y",
+        "L",
+        "OR"
+      ]
+    },
+    {
+      "text": "HADLEY",
+      "pieces": [
+        "▁HAD",
+        "LE",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY HADLEY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁HAD",
+        "LE",
+        "Y"
+      ]
+    },
+    {
+      "text": "KYLIE",
+      "pieces": [
+        "▁K",
+        "Y",
+        "LI",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY KYLIE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁K",
+        "Y",
+        "LI",
+        "E"
+      ]
+    },
+    {
+      "text": "EMERY",
+      "pieces": [
+        "▁E",
+        "ME",
+        "RY"
+      ]
+    },
+    {
+      "text": "HEY EMERY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "ME",
+        "RY"
+      ]
+    },
+    {
+      "text": "ADALYNN",
+      "pieces": [
+        "▁A",
+        "D",
+        "AL",
+        "Y",
+        "N",
+        "N"
+      ]
+    },
+    {
+      "text": "HEY ADALYNN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "D",
+        "AL",
+        "Y",
+        "N",
+        "N"
+      ]
+    },
+    {
+      "text": "NATALIE",
+      "pieces": [
+        "▁NA",
+        "TA",
+        "LI",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY NATALIE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁NA",
+        "TA",
+        "LI",
+        "E"
+      ]
+    },
+    {
+      "text": "ANNABELLE",
+      "pieces": [
+        "▁AN",
+        "N",
+        "A",
+        "B",
+        "EL",
+        "LE"
+      ]
+    },
+    {
+      "text": "HEY ANNABELLE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁AN",
+        "N",
+        "A",
+        "B",
+        "EL",
+        "LE"
+      ]
+    },
+    {
+      "text": "FAITH",
+      "pieces": [
+        "▁FA",
+        "I",
+        "TH"
+      ]
+    },
+    {
+      "text": "HEY FAITH",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁FA",
+        "I",
+        "TH"
+      ]
+    },
+    {
+      "text": "ALEXANDRA",
+      "pieces": [
+        "▁A",
+        "LE",
+        "X",
+        "AN",
+        "D",
+        "RA"
+      ]
+    },
+    {
+      "text": "HEY ALEXANDRA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "LE",
+        "X",
+        "AN",
+        "D",
+        "RA"
+      ]
+    },
+    {
+      "text": "XIMENA",
+      "pieces": [
+        "▁",
+        "X",
+        "IM",
+        "EN",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY XIMENA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "X",
+        "IM",
+        "EN",
+        "A"
+      ]
+    },
+    {
+      "text": "ASHLEY",
+      "pieces": [
+        "▁A",
+        "SH",
+        "LE",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY ASHLEY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "SH",
+        "LE",
+        "Y"
+      ]
+    },
+    {
+      "text": "BRIANNA",
+      "pieces": [
+        "▁B",
+        "RI",
+        "AN",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY BRIANNA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁B",
+        "RI",
+        "AN",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "RAELYNN",
+      "pieces": [
+        "▁RA",
+        "E",
+        "LY",
+        "N",
+        "N"
+      ]
+    },
+    {
+      "text": "HEY RAELYNN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁RA",
+        "E",
+        "LY",
+        "N",
+        "N"
+      ]
+    },
+    {
+      "text": "BAILEY",
+      "pieces": [
+        "▁BA",
+        "IL",
+        "E",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY BAILEY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁BA",
+        "IL",
+        "E",
+        "Y"
+      ]
+    },
+    {
+      "text": "MARY",
+      "pieces": [
+        "▁MAR",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY MARY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MAR",
+        "Y"
+      ]
+    },
+    {
+      "text": "ATHENA",
+      "pieces": [
+        "▁A",
+        "TH",
+        "EN",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ATHENA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "TH",
+        "EN",
+        "A"
+      ]
+    },
+    {
+      "text": "ANDREA",
+      "pieces": [
+        "▁AND",
+        "RE",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ANDREA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁AND",
+        "RE",
+        "A"
+      ]
+    },
+    {
+      "text": "LEILANI",
+      "pieces": [
+        "▁LE",
+        "IL",
+        "AN",
+        "I"
+      ]
+    },
+    {
+      "text": "HEY LEILANI",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁LE",
+        "IL",
+        "AN",
+        "I"
+      ]
+    },
+    {
+      "text": "JASMINE",
+      "pieces": [
+        "▁JA",
+        "S",
+        "M",
+        "IN",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY JASMINE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁JA",
+        "S",
+        "M",
+        "IN",
+        "E"
+      ]
+    },
+    {
+      "text": "LYLA",
+      "pieces": [
+        "▁",
+        "LY",
+        "LA"
+      ]
+    },
+    {
+      "text": "HEY LYLA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "LY",
+        "LA"
+      ]
+    },
+    {
+      "text": "MARGARET",
+      "pieces": [
+        "▁MAR",
+        "G",
+        "AR",
+        "ET"
+      ]
+    },
+    {
+      "text": "HEY MARGARET",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MAR",
+        "G",
+        "AR",
+        "ET"
+      ]
+    },
+    {
+      "text": "ALYSSA",
+      "pieces": [
+        "▁A",
+        "LY",
+        "S",
+        "S",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ALYSSA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "LY",
+        "S",
+        "S",
+        "A"
+      ]
+    },
+    {
+      "text": "ADALYN",
+      "pieces": [
+        "▁A",
+        "D",
+        "AL",
+        "Y",
+        "N"
+      ]
+    },
+    {
+      "text": "HEY ADALYN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "D",
+        "AL",
+        "Y",
+        "N"
+      ]
+    },
+    {
+      "text": "ARYA",
+      "pieces": [
+        "▁A",
+        "RY",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ARYA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "RY",
+        "A"
+      ]
+    },
+    {
+      "text": "NORAH",
+      "pieces": [
+        "▁NO",
+        "RA",
+        "H"
+      ]
+    },
+    {
+      "text": "HEY NORAH",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁NO",
+        "RA",
+        "H"
+      ]
+    },
+    {
+      "text": "KHLOE",
+      "pieces": [
+        "▁K",
+        "H",
+        "LO",
+        "E"
+      ]
+    },
+    {
+      "text": "HEY KHLOE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁K",
+        "H",
+        "LO",
+        "E"
+      ]
+    },
+    {
+      "text": "KAYLA",
+      "pieces": [
+        "▁K",
+        "A",
+        "Y",
+        "LA"
+      ]
+    },
+    {
+      "text": "HEY KAYLA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁K",
+        "A",
+        "Y",
+        "LA"
+      ]
+    },
+    {
+      "text": "EDEN",
+      "pieces": [
+        "▁",
+        "ED",
+        "EN"
+      ]
+    },
+    {
+      "text": "HEY EDEN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "ED",
+        "EN"
+      ]
+    },
+    {
+      "text": "ELIZA",
+      "pieces": [
+        "▁E",
+        "LI",
+        "Z",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY ELIZA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁E",
+        "LI",
+        "Z",
+        "A"
+      ]
+    },
+    {
+      "text": "ROSE",
+      "pieces": [
+        "▁RO",
+        "SE"
+      ]
+    },
+    {
+      "text": "HEY ROSE",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁RO",
+        "SE"
+      ]
+    },
+    {
+      "text": "ARIEL",
+      "pieces": [
+        "▁A",
+        "RI",
+        "EL"
+      ]
+    },
+    {
+      "text": "HEY ARIEL",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "RI",
+        "EL"
+      ]
+    },
+    {
+      "text": "MELODY",
+      "pieces": [
+        "▁ME",
+        "LO",
+        "D",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY MELODY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁ME",
+        "LO",
+        "D",
+        "Y"
+      ]
+    },
+    {
+      "text": "ALEXIS",
+      "pieces": [
+        "▁A",
+        "LE",
+        "X",
+        "IS"
+      ]
+    },
+    {
+      "text": "HEY ALEXIS",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁A",
+        "LE",
+        "X",
+        "IS"
+      ]
+    },
+    {
+      "text": "ISABEL",
+      "pieces": [
+        "▁IS",
+        "A",
+        "B",
+        "EL"
+      ]
+    },
+    {
+      "text": "HEY ISABEL",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁IS",
+        "A",
+        "B",
+        "EL"
+      ]
+    },
+    {
+      "text": "SYDNEY",
+      "pieces": [
+        "▁S",
+        "Y",
+        "D",
+        "NE",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY SYDNEY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁S",
+        "Y",
+        "D",
+        "NE",
+        "Y"
+      ]
+    },
+    {
+      "text": "JULIANA",
+      "pieces": [
+        "▁JU",
+        "LI",
+        "AN",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY JULIANA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁JU",
+        "LI",
+        "AN",
+        "A"
+      ]
+    },
+    {
+      "text": "LAUREN",
+      "pieces": [
+        "▁LA",
+        "URE",
+        "N"
+      ]
+    },
+    {
+      "text": "HEY LAUREN",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁LA",
+        "URE",
+        "N"
+      ]
+    },
+    {
+      "text": "HEY",
+      "pieces": [
+        "▁HE",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY HEY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁HE",
+        "Y"
+      ]
+    },
+    {
+      "text": "OK",
+      "pieces": [
+        "▁O",
+        "K"
+      ]
+    },
+    {
+      "text": "HEY OK",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁O",
+        "K"
+      ]
+    },
+    {
+      "text": "OKAY",
+      "pieces": [
+        "▁OKAY"
+      ]
+    },
+    {
+      "text": "HEY OKAY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁OKAY"
+      ]
+    },
+    {
+      "text": "HI",
+      "pieces": [
+        "▁HI"
+      ]
+    },
+    {
+      "text": "HEY HI",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁HI"
+      ]
+    },
+    {
+      "text": "HELLO",
+      "pieces": [
+        "▁HE",
+        "LL",
+        "O"
+      ]
+    },
+    {
+      "text": "HEY HELLO",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁HE",
+        "LL",
+        "O"
+      ]
+    },
+    {
+      "text": "COMPUTER",
+      "pieces": [
+        "▁COMP",
+        "U",
+        "TER"
+      ]
+    },
+    {
+      "text": "HEY COMPUTER",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁COMP",
+        "U",
+        "TER"
+      ]
+    },
+    {
+      "text": "ASSISTANT",
+      "pieces": [
+        "▁AS",
+        "S",
+        "IST",
+        "ANT"
+      ]
+    },
+    {
+      "text": "HEY ASSISTANT",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁AS",
+        "S",
+        "IST",
+        "ANT"
+      ]
+    },
+    {
+      "text": "BHAI",
+      "pieces": [
+        "▁B",
+        "HA",
+        "I"
+      ]
+    },
+    {
+      "text": "HEY BHAI",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁B",
+        "HA",
+        "I"
+      ]
+    },
+    {
+      "text": "DOST",
+      "pieces": [
+        "▁DO",
+        "S",
+        "T"
+      ]
+    },
+    {
+      "text": "HEY DOST",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁DO",
+        "S",
+        "T"
+      ]
+    },
+    {
+      "text": "YAAR",
+      "pieces": [
+        "▁",
+        "Y",
+        "A",
+        "AR"
+      ]
+    },
+    {
+      "text": "HEY YAAR",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "Y",
+        "A",
+        "AR"
+      ]
+    },
+    {
+      "text": "CHOTU",
+      "pieces": [
+        "▁C",
+        "HO",
+        "T",
+        "U"
+      ]
+    },
+    {
+      "text": "HEY CHOTU",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁C",
+        "HO",
+        "T",
+        "U"
+      ]
+    },
+    {
+      "text": "GOLU",
+      "pieces": [
+        "▁GO",
+        "LU"
+      ]
+    },
+    {
+      "text": "HEY GOLU",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁GO",
+        "LU"
+      ]
+    },
+    {
+      "text": "MUNNA",
+      "pieces": [
+        "▁MU",
+        "N",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "HEY MUNNA",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MU",
+        "N",
+        "N",
+        "A"
+      ]
+    },
+    {
+      "text": "BABU",
+      "pieces": [
+        "▁BA",
+        "B",
+        "U"
+      ]
+    },
+    {
+      "text": "HEY BABU",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁BA",
+        "B",
+        "U"
+      ]
+    },
+    {
+      "text": "SONU",
+      "pieces": [
+        "▁SO",
+        "N",
+        "U"
+      ]
+    },
+    {
+      "text": "HEY SONU",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁SO",
+        "N",
+        "U"
+      ]
+    },
+    {
+      "text": "MONU",
+      "pieces": [
+        "▁MO",
+        "N",
+        "U"
+      ]
+    },
+    {
+      "text": "HEY MONU",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁MO",
+        "N",
+        "U"
+      ]
+    },
+    {
+      "text": "PINKY",
+      "pieces": [
+        "▁P",
+        "IN",
+        "K",
+        "Y"
+      ]
+    },
+    {
+      "text": "HEY PINKY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁P",
+        "IN",
+        "K",
+        "Y"
+      ]
+    },
+    {
+      "text": "BUNTY",
+      "pieces": [
+        "▁BU",
+        "N",
+        "TY"
+      ]
+    },
+    {
+      "text": "HEY BUNTY",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁BU",
+        "N",
+        "TY"
+      ]
+    },
+    {
+      "text": "TINKU",
+      "pieces": [
+        "▁T",
+        "IN",
+        "K",
+        "U"
+      ]
+    },
+    {
+      "text": "HEY TINKU",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁T",
+        "IN",
+        "K",
+        "U"
+      ]
+    },
+    {
+      "text": "GUDDU",
+      "pieces": [
+        "▁GU",
+        "D",
+        "D",
+        "U"
+      ]
+    },
+    {
+      "text": "HEY GUDDU",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁GU",
+        "D",
+        "D",
+        "U"
+      ]
+    },
+    {
+      "text": "  hey   Buddy ",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁BU",
+        "D",
+        "D",
+        "Y"
+      ]
+    },
+    {
+      "text": "héllo",
+      "pieces": null
+    },
+    {
+      "text": "hey ☃",
+      "pieces": null
+    },
+    {
+      "text": "   ",
+      "pieces": null
+    },
+    {
+      "text": "",
+      "pieces": null
+    },
+    {
+      "text": "hey Zoe Maria",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁",
+        "Z",
+        "O",
+        "E",
+        "▁MAR",
+        "IA"
+      ]
+    },
+    {
+      "text": "Rahul",
+      "pieces": [
+        "▁RA",
+        "H",
+        "UL"
+      ]
+    },
+    {
+      "text": "hey rahul",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "▁RA",
+        "H",
+        "UL"
+      ]
+    },
+    {
+      "text": "R2D2",
+      "pieces": null
+    },
+    {
+      "text": "o'brien",
+      "pieces": [
+        "▁O",
+        "'",
+        "B",
+        "RI",
+        "EN"
+      ]
+    },
+    {
+      "text": "hey-max",
+      "pieces": [
+        "▁HE",
+        "Y",
+        "-",
+        "MA",
+        "X"
+      ]
+    },
+    {
+      "text": "ÉMILIE",
+      "pieces": null
+    }
+  ],
+  "lines": [
+    {
+      "phrase": "hey buddy",
+      "tune": {},
+      "line": "▁HE Y ▁BU D D Y @hey_buddy"
+    },
+    {
+      "phrase": "hey buddy",
+      "tune": {
+        "boost": 2,
+        "threshold": 0.08
+      },
+      "line": "▁HE Y ▁BU D D Y :2 #0.08 @hey_buddy"
+    },
+    {
+      "phrase": "hey buddy",
+      "tune": {
+        "boost": 2
+      },
+      "line": "▁HE Y ▁BU D D Y :2 @hey_buddy"
+    },
+    {
+      "phrase": "hey buddy",
+      "tune": {
+        "threshold": 0.08
+      },
+      "line": "▁HE Y ▁BU D D Y #0.08 @hey_buddy"
+    },
+    {
+      "phrase": "hey buddy",
+      "tune": {
+        "boost": 0,
+        "threshold": 0
+      },
+      "line": "▁HE Y ▁BU D D Y :0 #0 @hey_buddy"
+    },
+    {
+      "phrase": "Buddy",
+      "tune": {},
+      "line": "▁BU D D Y @buddy"
+    },
+    {
+      "phrase": "Buddy",
+      "tune": {
+        "boost": 2,
+        "threshold": 0.08
+      },
+      "line": "▁BU D D Y :2 #0.08 @buddy"
+    },
+    {
+      "phrase": "Buddy",
+      "tune": {
+        "boost": 2
+      },
+      "line": "▁BU D D Y :2 @buddy"
+    },
+    {
+      "phrase": "Buddy",
+      "tune": {
+        "threshold": 0.08
+      },
+      "line": "▁BU D D Y #0.08 @buddy"
+    },
+    {
+      "phrase": "Buddy",
+      "tune": {
+        "boost": 0,
+        "threshold": 0
+      },
+      "line": "▁BU D D Y :0 #0 @buddy"
+    },
+    {
+      "phrase": "max",
+      "tune": {},
+      "line": "▁MA X @max"
+    },
+    {
+      "phrase": "max",
+      "tune": {
+        "boost": 2,
+        "threshold": 0.08
+      },
+      "line": "▁MA X :2 #0.08 @max"
+    },
+    {
+      "phrase": "max",
+      "tune": {
+        "boost": 2
+      },
+      "line": "▁MA X :2 @max"
+    },
+    {
+      "phrase": "max",
+      "tune": {
+        "threshold": 0.08
+      },
+      "line": "▁MA X #0.08 @max"
+    },
+    {
+      "phrase": "max",
+      "tune": {
+        "boost": 0,
+        "threshold": 0
+      },
+      "line": "▁MA X :0 #0 @max"
+    },
+    {
+      "phrase": "hey ☃",
+      "tune": {},
+      "line": null
+    },
+    {
+      "phrase": "hey ☃",
+      "tune": {
+        "boost": 2,
+        "threshold": 0.08
+      },
+      "line": null
+    },
+    {
+      "phrase": "hey ☃",
+      "tune": {
+        "boost": 2
+      },
+      "line": null
+    },
+    {
+      "phrase": "hey ☃",
+      "tune": {
+        "threshold": 0.08
+      },
+      "line": null
+    },
+    {
+      "phrase": "hey ☃",
+      "tune": {
+        "boost": 0,
+        "threshold": 0
+      },
+      "line": null
+    },
+    {
+      "phrase": "hey rahul",
+      "tune": {},
+      "line": "▁HE Y ▁RA H UL @hey_rahul"
+    },
+    {
+      "phrase": "hey rahul",
+      "tune": {
+        "boost": 2,
+        "threshold": 0.08
+      },
+      "line": "▁HE Y ▁RA H UL :2 #0.08 @hey_rahul"
+    },
+    {
+      "phrase": "hey rahul",
+      "tune": {
+        "boost": 2
+      },
+      "line": "▁HE Y ▁RA H UL :2 @hey_rahul"
+    },
+    {
+      "phrase": "hey rahul",
+      "tune": {
+        "threshold": 0.08
+      },
+      "line": "▁HE Y ▁RA H UL #0.08 @hey_rahul"
+    },
+    {
+      "phrase": "hey rahul",
+      "tune": {
+        "boost": 0,
+        "threshold": 0
+      },
+      "line": "▁HE Y ▁RA H UL :0 #0 @hey_rahul"
+    },
+    {
+      "phrase": "",
+      "tune": {},
+      "line": null
+    },
+    {
+      "phrase": "",
+      "tune": {
+        "boost": 2,
+        "threshold": 0.08
+      },
+      "line": null
+    },
+    {
+      "phrase": "",
+      "tune": {
+        "boost": 2
+      },
+      "line": null
+    },
+    {
+      "phrase": "",
+      "tune": {
+        "threshold": 0.08
+      },
+      "line": null
+    },
+    {
+      "phrase": "",
+      "tune": {
+        "boost": 0,
+        "threshold": 0
+      },
+      "line": null
+    }
+  ],
+  "texts": [
+    {
+      "phrases": [
+        "hey buddy"
+      ],
+      "tune": null,
+      "text": "▁HE Y ▁BU D D Y @hey_buddy\n",
+      "kept": [
+        "hey buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy"
+      ],
+      "tune": {
+        "one": {
+          "boost": 2,
+          "threshold": 0.08
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y @hey_buddy\n",
+      "kept": [
+        "hey buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy"
+      ],
+      "tune": {
+        "many": {
+          "threshold": 0.1
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y #0.1 @hey_buddy\n",
+      "kept": [
+        "hey buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy"
+      ],
+      "tune": {
+        "one": {
+          "boost": 1.5
+        },
+        "many": {
+          "boost": 0.5,
+          "threshold": 0.2
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y :0.5 #0.2 @hey_buddy\n",
+      "kept": [
+        "hey buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ],
+      "tune": null,
+      "text": "▁HE Y ▁BU D D Y @hey_buddy\n▁BU D D Y @buddy\n",
+      "kept": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ],
+      "tune": {
+        "one": {
+          "boost": 2,
+          "threshold": 0.08
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y @hey_buddy\n▁BU D D Y :2 #0.08 @buddy\n",
+      "kept": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ],
+      "tune": {
+        "many": {
+          "threshold": 0.1
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y #0.1 @hey_buddy\n▁BU D D Y @buddy\n",
+      "kept": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ],
+      "tune": {
+        "one": {
+          "boost": 1.5
+        },
+        "many": {
+          "boost": 0.5,
+          "threshold": 0.2
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y :0.5 #0.2 @hey_buddy\n▁BU D D Y :1.5 @buddy\n",
+      "kept": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "buddy",
+        "hey ☃"
+      ],
+      "tune": null,
+      "text": "▁HE Y ▁BU D D Y @hey_buddy\n▁BU D D Y @buddy\n",
+      "kept": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "buddy",
+        "hey ☃"
+      ],
+      "tune": {
+        "one": {
+          "boost": 2,
+          "threshold": 0.08
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y @hey_buddy\n▁BU D D Y :2 #0.08 @buddy\n",
+      "kept": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "buddy",
+        "hey ☃"
+      ],
+      "tune": {
+        "many": {
+          "threshold": 0.1
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y #0.1 @hey_buddy\n▁BU D D Y @buddy\n",
+      "kept": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "buddy",
+        "hey ☃"
+      ],
+      "tune": {
+        "one": {
+          "boost": 1.5
+        },
+        "many": {
+          "boost": 0.5,
+          "threshold": 0.2
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y :0.5 #0.2 @hey_buddy\n▁BU D D Y :1.5 @buddy\n",
+      "kept": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey max",
+        "max"
+      ],
+      "tune": null,
+      "text": "▁HE Y ▁MA X @hey_max\n▁MA X @max\n",
+      "kept": [
+        "hey max",
+        "max"
+      ]
+    },
+    {
+      "phrases": [
+        "hey max",
+        "max"
+      ],
+      "tune": {
+        "one": {
+          "boost": 2,
+          "threshold": 0.08
+        }
+      },
+      "text": "▁HE Y ▁MA X @hey_max\n▁MA X :2 #0.08 @max\n",
+      "kept": [
+        "hey max",
+        "max"
+      ]
+    },
+    {
+      "phrases": [
+        "hey max",
+        "max"
+      ],
+      "tune": {
+        "many": {
+          "threshold": 0.1
+        }
+      },
+      "text": "▁HE Y ▁MA X #0.1 @hey_max\n▁MA X @max\n",
+      "kept": [
+        "hey max",
+        "max"
+      ]
+    },
+    {
+      "phrases": [
+        "hey max",
+        "max"
+      ],
+      "tune": {
+        "one": {
+          "boost": 1.5
+        },
+        "many": {
+          "boost": 0.5,
+          "threshold": 0.2
+        }
+      },
+      "text": "▁HE Y ▁MA X :0.5 #0.2 @hey_max\n▁MA X :1.5 @max\n",
+      "kept": [
+        "hey max",
+        "max"
+      ]
+    },
+    {
+      "phrases": [
+        "hey ☃"
+      ],
+      "tune": null,
+      "text": "",
+      "kept": []
+    },
+    {
+      "phrases": [
+        "hey ☃"
+      ],
+      "tune": {
+        "one": {
+          "boost": 2,
+          "threshold": 0.08
+        }
+      },
+      "text": "",
+      "kept": []
+    },
+    {
+      "phrases": [
+        "hey ☃"
+      ],
+      "tune": {
+        "many": {
+          "threshold": 0.1
+        }
+      },
+      "text": "",
+      "kept": []
+    },
+    {
+      "phrases": [
+        "hey ☃"
+      ],
+      "tune": {
+        "one": {
+          "boost": 1.5
+        },
+        "many": {
+          "boost": 0.5,
+          "threshold": 0.2
+        }
+      },
+      "text": "",
+      "kept": []
+    },
+    {
+      "phrases": [],
+      "tune": null,
+      "text": "",
+      "kept": []
+    },
+    {
+      "phrases": [],
+      "tune": {
+        "one": {
+          "boost": 2,
+          "threshold": 0.08
+        }
+      },
+      "text": "",
+      "kept": []
+    },
+    {
+      "phrases": [],
+      "tune": {
+        "many": {
+          "threshold": 0.1
+        }
+      },
+      "text": "",
+      "kept": []
+    },
+    {
+      "phrases": [],
+      "tune": {
+        "one": {
+          "boost": 1.5
+        },
+        "many": {
+          "boost": 0.5,
+          "threshold": 0.2
+        }
+      },
+      "text": "",
+      "kept": []
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "hey rahul",
+        "rahul",
+        "zzzé"
+      ],
+      "tune": null,
+      "text": "▁HE Y ▁BU D D Y @hey_buddy\n▁HE Y ▁RA H UL @hey_rahul\n▁RA H UL @rahul\n",
+      "kept": [
+        "hey buddy",
+        "hey rahul",
+        "rahul"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "hey rahul",
+        "rahul",
+        "zzzé"
+      ],
+      "tune": {
+        "one": {
+          "boost": 2,
+          "threshold": 0.08
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y @hey_buddy\n▁HE Y ▁RA H UL @hey_rahul\n▁RA H UL :2 #0.08 @rahul\n",
+      "kept": [
+        "hey buddy",
+        "hey rahul",
+        "rahul"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "hey rahul",
+        "rahul",
+        "zzzé"
+      ],
+      "tune": {
+        "many": {
+          "threshold": 0.1
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y #0.1 @hey_buddy\n▁HE Y ▁RA H UL #0.1 @hey_rahul\n▁RA H UL @rahul\n",
+      "kept": [
+        "hey buddy",
+        "hey rahul",
+        "rahul"
+      ]
+    },
+    {
+      "phrases": [
+        "hey buddy",
+        "hey rahul",
+        "rahul",
+        "zzzé"
+      ],
+      "tune": {
+        "one": {
+          "boost": 1.5
+        },
+        "many": {
+          "boost": 0.5,
+          "threshold": 0.2
+        }
+      },
+      "text": "▁HE Y ▁BU D D Y :0.5 #0.2 @hey_buddy\n▁HE Y ▁RA H UL :0.5 #0.2 @hey_rahul\n▁RA H UL :1.5 @rahul\n",
+      "kept": [
+        "hey buddy",
+        "hey rahul",
+        "rahul"
+      ]
+    },
+    {
+      "phrases": [
+        "hey max",
+        "max",
+        "hey buddy",
+        "buddy"
+      ],
+      "tune": null,
+      "text": "▁HE Y ▁MA X @hey_max\n▁MA X @max\n▁HE Y ▁BU D D Y @hey_buddy\n▁BU D D Y @buddy\n",
+      "kept": [
+        "hey max",
+        "max",
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey max",
+        "max",
+        "hey buddy",
+        "buddy"
+      ],
+      "tune": {
+        "one": {
+          "boost": 2,
+          "threshold": 0.08
+        }
+      },
+      "text": "▁HE Y ▁MA X @hey_max\n▁MA X :2 #0.08 @max\n▁HE Y ▁BU D D Y @hey_buddy\n▁BU D D Y :2 #0.08 @buddy\n",
+      "kept": [
+        "hey max",
+        "max",
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey max",
+        "max",
+        "hey buddy",
+        "buddy"
+      ],
+      "tune": {
+        "many": {
+          "threshold": 0.1
+        }
+      },
+      "text": "▁HE Y ▁MA X #0.1 @hey_max\n▁MA X @max\n▁HE Y ▁BU D D Y #0.1 @hey_buddy\n▁BU D D Y @buddy\n",
+      "kept": [
+        "hey max",
+        "max",
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "phrases": [
+        "hey max",
+        "max",
+        "hey buddy",
+        "buddy"
+      ],
+      "tune": {
+        "one": {
+          "boost": 1.5
+        },
+        "many": {
+          "boost": 0.5,
+          "threshold": 0.2
+        }
+      },
+      "text": "▁HE Y ▁MA X :0.5 #0.2 @hey_max\n▁MA X :1.5 @max\n▁HE Y ▁BU D D Y :0.5 #0.2 @hey_buddy\n▁BU D D Y :1.5 @buddy\n",
+      "kept": [
+        "hey max",
+        "max",
+        "hey buddy",
+        "buddy"
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "phrase": "hey buddy",
+      "label": "hey_buddy"
+    },
+    {
+      "phrase": "Hey  Raju",
+      "label": "hey_raju"
+    },
+    {
+      "phrase": " Max ",
+      "label": "max"
+    },
+    {
+      "phrase": "hey zoe maria",
+      "label": "hey_zoe_maria"
+    },
+    {
+      "phrase": "",
+      "label": ""
+    }
+  ]
+}

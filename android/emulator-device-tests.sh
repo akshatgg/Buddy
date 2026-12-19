@@ -38,3 +38,6 @@ $RUN "com.akshatgg.buddy.device.DeviceVoiceTest" $R | grep -E "^OK|^FAIL|Error i
 
 echo "== phase 5: the sharper ears (the real hearing model, downloaded, on speech clips; wake latency in real time)"
 $RUN "com.akshatgg.buddy.voice.HearingEarsDeviceTest" $R | grep -E "^OK|^FAIL|Error in|Tests run" || true
+
+echo "== phase 6: conversation mode and lowered sound (a follow-up with no wake phrase, a goodbye, the audio focus) on the real model"
+$RUN "com.akshatgg.buddy.voice.FollowDeviceTest" $R | grep -E "^OK|^FAIL|Error in|Tests run" || true

@@ -25,11 +25,17 @@ const NEAR_TEXTS = ['hey daddy', 'hello everybody', 'hey baby', 'he is a body bu
 const NAME_VOICES = ['Samantha', 'Daniel', 'Rishi'];
 const NAME_TEXTS = ['the maximum is ten', 'a max of five', 'the buddy system', 'hey mike', 'maximum', 'I am at max level', 'what is the max speed of a car', 'mix it', 'text me', 'relax'];
 
+// Conversation mode (src/main/wake.js), said with no wake phrase in the quiet after an answer: a question, and a goodbye that ends it (a lone "thanks" has under the 600 ms of voice that count).
+const FOLLOW_VOICES = ['Samantha', 'Daniel'];
+const FOLLOW_TEXTS = ['what is the capital of France', 'thank you very much'];
+
 const fileOf = (voice, text) => `${voice.replace(/\W+/g, '_')}-${text.replace(/\W+/g, '_')}.wav`;
 
 const clips = new Map();
 for (const voice of WAKE_VOICES) for (const text of [...WAKE_TEXTS, ...NEAR_TEXTS]) clips.set(fileOf(voice, text), [voice, text]);
 for (const voice of NAME_VOICES) for (const text of NAME_TEXTS) clips.set(fileOf(voice, text), [voice, text]);
+
+for (const voice of FOLLOW_VOICES) for (const text of FOLLOW_TEXTS) clips.set(fileOf(voice, text), [voice, text]);
 
 fs.mkdirSync(TO, { recursive: true });
 for (const [file, [voice, text]] of clips) {

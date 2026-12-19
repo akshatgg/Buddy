@@ -215,13 +215,12 @@ class WakeControl(
     private suspend fun turn(wav: ByteArray?, words: String?, follow: Boolean, since: Long) {
         turnRunning = true
         BubbleBus.mood(Mood.THINKING) // written down, then answered
+        val began = SystemClock.elapsedRealtime()
         try {
             if (!follow) timing("wake -> request handed over", since) // a follow-up's own timings are the listener's
             val end = onRequest(wav, words, follow)
-            when {
-                end == TurnEnd.STOP -> conversation.end()
-                followOn && (follow || end == TurnEnd.ANSWERED) -> conversation.begin() // each turn starts the window again
-            }
+            if (follow) timing("follow-up request -> answered and said", began)
+            conversation.turnEnded(end, follow, followOn) // each answered turn starts the window again
             // the chat answers (and speaks) after the request is handed over: the microphone stays
             // let go of until it is quiet again
             WakeRules.untilQuiet { chatBusy() || MicBus.busy.value > 0 }

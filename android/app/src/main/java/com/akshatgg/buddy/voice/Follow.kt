@@ -30,6 +30,19 @@ class Conversation(
         }
     }
 
+    /**
+     * What a request that came out as `how` does to the window (wake.js handle()): a goodbye ends it; an answer to a request that
+     * began with the wake phrase, and any follow-up (even talk that was not for Buddy), starts it again; the rest (nothing made
+     * of the words, the chat busy) leaves it as it is. With `enabled` false (Settings, or the ears cannot hear a voice with no
+     * phrase) it is never started.
+     */
+    fun turnEnded(how: TurnEnd, follow: Boolean, enabled: Boolean = true) {
+        when {
+            how == TurnEnd.STOP -> end()
+            enabled && (follow || how == TurnEnd.ANSWERED) -> begin()
+        }
+    }
+
     /** The conversation is over (idempotent). */
     fun end() {
         val was = synchronized(this) {

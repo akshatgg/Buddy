@@ -49,6 +49,28 @@ class FollowTest {
         assertEquals("the old timer does not end it again", 1, ended)
     }
 
+    @Test fun whatATurnDoesToTheWindow() = runTest {
+        val c = Conversation(backgroundScope)
+        c.turnEnded(TurnEnd.NOTHING, follow = false)
+        assertFalse("nothing was made of the words: no window", c.on)
+        c.turnEnded(TurnEnd.BUSY, follow = false)
+        assertFalse(c.on)
+        c.turnEnded(TurnEnd.ANSWERED, follow = false, enabled = false)
+        assertFalse("Settings or the ears do not allow it", c.on)
+        c.turnEnded(TurnEnd.ANSWERED, follow = false)
+        assertTrue(c.on)
+        c.turnEnded(TurnEnd.NOTHING, follow = false)
+        assertTrue("a request that came to nothing leaves it as it is", c.on)
+        c.turnEnded(TurnEnd.IGNORED, follow = true)
+        assertTrue("talk that was not for Buddy leaves the window open", c.on)
+        c.turnEnded(TurnEnd.STOP, follow = true)
+        assertFalse("a goodbye ends it", c.on)
+        c.turnEnded(TurnEnd.IGNORED, follow = true)
+        assertTrue("a follow-up starts it again", c.on)
+        c.turnEnded(TurnEnd.STOP, follow = false)
+        assertFalse("a goodbye after the wake phrase ends it too", c.on)
+    }
+
     // ---- a finished sentence ----
 
     @Test fun aFinishedSentenceIsTwoWordsEndingInAStop() {

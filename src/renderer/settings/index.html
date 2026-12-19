@@ -252,6 +252,15 @@
           </div>
           <input id="follow-on" class="switch" type="checkbox" role="switch" aria-label="Keep listening after I answer">
         </div>
+        <!-- Lower other sound while Buddy listens (src/main/duck.js): the Mac only, shown while the wake row listens. -->
+        <div id="duck-row" class="group-row" hidden>
+          <div class="grow">
+            <p class="row-title">Lower other sound while I listen</p>
+            <p class="muted small">When music or a video is playing, Buddy turns it down while you speak, then puts it back exactly as it was.</p>
+            <p id="duck-status" class="status muted small" aria-live="polite"></p>
+          </div>
+          <input id="duck-on" class="switch" type="checkbox" role="switch" aria-label="Lower other sound while I listen">
+        </div>
         <!-- Only my voice (src/main/my-voice.js): under the wake row, shown while that listens. The words come from main. -->
         <div id="myvoice-row" class="group-row" hidden>
           <div class="grow">

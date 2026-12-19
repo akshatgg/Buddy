@@ -424,6 +424,7 @@ function renderWake({ force = false } = {}) {
   $('wake-row').hidden = !snap.wake;
   if ($('wake-row').hidden) {
     $('follow-row').hidden = true;
+    $('duck-row').hidden = true;
     return;
   }
   const wake = snap.wake;
@@ -431,6 +432,8 @@ function renderWake({ force = false } = {}) {
   $('wake-line').textContent = wake.privacy;
   $('wake-on').checked = snap.settings.wakeOn === true;
   $('follow-row').hidden = snap.settings.wakeOn !== true;
+  $('duck-row').hidden = snap.settings.wakeOn !== true || onWindows(); // the Mac's volume only
+  $('duck-on').checked = snap.settings.lowerSoundOn !== false;
   $('follow-on').checked = snap.settings.wakeFollowOn !== false;
   $('wake-test').hidden = !(snap.settings.wakeOn === true && wake.on);
   $('wake-hint').textContent = wake.hint || '';
@@ -877,6 +880,7 @@ window.buddy.onNaturalVoiceChanged((data) => {
 $('hold-on').addEventListener('change', () => save({ holdToTalkOn: $('hold-on').checked }, 'hold-status'));
 $('hold-key').addEventListener('change', () => save({ holdKey: $('hold-key').value }, 'hold-status'));
 $('wake-on').addEventListener('change', () => save({ wakeOn: $('wake-on').checked }, 'wake-status'));
+$('duck-on').addEventListener('change', () => save({ lowerSoundOn: $('duck-on').checked }, 'duck-status'));
 $('follow-on').addEventListener('change', () => save({ wakeFollowOn: $('follow-on').checked }, 'follow-status'));
 $('wake-test').addEventListener('click', async () => {
   const wake = snap.wake;

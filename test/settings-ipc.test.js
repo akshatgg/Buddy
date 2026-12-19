@@ -1755,6 +1755,17 @@ test("fastBrain: Settings → AI's \"Fast answers\" is 'auto' (on) or 'off', and
   }
 });
 
+test('lowerSoundOn: "Lower other sound while I listen" is on by default, on or off, and the saved volume cannot be set from the page', async () => {
+  const s = setup();
+  assert.strictEqual((await s.call('settings:get')).settings.lowerSoundOn, true);
+  assert.strictEqual((await s.call('settings:set', { lowerSoundOn: false })).settings.lowerSoundOn, false);
+  for (const lowerSoundOn of ['true', 1, null, {}]) {
+    assert.deepStrictEqual(await s.call('settings:set', { lowerSoundOn }), refused('bad_request', 'Lower other sound must be on or off.'), JSON.stringify(lowerSoundOn));
+  }
+  await s.call('settings:set', { duckRestore: 90 });
+  assert.strictEqual(s.store.get('duckRestore'), null);
+});
+
 // ---- hold to talk ----
 
 test('hold to talk is off by default, on Right Option, and the Settings page gets both', async () => {

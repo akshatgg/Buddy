@@ -45,6 +45,8 @@ const DEFAULTS = Object.freeze({
   tagOn: true, // Settings → General's "Fix where I type": "@buddy" after text, anywhere (src/main/tag.js)
   agentOn: true, // Settings → Permissions' "Use my Mac for me": Buddy may click and type in apps when asked (src/main/agent/runner.js)
   fastBrain: 'auto', // Settings → AI's "Fast answers": 'auto' = while Claude Code is picked and a Gemini (or Claude API, OpenAI) key is saved, voice, chat and screen jobs use that quick AI; 'off' = Claude Code answers them (src/main/ai.js)
+  lowerSoundOn: true, // Settings → General's "Lower other sound while I listen": the Mac's volume goes to a quarter while Buddy listens to a request, if something plays (src/main/duck.js)
+  duckRestore: null, // the volume to put back while the sound is lowered (so that a crash cannot leave it low); never set from Settings
   agentAgreed: false, // the person said yes to the first job's question (runner.js); never set from Settings
   home: 'notch', // Settings → Buddy's "Where Buddy lives": 'notch' (on a Mac with one) or 'floating' (src/main/home.js)
   notchLook: 'face', // Settings → Buddy's "In the notch": Buddy's 'face' or two 'eyes' (src/main/notch-window.js)

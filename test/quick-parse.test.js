@@ -21,7 +21,7 @@ test('shared/quick-parse.js is a plain module: it runs with no Node, Electron or
   vm.runInContext(source, world);
   assert.deepStrictEqual(required, ['./keys']);
   assert.deepStrictEqual(Object.keys(module.exports).sort(), [
-    'AGAIN_MS', 'KEY_MODIFIERS', 'KEY_NAMES', 'MAX_CHAIN', 'MULTI_SPLIT_RE', 'NOT_IN_A_CHAIN', 'SITES', 'clampVolume', 'cleanPhrase', 'normalize', 'parseCleaned', 'parseCommands',
+    'AGAIN_MS', 'KEY_MODIFIERS', 'KEY_NAMES', 'MAX_CHAIN', 'MULTI_SPLIT_RE', 'NOT_IN_A_CHAIN', 'SITES', 'clampVolume', 'cleanPhrase', 'normalize', 'nowAnswer', 'parseCleaned', 'parseCommands',
     'parseQuick', 'parseType', 'searchUrl', 'siteFor',
   ]);
   assert.strictEqual(JSON.stringify(module.exports.parseQuick('open instagram')), JSON.stringify({ kind: 'open', target: 'instagram' })); // (made in another world, so compared as text)
@@ -61,4 +61,19 @@ test('parseCommands: never more than four parts, never a ui or again part in a c
   assert.strictEqual(quickParse.parseCommands('mute and zoom in'), null);
   assert.strictEqual(quickParse.parseCommands('mute and undo'), null);
   assert.strictEqual(quickParse.parseCommands(undefined), null);
+});
+
+test("cleanPhrase: the name misheard by the speech writer is stripped only with punctuation after it; real first words stay", () => {
+  const clean = (text) => quickParse.cleanPhrase(text, ['Max']);
+  assert.strictEqual(clean('Emax, volume down.'), 'volume down');
+  assert.strictEqual(clean('B-Mex, aaj kya date hai'), 'aaj kya date hai');
+  assert.strictEqual(clean('Heymax. Open YouTube.'), 'open youtube');
+  assert.strictEqual(clean('Hey Macs, mute.'), 'mute');
+  assert.strictEqual(clean('Max, mix it'), 'mix it');
+  assert.strictEqual(clean('Make a note'), 'make a note');
+  assert.strictEqual(clean('Mix it'), 'mix it');
+  assert.strictEqual(clean('Emax volume down'), 'emax volume down', 'no punctuation: left as it is');
+  assert.strictEqual(clean('Mom, call dad'), 'mom, call dad', 'three letters must be one edit away');
+  assert.strictEqual(clean('Mix, it'), 'it', 'one edit from the name');
+  assert.strictEqual(quickParse.cleanPhrase('Budy, mute', ['Buddy']), 'mute');
 });

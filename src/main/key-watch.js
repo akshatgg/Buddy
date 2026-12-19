@@ -10,13 +10,13 @@
  */
 
 const { tapKeys, tapValue } = require('../renderer/common/shortcut-keys');
-const { createTapDetector, createHoldDetector, HOLD_KEYS } = require('./modifier-tap');
+const { createTapDetector, createHoldDetector, holdKeysFor } = require('./modifier-tap');
 
 const RETRY_MS = 10_000;
 
 /**
- * On Windows there is no single-key shortcut: its helper does not report the keys (it answers watchKeys with
- * bad_request), so nothing is asked of it, a "Tap:" shortcut is refused, and Settings records keys pressed together only.
+ * Any other system (Linux, the tests): no key watch at all, so nothing is asked of the helper, a "Tap:" shortcut is
+ * refused, and Settings records keys pressed together only.
  */
 const NO_KEY_WATCH = Object.freeze({
   setShortcut: (value) => value === null,
@@ -28,7 +28,11 @@ const NO_KEY_WATCH = Object.freeze({
 });
 
 function createKeyWatch({ helper, onPress, later = setTimeout, cancelLater = clearTimeout, retryMs = RETRY_MS, platform = process.platform }) {
-  if (platform !== 'darwin') return NO_KEY_WATCH;
+  // The Mac hears a key tapped on its own and held; Windows (its helper reports the same events, InputWatch.cs) only a key
+  // held to talk: a "Tap:" shortcut is refused there, since Windows has its own shortcuts for single keys.
+  if (platform !== 'darwin' && platform !== 'win32') return NO_KEY_WATCH;
+  const canTap = platform === 'darwin';
+  const holdKeys = holdKeysFor(platform);
   const detector = createTapDetector();
   let shortcut = null; // the tap that opens the panel, or null
   let hold = null; // hold to talk: { key, detector } while one is wanted, or null
@@ -137,6 +141,7 @@ function createKeyWatch({ helper, onPress, later = setTimeout, cancelLater = cle
       if (value === null) {
         shortcut = null;
       } else {
+        if (!canTap) return false;
         const keys = tapKeys(value);
         if (!keys) return false;
         shortcut = tapValue(keys);
@@ -157,7 +162,7 @@ function createKeyWatch({ helper, onPress, later = setTimeout, cancelLater = cle
         sync();
         return true;
       }
-      if (!value || !HOLD_KEYS.includes(value.key) || conflicts(value.key)) return false;
+      if (!value || !holdKeys.includes(value.key) || conflicts(value.key)) return false;
       hold?.detector.reset();
       hold = {
         key: value.key,
@@ -174,6 +179,7 @@ function createKeyWatch({ helper, onPress, later = setTimeout, cancelLater = cle
     holdConflict: (key) => conflicts(key),
     /** While Settings records a shortcut: every tap goes to onTap, and none opens the panel. */
     startRecording(onTap) {
+      if (!canTap) return; // no tap is heard, so nothing is recorded
       recorder = onTap;
       detector.reset();
       hold?.detector.reset(); // a hold going on ends; none starts while a shortcut is recorded

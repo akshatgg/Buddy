@@ -60,7 +60,8 @@ function setup({
   const models = {};
   if (model) models.openai = model;
   if (alias !== undefined) models['claude-code'] = alias;
-  const settings = { provider: picked, models };
+  // These tests are about Claude Code itself: the quick route has its own (ai-fast.test.js).
+  const settings = { provider: picked, models, fastBrain: 'off' };
   const find = claude && { status: async (options = {}) => { statusCalls.push(options); return claude; } };
   const run = {
     async runPrompt(opts) {

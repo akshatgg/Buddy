@@ -494,4 +494,4 @@ function createMacHands({
   return { look, observe, act, exists, elementAt, canonical, riskContext };
 }
 
-module.exports = { createMacHands, ROLE_NAMES, SETTINGS_PAGES };
+module.exports = { createMacHands, ROLE_NAMES, SETTINGS_PAGES, toElement, lastLine, STEP_NOTES };

@@ -164,6 +164,33 @@ test('gemini: builds generateContent, skips thoughts, counts thoughts as output'
   assert.deepStrictEqual(out, { text: 'Answer', model: 'gemini-flash-latest', usage: { inputTokens: 30, outputTokens: 12 } });
 });
 
+test("gemini: `thinking: 'min'` asks for the least thinking the model takes; no thinking asked for leaves it as it was", async () => {
+  const body = async (model, extra = {}) => {
+    const fetchImpl = fakeFetch(200, { candidates: [{ content: { parts: [{ text: 'A' }] } }], usageMetadata: {} });
+    await getProvider('gemini').complete({ ...ASK, model, fetchImpl, ...extra });
+    return fetchImpl.calls[0].body.generationConfig.thinkingConfig;
+  };
+  assert.strictEqual(await body('gemini-flash-latest'), undefined);
+  assert.deepStrictEqual(await body('gemini-flash-latest', { thinking: 'min' }), { thinkingLevel: 'low' });
+  assert.deepStrictEqual(await body('gemini-3.8-flash', { thinking: 'min' }), { thinkingLevel: 'low' });
+  assert.deepStrictEqual(await body('gemini-2.5-flash', { thinking: 'min' }), { thinkingBudget: 0 });
+  assert.deepStrictEqual(await body('gemini-2.5-pro', { thinking: 'min' }), { thinkingBudget: 128 });
+  assert.strictEqual(await body('gemini-flash-lite-latest', { thinking: 'min' }), undefined);
+});
+
+test('gemini: a model that refuses the thinking setting is asked again without it, before anything is written', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const b = JSON.parse(init.body);
+    calls.push(b.generationConfig.thinkingConfig);
+    if (b.generationConfig.thinkingConfig) return { ok: false, status: 400, headers: new Headers(), text: async () => '{"error":{"message":"Thinking level LOW is not supported for this model."}}', json: async () => ({ error: { message: 'Thinking level LOW is not supported for this model.' } }) };
+    return { ok: true, status: 200, headers: new Headers(), json: async () => ({ candidates: [{ content: { parts: [{ text: 'A' }] } }], usageMetadata: {} }) };
+  };
+  const out = await getProvider('gemini').complete({ ...ASK, model: 'gemini-flash-latest', thinking: 'min', fetchImpl });
+  assert.strictEqual(out.text, 'A');
+  assert.deepStrictEqual(calls, [{ thinkingLevel: 'low' }, undefined]);
+});
+
 test('errors are turned into codes with messages for the user', async (t) => {
   t.mock.method(console, 'warn', () => {});
   const cases = [

@@ -14,18 +14,13 @@
  */
 
 const { BuddyError } = require('../shared/errors');
+const { PROMPT, echoesPrompt } = require('../shared/prompt-echo');
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const MODEL = 'whisper-large-v3-turbo';
 const TIMEOUT_MS = 30_000;
-// Whisper reads its prompt as words said just before the recording. A line in English and Hinglish helps it write
-// Hinglish back in English letters, the way people type it, rather than in Devanagari. The English comes first so
-// that it leans to English. It is first left to detect the language itself (Hindi, English, Hinglish); a recording it
-// takes for any other language (accented English is sometimes taken for Urdu or Nepali) is written down again as English.
-// It also holds a few words of what people say to Buddy (its name, apps, a singer, Hinglish verbs), so that Whisper writes them
-// right. It is a list, not sentences: on near-silent audio Whisper sometimes writes its prompt back, and that must never read
-// as a request (see echoesPrompt). Kept short: Whisper reads only the last 224 tokens of a prompt.
-const PROMPT = 'Buddy, Chrome, YouTube, Spotify, WhatsApp, Arijit Singh, gaane, chalao, kholo, volume, namaste, kal, mujhe, chahiye.';
+// Whisper reads its prompt as words said just before the recording (shared/prompt-echo.js has it, and what it means when Whisper
+// writes it back). Kept there so that the apps can drop an echo too, when an older server still answers with one.
 const KEEP_LANGUAGES = ['english', 'hindi'];
 // About 2 MB of recording, as base64 (the app stops recording at 2 MB).
 const AUDIO_MAX_CHARS = 2_800_000;
@@ -37,22 +32,6 @@ const AUDIO_TYPES = ['audio/webm', 'audio/webm;codecs=opus', 'audio/ogg', 'audio
 // Segments Whisper itself doubts: probably no speech at all, or a very unsure reading of it.
 const NO_SPEECH_OVER = 0.6;
 const LOGPROB_UNDER = -1.8;
-const ECHO_MIN_WORDS = 3; // a shorter run of the prompt's words may be what the person really said ("Chrome", "volume")
-
-const wordsOf = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}']+/gu, ' ').trim();
-
-/**
- * Whether `text` is Whisper writing its own prompt back (what it does on near-silent audio): the whole prompt, or a run of at
- * least ECHO_MIN_WORDS of its words in order. Such text was never said, and the apps would act on it ("open Chrome").
- */
-function echoesPrompt(text) {
-  const said = wordsOf(text);
-  if (!said) return false;
-  const prompt = wordsOf(PROMPT);
-  if (said === prompt) return true;
-  return said.split(' ').length >= ECHO_MIN_WORDS && ` ${prompt} `.includes(` ${said} `);
-}
-
 /**
  * Whether Whisper's own numbers say nothing was said: every segment is probably silence (no_speech_prob over 0.6) or a very
  * unsure reading (avg_logprob under -1.8). Without segments, or with fields that are not numbers, it says nothing is wrong.

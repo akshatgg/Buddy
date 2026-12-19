@@ -374,3 +374,33 @@ test('garbage events are ignored', () => {
   for (const e of [null, undefined, 5, {}, { kind: 'flags' }, { kind: 'lost' }]) h.detector.feed(e);
   assert.deepStrictEqual(h.log, []);
 });
+
+// ---- Windows' names for hold to talk (the Windows helper sends the Mac's codes: Alt is Option) ----
+
+test('Windows hold keys: Right Ctrl first, Right Shift, Right Alt; holdKeysFor picks the platform\'s', () => {
+  const { HOLD_KEYS_WIN, holdKeysFor, HOLD_KEYS: MAC_KEYS } = require('../src/main/modifier-tap');
+  assert.deepStrictEqual(HOLD_KEYS_WIN, ['RightControl', 'RightShift', 'RightAlt']);
+  assert.strictEqual(holdKeysFor('win32'), HOLD_KEYS_WIN);
+  assert.strictEqual(holdKeysFor('darwin'), MAC_KEYS);
+});
+
+test('a hold of Right Alt is the detector\'s Right Option (code 61), and a Right Ctrl hold is spoiled by Shift', () => {
+  const { createHoldDetector } = require('../src/main/modifier-tap');
+  const log = [];
+  let fire = null;
+  const alt = createHoldDetector({ key: 'RightAlt', onStart: () => log.push('start'), onEnd: (w) => log.push(w), later: (fn) => { fire = fn; return 1; }, cancelLater: () => { fire = null; } });
+  alt.feed({ kind: 'flags', keyCode: 61, flags: 0x80040, t: 1 });
+  fire();
+  alt.feed({ kind: 'flags', keyCode: 61, flags: 0, t: 900 });
+  assert.deepStrictEqual(log, ['start', 'release']);
+  // AltGr: Windows reports Left Ctrl first, then Right Alt: that is a shortcut, never a hold
+  const altGr = createHoldDetector({ key: 'RightAlt', onStart: () => log.push('altgr-start'), onEnd() {}, later: (fn) => { fire = fn; return 1; }, cancelLater: () => { fire = null; } });
+  fire = null;
+  altGr.feed({ kind: 'flags', keyCode: 59, flags: 0x40001, t: 1000 });
+  altGr.feed({ kind: 'flags', keyCode: 61, flags: 0xC0041, t: 1010 });
+  assert.strictEqual(fire, null, 'no hold timer was started');
+  const ctrl = createHoldDetector({ key: 'RightControl', onStart: () => log.push('ctrl-start'), onEnd() {}, later: (fn) => { fire = fn; return 1; }, cancelLater: () => { fire = null; } });
+  ctrl.feed({ kind: 'flags', keyCode: 60, flags: 0x20004, t: 2000 });
+  ctrl.feed({ kind: 'flags', keyCode: 62, flags: 0x62004 | 0x2000, t: 2010 });
+  assert.strictEqual(fire, null, 'Shift already down: a shortcut, not a hold');
+});

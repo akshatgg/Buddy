@@ -65,7 +65,7 @@ namespace BuddyHelper
 
         static void Note(IntPtr window)
         {
-            int pid = PidOf(window);
+            int pid = AppPidOf(window);
             // Buddy itself is never the app the person is writing in, and neither is Windows' shell.
             if (pid <= 0 || pid == Program.OwnerPid || pid == OwnPid || ShellClasses.Contains(ClassOf(window))) return;
             lock (Lock) LastWindow[pid] = window;
@@ -79,7 +79,7 @@ namespace BuddyHelper
         {
             string file = ProgramFile(pid);
             string name = NameOf(file);
-            // Store apps run inside "Application Frame Host": the window's title is their name.
+            // A Store app whose own window was not found runs inside "Application Frame Host": the window's title is its name.
             if (string.Equals(Path.GetFileName(file), "ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
             {
                 name = TitleOf(window);
@@ -90,13 +90,13 @@ namespace BuddyHelper
         public static Dictionary<string, object> Frontmost()
         {
             IntPtr window = Native.GetForegroundWindow();
-            int pid = PidOf(window);
+            int pid = AppPidOf(window);
             return pid > 0 ? AppInfo(pid, window) : new Dictionary<string, object>();
         }
 
         public static bool IsTerminal(IntPtr window)
         {
-            return TerminalClasses.Contains(ClassOf(window)) || TerminalPrograms.Contains(Path.GetFileName(ProgramFile(PidOf(window))));
+            return TerminalClasses.Contains(ClassOf(window)) || TerminalPrograms.Contains(Path.GetFileName(ProgramFile(AppPidOf(window))));
         }
 
         /// The window of `pid` to bring back or to capture: the last of its windows that was in front, while it is
@@ -105,11 +105,11 @@ namespace BuddyHelper
         {
             IntPtr window;
             lock (Lock) LastWindow.TryGetValue(pid, out window);
-            if (window != IntPtr.Zero && Native.IsWindow(window) && PidOf(window) == pid) return window;
+            if (window != IntPtr.Zero && Native.IsWindow(window) && AppPidOf(window) == pid) return window;
             IntPtr found = IntPtr.Zero;
             Native.EnumWindows(delegate(IntPtr candidate, IntPtr unused)
             {
-                if (PidOf(candidate) != pid || !IsOrdinary(candidate)) return true;
+                if (!IsOrdinary(candidate) || AppPidOf(candidate) != pid) return true;
                 found = candidate;
                 return false;
             }, IntPtr.Zero);
@@ -130,7 +130,7 @@ namespace BuddyHelper
         /// Bring `pid` to the front. Returns how it got there, or null when it could not.
         public static string EnsureFront(int pid)
         {
-            Func<bool> arrived = delegate { return PidOf(Native.GetForegroundWindow()) == pid; };
+            Func<bool> arrived = delegate { return AppPidOf(Native.GetForegroundWindow()) == pid; };
             // Already there, as when the person opened Buddy from it. A panel that Buddy hides keeps the front on
             // Windows (it is hidden without activating another window), so there is little point waiting for more.
             if (Wait(arrived, 50)) return "already";
@@ -155,6 +155,15 @@ namespace BuddyHelper
         {
             if (Elevated(OwnPid) == true) return false;
             return Elevated(pid) != false;
+        }
+
+        /// Does `pid` surely run as administrator while Buddy does not? Unlike RunsAboveUs, an app that cannot be asked
+        /// (an app of the Store, say) is not taken for one: the computer agent goes on, and a key that Windows drops is
+        /// then told by SendInput (Inject.Send).
+        public static bool SurelyRunsAboveUs(int pid)
+        {
+            if (Elevated(OwnPid) == true) return false;
+            return Elevated(pid) == true;
         }
 
         /// SetForegroundWindow, which Windows allows the program that sent the last input event: so one is sent
@@ -223,6 +232,56 @@ namespace BuddyHelper
             }
         }
 
+        /// The app a window belongs to, as the person and the agent mean it. A Store app (Settings, Calculator, Windows
+        /// Security) is drawn in a frame window of "Application Frame Host", and its own process owns a child
+        /// "Windows.UI.Core.CoreWindow" inside it: that process is the app, and the frame host's would make every one
+        /// of them look like the same app, with the same name and none of the safety rules for it.
+        public static int AppPidOf(IntPtr window)
+        {
+            int pid = PidOf(window);
+            if (pid <= 0 || ClassOf(window) != "ApplicationFrameWindow") return pid;
+            int real = 0;
+            Api.EnumChildWindows(window, delegate(IntPtr child, IntPtr unused)
+            {
+                if (ClassOf(child) != "Windows.UI.Core.CoreWindow") return true;
+                int owner = PidOf(child);
+                if (owner <= 0 || owner == pid) return true;
+                real = owner;
+                return false;
+            }, IntPtr.Zero);
+            return real > 0 ? real : pid;
+        }
+
+        /// The program file's name of `pid`, in lower case (chrome.exe), or "". Asked often (every window when a picture is
+        /// taken), so it is kept for a few seconds.
+        public static string ExeNameOf(int pid)
+        {
+            if (pid <= 0) return "";
+            lock (Lock)
+            {
+                ExeEntry known;
+                if (ExeNames.TryGetValue(pid, out known) && (DateTime.UtcNow - known.At).TotalSeconds < 5) return known.Name;
+                if (ExeNames.Count > 400) ExeNames.Clear();
+            }
+            string name = Path.GetFileName(ProgramFile(pid)).ToLowerInvariant();
+            lock (Lock)
+            {
+                var entry = new ExeEntry();
+                entry.Name = name;
+                entry.At = DateTime.UtcNow;
+                ExeNames[pid] = entry;
+            }
+            return name;
+        }
+
+        sealed class ExeEntry
+        {
+            public string Name;
+            public DateTime At;
+        }
+
+        static readonly Dictionary<int, ExeEntry> ExeNames = new Dictionary<int, ExeEntry>();
+
         public static int PidOf(IntPtr window)
         {
             if (window == IntPtr.Zero) return 0;
@@ -237,7 +296,18 @@ namespace BuddyHelper
             return Native.GetClassName(window, name, name.Capacity) > 0 ? name.ToString() : "";
         }
 
-        static string TitleOf(IntPtr window)
+        // For the computer agent's commands (Uia.cs, Screens.cs).
+        public static string ClassName(IntPtr window)
+        {
+            return ClassOf(window);
+        }
+
+        public static bool IsShellWindow(IntPtr window)
+        {
+            return ShellClasses.Contains(ClassOf(window));
+        }
+
+        public static string TitleOf(IntPtr window)
         {
             var title = new StringBuilder(512);
             return Native.GetWindowText(window, title, title.Capacity) > 0 ? title.ToString().Trim() : "";

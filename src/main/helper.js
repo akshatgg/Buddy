@@ -40,6 +40,9 @@ const DEFAULT_TIMEOUTS = {
   screenshotScreen: 10_000,
   screenshotRegion: 10_000,
   settle: 12_000, // longer than the timeoutMs it is sent (up to 4 s for a link or file), so a slow page never kills the helper
+  // The Windows helper's own (src/native/windows/Launch.cs): the Start menu's apps are listed by the shell, which takes a second or more.
+  apps: 15_000,
+  openApp: 8_000,
   default: 5_000,
 };
 const MAX_RESTART_MS = 30_000;

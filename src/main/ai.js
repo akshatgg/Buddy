@@ -24,6 +24,18 @@ const { MAX_TOKENS } = prompts;
 // How long a person waits for the AI (an answer, or a check of their key) before it is given up on.
 const AI_TIMEOUT_MS = 60_000;
 
+// "Fast answers" (Settings → AI): while Claude Code is the chosen AI, a chat step (voice or panel) and a computer-agent
+// step go to a quick API model instead, when a key for one is saved. Claude Code keeps everything else (Claude mode,
+// code jobs, "Fix where I type", Check). The first of these with a key is used; no first text in FAST_FIRST_TOKEN_MS
+// and the request goes to Claude Code instead, once.
+const FAST_PROVIDERS = ['gemini', 'anthropic', 'openai'];
+const FAST_ACTIONS = ['chat', 'agent'];
+const FAST_FIRST_TOKEN_MS = 8000;
+// Measured (tools/measure-ai.js, 3 rounds, Dec 2026): Gemini flash-lite answers a chat in ~0.6 s to the first text, Claude Code (Opus)
+// in ~1.0 s, Gemini flash (least thinking) in ~3.2 s; for a screen job step with a screenshot flash ~2.8 s, Claude Code ~3.4 s, and
+// flash-lite ~0.9 s but it ranks 'weak' for using a computer. So a chat goes to flash-lite, a job to the person's saved Gemini model.
+const GEMINI_CHAT_MODEL = 'gemini-flash-lite-latest';
+
 // What the server says when it will not answer for free; the settings are fetched again after each.
 const FREE_REFUSALS = ['free_limit', 'free_off', 'blocked', 'free_no_agent'];
 
@@ -46,6 +58,8 @@ const NO_CLAUDE = Object.freeze({ installed: false, loggedIn: false });
 function createAi({
   store, secrets, cloud, account, providers = providerRegistry, fetchImpl, find = null, dataDir = null,
   run = find && createRun({ find, dataDir, timeoutMs: AI_TIMEOUT_MS }),
+  // One line per request: the route and the first text's time, never the text (tests pass their own).
+  log = (line) => console.log(line), fastFirstTokenMs = FAST_FIRST_TOKEN_MS,
 }) {
   const usingClaude = () => store.get('provider') === CLAUDE_ID;
   // Claude Code's status as find.js keeps it: asked again after a minute, never a wait of more than 10 s.
@@ -88,9 +102,94 @@ function createAi({
     return parsed(action, await run.runPrompt({ ...prompt, model: modelFor(CLAUDE_ID), signal, ...streaming }));
   }
 
+
+  /**
+   * The quick AI that answers `action` in place of Claude Code, or null: only while Claude Code is the chosen AI, the
+   * switch (Settings → AI) is not off, the action is a chat or an agent step, and a key is saved for one of
+   * FAST_PROVIDERS (Gemini first). Its model: for a chat Gemini flash-lite; for a job Gemini's saved model (default
+   * gemini-flash-latest); for the others their quick one.
+   * A request with a picture goes only to a model that reads pictures.
+   */
+  function fastTarget(action, input = null) {
+    if (!usingClaude() || store.get('fastBrain') === 'off' || !FAST_ACTIONS.includes(action)) return null;
+    const providerId = FAST_PROVIDERS.find((id) => secrets.has(id));
+    if (!providerId) return null;
+    const provider = providers.getProvider(providerId);
+    const model = providerId !== 'gemini' ? provider.fallbackModels[0] : action === 'chat' ? GEMINI_CHAT_MODEL : modelFor(providerId);
+    if (input?.image && !provider.isVisionModel(model)) return null;
+    return { providerId, provider, model };
+  }
+
+  /** The line a request leaves in the log: its route and when its first text came (`-` when it was not watched). */
+  function logRequest(action, route, started, first) {
+    try {
+      log(`[buddy] ai: action=${action} route=${route} firstTokenMs=${first === null ? '-' : first} totalMs=${Date.now() - started}`);
+    } catch { /* a log that fails never fails a request */ }
+  }
+
+  /**
+   * A chat or agent step on the quick AI. Read as it is written, so the first text can be timed: with none after
+   * `fastFirstTokenMs`, or an error before any, Claude Code answers instead (once). After text has been handed over
+   * an error is the request's: the agent already acts on what it read, so an answer cannot start again.
+   */
+  async function askFast(target, action, input, options) {
+    const { signal, onText } = options;
+    const { providerId, provider, model } = target;
+    const apiKey = secrets.get(providerId);
+    const prompt = promptFor(action, input);
+    const started = Date.now();
+    let first = null;
+    const slow = new AbortController();
+    const timer = setTimeout(() => slow.abort(), fastFirstTokenMs);
+    const request = {
+      apiKey, model, ...prompt, maxTokens: maxTokensFor(action), fetchImpl, thinking: 'min', // the quick route: the least thinking the model takes (Gemini)
+      signal: signal ? AbortSignal.any([signal, slow.signal]) : slow.signal,
+    };
+    try {
+      const out = typeof provider.stream === 'function'
+        ? await provider.stream({
+          ...request,
+          onText: (chunk) => {
+            if (first === null) {
+              first = Date.now() - started;
+              clearTimeout(timer);
+            }
+            if (typeof onText === 'function') onText(chunk);
+          },
+        })
+        : await provider.complete(request);
+      if (first === null) first = Date.now() - started;
+      logRequest(action, `${providerId}-fast`, started, first);
+      return parsed(action, out);
+    } catch (err) {
+      if (signal?.aborted || first !== null) throw err;
+      logRequest(action, `${providerId}-fast-failed(${slow.signal.aborted ? 'slow' : err.code || 'error'})`, started, null);
+      return askClaudeLogged(action, input, options);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** askClaude(), with its line in the log. */
+  async function askClaudeLogged(action, input, options = {}) {
+    const started = Date.now();
+    let first = null;
+    const wrapped = typeof options.onText === 'function'
+      ? { ...options, onText: (chunk) => { if (first === null) first = Date.now() - started; options.onText(chunk); } }
+      : options;
+    try {
+      return await askClaude(action, input, wrapped);
+    } finally {
+      logRequest(action, 'claude-code', started, first);
+    }
+  }
+
   /** The user's own key, straight to their provider (Phase 1's route); or Claude Code, when that is what they picked. */
   async function askOwn(action, input, options = {}) {
-    if (usingClaude()) return askClaude(action, input, options);
+    if (usingClaude()) {
+      const target = fastTarget(action, input);
+      return target ? askFast(target, action, input, options) : askClaudeLogged(action, input, options);
+    }
     const { signal, onText } = options;
     const providerId = store.get('provider');
     const provider = providers.getProvider(providerId);
@@ -187,6 +286,11 @@ function createAi({
     const ownInfo = () => {
       const providerId = store.get('provider');
       const model = modelFor(providerId);
+      // The job's steps go to the quick AI (askOwn): its rank and its pictures are the job's.
+      const fast = providerId === CLAUDE_ID ? fastTarget('agent') : null;
+      if (fast) {
+        return { route: 'own', provider: fast.providerId, model: fast.model, label: fast.provider.label || fast.providerId, rank: rankOf(fast.providerId, fast.model), vision: fast.provider.isVisionModel(fast.model) };
+      }
       if (providerId === CLAUDE_ID) return { route: 'claude-code', provider: CLAUDE_ID, model, label: 'Claude Code', rank: rankOf(CLAUDE_ID, model), vision: true };
       const provider = providers.getProvider(providerId);
       return { route: 'own', provider: providerId, model, label: provider.label || providerId, rank: rankOf(providerId, model), vision: provider.isVisionModel(model) };
@@ -234,7 +338,7 @@ function createAi({
   /** Pre-warm Claude Code for the chat prompt when Claude Code is selected; best-effort and never throws. */
   function warm() {
     try {
-      if (!usingClaude() || !run?.warm) return;
+      if (!usingClaude() || !run?.warm || fastTarget('chat')) return; // a chat the quick AI answers needs no waiting Claude Code
       const { system } = prompts.buildPrompt('chat', { message: 'x' });
       run.warm({ system, model: modelFor(CLAUDE_ID) });
     } catch {

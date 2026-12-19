@@ -79,6 +79,8 @@ function setup({
   myVoice = null,
   // Buddy's voice (talk-back.js): the voices on the Mac; `said` gets [text, voiceName] of each line spoken. `withVoice` false is Windows.
   deviceVoices = [], withVoice = true,
+  // Buddy's natural voice (natural-voice.js): a stand-in noting what it is told; null leaves it out.
+  natural = null,
 } = {}) {
   let wakeChanged = null;
   const said = [];
@@ -218,6 +220,7 @@ function setup({
         return wakeHeard;
       },
     },
+    natural,
     talkBack: withVoice ? { voices: async () => deviceVoices, say: async (text, voiceName) => { said.push([text, voiceName]); } } : null,
     home: withHome ? {
       hasNotch: () => hasNotch, refresh: async () => calls.push(['homeRefresh']), restyle: () => calls.push(['homeRestyle']),
@@ -1472,6 +1475,19 @@ test('turning it on (or off) saves it and tells the ear', async () => {
   assert.ok(s.calls.slice(before).some((c) => c[0] === 'wakeRefresh'));
 });
 
+test('"Keep listening after I answer" is on by default, must be on or off, and saving it tells the ear', async () => {
+  const s = setup({ mic: 'granted' });
+  assert.strictEqual((await s.call('settings:get')).settings.wakeFollowOn, true);
+  for (const value of ['yes', 1, null]) {
+    assert.deepStrictEqual(await s.call('settings:set', { wakeFollowOn: value }), refused('bad_request', 'Keep listening must be on or off.'));
+  }
+  assert.strictEqual(s.store.get('wakeFollowOn'), true);
+  const before = s.calls.length;
+  assert.strictEqual((await s.call('settings:set', { wakeFollowOn: false })).ok, true);
+  assert.strictEqual(s.store.get('wakeFollowOn'), false);
+  assert.ok(s.calls.slice(before).some((c) => c[0] === 'wakeRefresh'));
+});
+
 test('turning it off needs no microphone and no sign-in', async () => {
   const s = setup({ signedIn: false, mic: 'denied', stored: { wakeOn: true } });
   assert.strictEqual((await s.call('settings:set', { wakeOn: false })).ok, true);
@@ -1590,7 +1606,7 @@ test('the snapshot holds the Only my voice section, and null without one or on W
   });
   assert.strictEqual('myVoiceOn' in withIt.settings, false);
   assert.strictEqual((await setup({}).call('settings:get')).myVoice, null);
-  assert.strictEqual((await setup({ myVoice: mv, platform: 'win32' }).call('settings:get')).myVoice, null);
+  assert.strictEqual((await setup({ myVoice: mv, platform: 'win32' }).call('settings:get')).myVoice.label, withIt.myVoice.label, 'a PC has the row too, when its build can load the engine');
   mv.setState({ on: true, line: 'On. Buddy answers only you.', tone: null, setting: false });
   const on = (await setup({ myVoice: mv }).call('settings:get')).myVoice;
   assert.deepStrictEqual([on.on, on.line], [true, 'On. Buddy answers only you.']);
@@ -1728,6 +1744,28 @@ test('agentOn: "Use my Mac for me" is on or off, and nothing else; agentAgreed c
   assert.strictEqual(s.store.get('agentAgreed'), false);
 });
 
+test("fastBrain: Settings → AI's \"Fast answers\" is 'auto' (on) or 'off', and nothing else", async () => {
+  const s = setup();
+  assert.strictEqual((await s.call('settings:get')).settings.fastBrain, 'auto');
+  assert.strictEqual((await s.call('settings:set', { fastBrain: 'off' })).settings.fastBrain, 'off');
+  assert.strictEqual(s.store.get('fastBrain'), 'off');
+  assert.strictEqual((await s.call('settings:set', { fastBrain: 'auto' })).settings.fastBrain, 'auto');
+  for (const fastBrain of [true, 'on', '', null, {}]) {
+    assert.deepStrictEqual(await s.call('settings:set', { fastBrain }), refused('bad_request', 'Fast answers must be on or off.'), JSON.stringify(fastBrain));
+  }
+});
+
+test('lowerSoundOn: "Lower other sound while I listen" is on by default, on or off, and the saved volume cannot be set from the page', async () => {
+  const s = setup();
+  assert.strictEqual((await s.call('settings:get')).settings.lowerSoundOn, true);
+  assert.strictEqual((await s.call('settings:set', { lowerSoundOn: false })).settings.lowerSoundOn, false);
+  for (const lowerSoundOn of ['true', 1, null, {}]) {
+    assert.deepStrictEqual(await s.call('settings:set', { lowerSoundOn }), refused('bad_request', 'Lower other sound must be on or off.'), JSON.stringify(lowerSoundOn));
+  }
+  await s.call('settings:set', { duckRestore: 90 });
+  assert.strictEqual(s.store.get('duckRestore'), null);
+});
+
 // ---- hold to talk ----
 
 test('hold to talk is off by default, on Right Option, and the Settings page gets both', async () => {
@@ -1759,11 +1797,18 @@ test('hold to talk: a saved switch or key makes the key watch listen again', asy
   assert.deepStrictEqual(s.calls.filter(([k]) => k === 'holdRefresh').length, 2);
 });
 
-test('hold to talk is on the Mac only', async () => {
+test('hold to talk on Windows: its own keys (Right Ctrl, Right Shift, Right Alt), not the Mac\'s', async () => {
   const s = setup({ platform: 'win32' });
-  assert.deepStrictEqual(await s.call('settings:set', { holdToTalkOn: true }), refused('bad_request', 'Hold to talk is on the Mac only.'));
-  assert.strictEqual(s.store.get('holdToTalkOn'), false);
-  assert.strictEqual((await s.call('settings:set', { holdToTalkOn: false })).ok, true);
+  assert.strictEqual((await s.call('settings:set', { holdToTalkOn: true })).ok, true);
+  assert.strictEqual(s.store.get('holdToTalkOn'), true);
+  for (const key of ['RightControl', 'RightShift', 'RightAlt']) {
+    assert.strictEqual((await s.call('settings:set', { holdKey: key })).ok, true, key);
+    assert.strictEqual(s.store.get('holdKey'), key);
+  }
+  for (const key of ['RightOption', 'RightCommand', 'Fn']) {
+    assert.deepStrictEqual(await s.call('settings:set', { holdKey: key }), refused('bad_request', 'That key cannot be held to talk.'), key);
+  }
+  assert.deepStrictEqual(await setup().call('settings:set', { holdKey: 'RightAlt' }), refused('bad_request', 'That key cannot be held to talk.'), 'and not on the Mac');
 });
 
 test('the key held to talk is never also the key tapped to open the panel', async () => {
@@ -1785,4 +1830,109 @@ test('the key held to talk is never also the key tapped to open the panel', asyn
   const off = setup({ stored: { holdToTalkOn: false } });
   assert.strictEqual((await off.call('settings:set', { shortcut: 'Tap:RightOption' })).ok, true, 'with hold to talk off, the key is free');
   assert.strictEqual((await both.call('settings:set', { shortcut: 'Alt+Space', holdToTalkOn: true, holdKey: 'RightCommand' })).ok, true, 'a tap shortcut changed to another kind at the same time as the key');
+});
+
+// ---- the natural voice (Settings → General) ----
+
+function fakeNatural(over = {}) {
+  const calls = [];
+  let told = null;
+  return {
+    calls,
+    told: () => told,
+    section: () => ({ on: true, state: 'getting', percent: 40, line: 'Getting the natural voice… 40%' }),
+    onChange: (fn) => { told = fn; },
+    getModel: () => calls.push('getModel'),
+    forgetFailure: () => calls.push('forgetFailure'),
+    fill: () => calls.push('fill'),
+    warm: () => calls.push('warm'),
+    sleep: () => calls.push('sleep'),
+    ...over,
+  };
+}
+
+test('the natural voice is on by default, with Heart; the switch takes a boolean and the voice one of the natural voices', async () => {
+  const s = setup({ natural: fakeNatural() });
+  const r = await s.call('settings:get');
+  assert.strictEqual(r.settings.naturalVoiceOn, true);
+  assert.strictEqual(r.settings.naturalVoice, 'af_heart');
+  assert.deepStrictEqual(r.naturalVoice, { on: true, state: 'getting', percent: 40, line: 'Getting the natural voice… 40%' });
+  for (const value of ['yes', 1, null]) {
+    assert.deepStrictEqual(await s.call('settings:set', { naturalVoiceOn: value }), refused('bad_request', 'The natural voice must be on or off.'), String(value));
+  }
+  for (const value of ['Samantha', '', null, 5, 'af_nobody']) {
+    assert.deepStrictEqual(await s.call('settings:set', { naturalVoice: value }), refused('bad_request', 'That voice is not valid.'), String(value));
+  }
+  assert.strictEqual((await s.call('settings:set', { naturalVoice: 'hm_omega' })).settings.naturalVoice, 'hm_omega');
+});
+
+test('without a natural voice (nothing built) the snapshot says null', async () => {
+  const s = setup();
+  assert.strictEqual((await s.call('settings:get')).naturalVoice, null);
+});
+
+test('switching the natural voice on asks for the model again at once while Buddy is on; off lets the worker go; nothing warms the worker', async () => {
+  const natural = fakeNatural();
+  const s = setup({ natural, stored: { naturalVoiceOn: false }, buddyOn: true });
+  await s.call('settings:set', { naturalVoiceOn: true });
+  assert.deepStrictEqual(natural.calls, ['forgetFailure', 'getModel']);
+  await s.call('settings:set', { naturalVoiceOn: false });
+  assert.deepStrictEqual(natural.calls, ['forgetFailure', 'getModel', 'sleep']);
+  await s.call('settings:set', { size: 'large' });
+  assert.strictEqual(natural.calls.length, 3, 'nothing else touches it');
+});
+
+test('while Buddy is off the switch downloads nothing (Buddy turning on does it), but a failed download is forgotten', async () => {
+  const natural = fakeNatural();
+  const s = setup({ natural, stored: { naturalVoiceOn: false }, buddyOn: false });
+  await s.call('settings:set', { naturalVoiceOn: true });
+  assert.deepStrictEqual(natural.calls, ['forgetFailure']);
+});
+
+test('picking another natural voice has the lines Buddy always says made in it', async () => {
+  const natural = fakeNatural();
+  const s = setup({ natural });
+  await s.call('settings:set', { naturalVoice: 'hm_omega' });
+  assert.deepStrictEqual(natural.calls, ['fill']);
+  await s.call('settings:set', { naturalVoice: 'hm_omega' });
+  assert.deepStrictEqual(natural.calls, ['fill'], 'the same voice again: nothing');
+});
+
+test('the failed-download record is not in the snapshot', async () => {
+  const s = setup({ stored: { naturalFailure: { at: 1, kind: 'other' } } });
+  assert.strictEqual(Object.hasOwn((await s.call('settings:get')).settings, 'naturalFailure'), false);
+});
+
+test('the download\'s progress reaches the open Settings page', async () => {
+  const natural = fakeNatural();
+  const s = setup({ natural });
+  natural.told()();
+  assert.deepStrictEqual(s.sent.at(-1), ['settings', 'naturalvoice:changed', { naturalVoice: natural.section() }]);
+});
+
+test('settings:voices lists the natural voices, Heart first, when the natural voice is on; the saved one is chosen', async () => {
+  const s = setup({ natural: fakeNatural(), deviceVoices: MAC_VOICES, stored: { naturalVoice: 'bf_emma' } });
+  const r = await s.call('settings:voices');
+  assert.strictEqual(r.natural, true);
+  assert.strictEqual(r.available, true);
+  assert.strictEqual(r.automatic, null);
+  assert.strictEqual(r.chosen, 'bf_emma');
+  assert.deepStrictEqual(r.options.map((o) => o.name), ['af_heart', 'af_bella', 'am_michael', 'bf_emma', 'bm_george', 'hf_alpha', 'hf_beta', 'hm_omega', 'hm_psi']);
+  assert.deepStrictEqual(r.options.find((o) => o.name === 'hf_alpha'), { name: 'hf_alpha', label: 'Alpha (Indian)' });
+  const rest = await setup({ natural: fakeNatural(), stored: { naturalVoice: 'nobody' } }).call('settings:voices');
+  assert.strictEqual(rest.chosen, 'af_heart', 'a voice that is not there is Heart');
+});
+
+test('settings:voices lists the system voices when the natural voice is off', async () => {
+  const s = setup({ natural: fakeNatural(), deviceVoices: MAC_VOICES, stored: { naturalVoiceOn: false } });
+  const r = await s.call('settings:voices');
+  assert.strictEqual(r.natural, undefined);
+  assert.strictEqual(r.automatic, 'Rishi');
+  assert.strictEqual(r.options[0].name, 'Rishi');
+});
+
+test('Play with a natural voice passes its id on', async () => {
+  const s = setup({ natural: fakeNatural() });
+  await s.call('settings:voice-play', 'hm_omega');
+  assert.strictEqual(s.said.at(-1)[1], 'hm_omega');
 });

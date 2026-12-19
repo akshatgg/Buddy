@@ -9,16 +9,17 @@ const { SIZES } = require('../geometry');
 const { guarded } = require('./result');
 const { aiSection } = require('../free-state');
 const { isTap, tapKeys } = require('../../renderer/common/shortcut-keys');
-const { HOLD_KEYS } = require('../modifier-tap');
+const { holdKeysFor } = require('../modifier-tap');
 const { cleanFact } = require('../../../shared/memory-rules');
 const { WAKE_LINES } = require('../../../shared/voice-words');
 const { MY_VOICE_LINES, setupPhrase } = require('../../../shared/my-voice');
 const { shownName, SPELLING_HINT } = require('../wake');
 const { rankVoices, bestVoice, voiceLabel, shortName } = require('../voices');
+const { TTS_VOICES, isTtsVoice, ttsVoice } = require('../../../shared/tts-model');
 const { PROVIDER_ID: CLAUDE_ID, MODELS: CLAUDE_MODELS, MODEL_LABELS, GET_URL } = require('../claude/find');
 
-const SETTABLE = ['buddyId', 'buddyName', 'size', 'shortcut', 'provider', 'models', 'listenOnOpen', 'tagOn', 'agentOn', 'wakeOn', 'home', 'notchLook', 'voiceName', 'holdToTalkOn', 'holdKey'];
-// How the keys hold to talk can use are named to the person (the Mac's key caps).
+const SETTABLE = ['buddyId', 'buddyName', 'size', 'shortcut', 'provider', 'models', 'listenOnOpen', 'tagOn', 'agentOn', 'fastBrain', 'lowerSoundOn', 'wakeOn', 'wakeFollowOn', 'home', 'notchLook', 'voiceName', 'naturalVoiceOn', 'naturalVoice', 'holdToTalkOn', 'holdKey'];
+// How the keys hold to talk can use are named to the person (the Mac's key caps; Windows' are in the Settings page).
 const HOLD_KEY_NAMES = { RightOption: 'Right ⌥', RightCommand: 'Right ⌘', RightControl: 'Right ⌃', Fn: 'fn' };
 const HOMES = ['notch', 'floating']; // where Buddy lives (src/main/home.js)
 const { LOOKS } = require('../notch-window'); // how Buddy shows in the notch
@@ -69,7 +70,7 @@ function checkPermission(which) {
 
 function registerSettingsIpc({
   ipcMain, windows, store, secrets, ai, characters, helper, buddy, power, shortcut, keyWatch, onFinishOnboarding, shell,
-  // Hold to talk (hold-to-talk.js): told when its switch or key changes; null where there is none (Windows).
+  // Hold to talk (hold-to-talk.js): told when its switch or key changes.
   holdToTalk = null,
   account, cloud, canSignIn, version,
   // What Buddy knows about the person (memory.js), for Settings → Memory, and its sync with the account (memory-sync.js).
@@ -92,11 +93,15 @@ function registerSettingsIpc({
   myVoice = null,
   // Buddy's voice (talk-back.js): lists the voices on this Mac and speaks a line; null where Buddy does not speak (Windows).
   talkBack = null,
+  // Buddy's natural voice (natural-voice.js): its switch's words, the model download, the worker; null where there is none.
+  natural = null,
 }) {
   let wakeTesting = false; // "Test it" is listening now
   // The model download's progress, its end or failure (which also turns the switch off): the open Settings follows live.
   wake?.onChange?.(() => windows.send('settings', 'wake:changed', { wakeOn: store.get('wakeOn') === true, wake: wakeSection(store.get('buddyName')) }));
   const myVoiceChanged = () => windows.send('settings', 'myvoice:changed', { myVoice: myVoiceSection() });
+  // The natural voice's download shows its percent, its end or failure live.
+  natural?.onChange?.(() => windows.send('settings', 'naturalvoice:changed', { naturalVoice: natural.section() }));
   // The Settings and Welcome windows only: the Admin window has calls of its own (ipc/admin.js).
   const handle = guarded(ipcMain, (webContents) => windows.owns(webContents, 'settings') || windows.owns(webContents, 'onboarding'));
   // Finishing the Welcome is for the Welcome window only: the Settings window has no business doing it.
@@ -158,9 +163,9 @@ function registerSettingsIpc({
     };
   }
 
-  /** The "Only my voice" row under the wake row: its words and where it stands. Null where there is none (Windows). */
+  /** The "Only my voice" row under the wake row: its words and where it stands. Null where there is none (a PC whose build could not load its engine). */
   function myVoiceSection() {
-    if (!myVoice || platform === 'win32') return null;
+    if (!myVoice) return null;
     const state = myVoice.state();
     return {
       label: MY_VOICE_LINES.label,
@@ -179,6 +184,7 @@ function registerSettingsIpc({
     const settings = store.all();
     delete settings.positions;
     delete settings.lastDisplayId;
+    delete settings.naturalFailure; // the page gets `naturalVoice` (what it means)
     delete settings.myVoiceOn; // the page gets `myVoice` (the voice itself is never in the settings)
     delete settings.cloud; // the server's free-mode settings: the page gets what they mean, in `ai`
     // What Buddy knows about the person, and its switch: the Memory section asks for them (settings:memory).
@@ -210,6 +216,7 @@ function registerSettingsIpc({
       hasNotch: Boolean(home?.hasNotch()),
       wake: wakeSection(settings.buddyName),
       myVoice: myVoiceSection(),
+      naturalVoice: natural ? natural.section() : null,
     };
   }
 
@@ -236,20 +243,32 @@ function registerSettingsIpc({
     if (Object.hasOwn(changes, 'agentOn') && typeof changes.agentOn !== 'boolean') {
       throw new BuddyError('bad_request', 'Use my Mac for me must be on or off.');
     }
+    if (Object.hasOwn(changes, 'lowerSoundOn') && typeof changes.lowerSoundOn !== 'boolean') {
+      throw new BuddyError('bad_request', 'Lower other sound must be on or off.');
+    }
+    if (Object.hasOwn(changes, 'fastBrain') && !['auto', 'off'].includes(changes.fastBrain)) {
+      throw new BuddyError('bad_request', 'Fast answers must be on or off.');
+    }
     if (Object.hasOwn(changes, 'voiceName') && changes.voiceName !== null && (typeof changes.voiceName !== 'string' || !changes.voiceName || changes.voiceName.length > 100)) {
+      throw new BuddyError('bad_request', 'That voice is not valid.');
+    }
+    if (Object.hasOwn(changes, 'naturalVoiceOn') && typeof changes.naturalVoiceOn !== 'boolean') {
+      throw new BuddyError('bad_request', 'The natural voice must be on or off.');
+    }
+    if (Object.hasOwn(changes, 'naturalVoice') && !isTtsVoice(changes.naturalVoice)) {
       throw new BuddyError('bad_request', 'That voice is not valid.');
     }
     if (Object.hasOwn(changes, 'wakeOn') && typeof changes.wakeOn !== 'boolean') {
       throw new BuddyError('bad_request', 'Listen for the name must be on or off.');
     }
+    if (Object.hasOwn(changes, 'wakeFollowOn') && typeof changes.wakeFollowOn !== 'boolean') {
+      throw new BuddyError('bad_request', 'Keep listening must be on or off.');
+    }
     if (Object.hasOwn(changes, 'holdToTalkOn') && typeof changes.holdToTalkOn !== 'boolean') {
       throw new BuddyError('bad_request', 'Hold to talk must be on or off.');
     }
-    if (Object.hasOwn(changes, 'holdKey') && !HOLD_KEYS.includes(changes.holdKey)) {
+    if (Object.hasOwn(changes, 'holdKey') && !holdKeysFor(platform).includes(changes.holdKey)) {
       throw new BuddyError('bad_request', 'That key cannot be held to talk.');
-    }
-    if (changes.holdToTalkOn === true && platform === 'win32') {
-      throw new BuddyError('bad_request', 'Hold to talk is on the Mac only.');
     }
     // One key is never both: the key held to talk is not the key tapped to open the panel.
     {
@@ -290,7 +309,14 @@ function registerSettingsIpc({
     store.set(changes);
     if (Object.hasOwn(changes, 'holdToTalkOn') || Object.hasOwn(changes, 'holdKey')) holdToTalk?.refresh(); // the key watch listens for the new key, or none
     if (changes.wakeOn === false || Object.hasOwn(changes, 'buddyName')) myVoice?.cancel(); // a setup waits on the loop
-    if (Object.hasOwn(changes, 'wakeOn') || Object.hasOwn(changes, 'buddyName')) wake?.refresh(); // the ear listens, or not, for the new name
+    if (Object.hasOwn(changes, 'wakeOn') || Object.hasOwn(changes, 'wakeFollowOn') || Object.hasOwn(changes, 'buddyName')) wake?.refresh(); // the ear listens, or not, for the new name
+    if (Object.hasOwn(changes, 'naturalVoiceOn')) {
+      if (changes.naturalVoiceOn) { // on: asked for again, so a failed download is tried at once (while Buddy is on; else when it turns on)
+        natural?.forgetFailure();
+        if (power.isOn()) natural?.getModel(); // the model is downloaded in the background; until then the system voice speaks
+      } else natural?.sleep(); // off: the worker (about 400 MB) goes; the model stays, so that switching back on is at once
+    }
+    if (changes.naturalVoice && changes.naturalVoice !== before.naturalVoice) natural?.fill?.(); // the lines Buddy always says, in the new voice
     tagWatch?.refresh(); // "Fix where I type" turned on or off, or the buddy renamed: the tag's names follow
     if (changes.size && changes.size !== before.size) buddy.resize();
     if (changes.buddyId && changes.buddyId !== before.buddyId) buddy.reloadModel();
@@ -313,7 +339,7 @@ function registerSettingsIpc({
   // "Only my voice": learns the voice from takes of the wake phrase (five), keeping it on this device. Each line goes to the
   // page as it comes; the answer is the last one. Only while the wake is on and listening, since the takes come from it.
   handleSettings('settings:my-voice-setup', async () => {
-    if (!myVoice || platform === 'win32') return { ok: false, line: '' };
+    if (!myVoice) return { ok: false, line: '' };
     const buddyName = store.get('buddyName');
     const listening = wake?.state();
     if (store.get('wakeOn') !== true || !listening?.on) {
@@ -336,8 +362,18 @@ function registerSettingsIpc({
     return { myVoice: myVoiceSection() };
   });
 
-  // Settings → General's "Buddy's voice": the English voices on this Mac, best first; the chosen one only while it is still there.
+  // Settings → General's "Buddy's voice": with the natural voice on, Buddy's natural voices (ids are what is saved); else the English
+  // voices on this Mac, best first, the chosen one only while it is still there.
   handleSettings('settings:voices', async () => {
+    if (natural && store.get('naturalVoiceOn') !== false) {
+      return {
+        available: true,
+        natural: true,
+        automatic: null,
+        options: TTS_VOICES.map((voice) => ({ name: voice.id, label: voice.label })),
+        chosen: ttsVoice(store.get('naturalVoice')).id,
+      };
+    }
     if (!talkBack?.voices) return { available: false, options: [], automatic: null, chosen: null };
     const all = await talkBack.voices();
     const ranked = rankVoices(all);
@@ -351,7 +387,7 @@ function registerSettingsIpc({
     };
   });
 
-  // "Play": says a line with the voice picked in the list (not saved yet); null is Automatic.
+  // "Play": says a line with the voice picked in the list (not saved yet); null is the saved one (Automatic for a system voice).
   handleSettings('settings:voice-play', async (voiceName = null) => {
     if (!talkBack) return {};
     if (voiceName !== null && (typeof voiceName !== 'string' || !voiceName || voiceName.length > 100)) throw new BuddyError('bad_request', 'That voice is not valid.');

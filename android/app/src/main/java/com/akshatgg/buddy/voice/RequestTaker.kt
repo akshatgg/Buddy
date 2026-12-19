@@ -11,10 +11,12 @@ class Taken(val wav: ByteArray?, val words: String?, val total: Long)
  * The request after a wake phrase, for both wake engines (WakeListener's Vosk and HearingListener's sherpa-onnx): what was kept
  * is judged first, from the sample the phrase ended at, then the microphone, until quiet. When a voice was heard, the early words
  * (VoiceEarly: written down while the person paused; given only while `mayEarly()`) come as `words` with no recording; else a WAV.
+ * Other sound is lowered for as long as it listens and put back when it ends, however it ends (quiet, an error, a cancellation).
  */
 internal class RequestTaker(
     private val early: (suspend (ByteArray) -> String)?,
     private val mayEarly: () -> Boolean,
+    private val duck: Ducking = Ducking.NONE, // other sound is lowered while the request is listened to, and always put back
 ) {
     private companion object { const val CHUNK = 1_600 /* 100 ms */ }
 
@@ -24,6 +26,7 @@ internal class RequestTaker(
         val writer = early?.let { write ->
             Early(this, snapshot = { if (mayEarly()) Wav.of(kept.from(from)) else null }, transcribe = write)
         }
+        duck.lower()
         try {
             var state = End.LISTEN
             val old = kept.from(from)
@@ -49,6 +52,7 @@ internal class RequestTaker(
             Taken(if (words == null) Wav.of(kept.from(from)) else null, words, total)
         } finally {
             writer?.cancel()
+            duck.restore()
         }
     }
 }

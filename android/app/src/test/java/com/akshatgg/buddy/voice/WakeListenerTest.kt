@@ -100,7 +100,7 @@ class WakeListenerTest {
         assertNull(request.words)
         assertNotNull("the whole recording as before", request.wav)
         val denied = ArrayList<WakeEvent>()
-        val job2 = collect(WakeListener({ FakeMic(voice(21) + voice(15) + quiet(15)) }, spotters(), RAHUL, check = { false }, early = { sent.add(it.size); "x" }), denied)
+        val job2 = collect(WakeListener({ FakeMic(voice(21) + voice(15) + quiet(15)) }, spotters(), RAHUL, check = { false }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined, early = { sent.add(it.size); "x" }), denied)
         runCurrent()
         job2.cancel()
         assertEquals("not the owner: silence, nothing leaves the phone", emptyList<Int>(), sent)
@@ -278,7 +278,7 @@ class WakeListenerTest {
         val mic = FakeMic(voice(21) + voice(15) + quiet(15))
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to said), ""), FakeSpotter(emptyMap(), "")))
         val events = ArrayList<WakeEvent>()
-        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { false }), events)
+        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { false }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined), events)
         runCurrent()
         job.cancel()
         assertTrue(events.isEmpty())
@@ -291,7 +291,7 @@ class WakeListenerTest {
         val mic = FakeMic(ramp(21) + voice(15) + quiet(15))
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to hey("hey" to 1.0f, "rahul" to 1.6f)), "")))
         val events = ArrayList<WakeEvent>()
-        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { true }), events)
+        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { true }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined), events)
         runCurrent()
         job.cancel()
         assertEquals(2, events.size)
@@ -308,7 +308,7 @@ class WakeListenerTest {
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to hey("hey" to 1.0f, "rahul" to 1.6f)), "")))
         val events = ArrayList<WakeEvent>()
         var seen: ShortArray? = null
-        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { seen = it; true }), events)
+        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { seen = it; true }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined), events)
         runCurrent()
         job.cancel()
         assertArrayEquals((events[0] as WakeEvent.Woke).phrase, seen)
@@ -320,7 +320,7 @@ class WakeListenerTest {
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to hey("hey" to 1.5f, "rahul" to 1.5f)), "")))
         var calls = 0
         var seen: ShortArray? = ShortArray(1)
-        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { calls++; seen = it; false }), ArrayList())
+        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { calls++; seen = it; false }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined), ArrayList())
         runCurrent()
         job.cancel()
         assertEquals(1, calls)
@@ -331,7 +331,7 @@ class WakeListenerTest {
         val mic = FakeMic(voice(21) + quiet(5))
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to hey("hey" to 1.0f, "rahul" to 1.6f)), "")))
         val events = ArrayList<WakeEvent>()
-        val job = collect(WakeListener({ mic }, spotters, RAHUL, testOnly = true, check = { false }), events)
+        val job = collect(WakeListener({ mic }, spotters, RAHUL, testOnly = true, check = { false }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined), events)
         runCurrent()
         job.cancel()
         assertEquals(listOf(WakeEvent.NotYou), events)
@@ -361,7 +361,7 @@ class WakeListenerTest {
                 (if (a.mics.isEmpty()) FakeMic(voice(21)) else FakeMic(second)).also { a.mics.add(it) }
             },
             spotters = Made(mutableListOf(FakeSpotter(mapOf(2 to said), ""), FakeSpotter(emptyMap(), ""))),
-            phrases = RAHUL, testOnly = testOnly, check = check,
+            phrases = RAHUL, testOnly = testOnly, check = check, checkOn = kotlinx.coroutines.Dispatchers.Unconfined,
             canAsk = { canAsk }, ask = { a.log += "yes (mic0 stopped=${a.mics[0].stopped})" },
         )
 

@@ -61,13 +61,13 @@ class HearingListenerTest {
         mic = { makeMic().also { mics.add(it) } },
         ears = { HearingEars(parts, "kw", emptyList()).also { built.add(it) } },
         phrases = PHRASES,
-        paused = paused, silenced = silenced, testOnly = testOnly, check = check, canAsk = canAsk, ask = ask,
+        paused = paused, silenced = silenced, testOnly = testOnly, check = check, checkOn = kotlinx.coroutines.Dispatchers.Unconfined, canAsk = canAsk, ask = ask,
         note = { notes.add(it) },
     )
 
     private suspend fun kotlinx.coroutines.test.TestScope.collect(l: HearingListener, events: MutableList<WakeEvent>) = launch { l.run { events.add(it) } }
 
-    @Test fun aWakeWithTheRequestInTheSameBreathStartsWhereThePhraseEnded() = runTest {
+    @Test fun aWakeWithTheRequestInTheSameBreathStartsALittleBeforeThePhrase() = runTest {
         // 2.4 s of talk: the spotter answers at window 72 (2.304 s), so the phrase ended at 2.304 s - 250 ms; the voice goes on to 3.6 s
         val mics = ArrayList<FakeMic>()
         val mic = FakeMic(quiet(10) + voice(26) + quiet(20))
@@ -79,9 +79,10 @@ class HearingListenerTest {
         assertEquals(2, events.size)
         assertTrue(events[0] is WakeEvent.Woke)
         val wav = (events[1] as WakeEvent.Request).wav!!
-        val begin = 72 * 512L - 250 * 16
+        // the request begins 150 ms before the phrase did: the phrase's end is a guess, and the name is taken off the words afterwards
+        val begin = 72 * 512L - 250 * 16 - (0.48 * 16000).toLong() - 150 * 16 - 150 * 16
         // the quiet that ends a request is 1.2 s after the last voice (chunk 36): the recording is from the phrase end to chunk 48
-        assertEquals("from the phrase end to where the quiet ended it", 44 + (48 * 1_600L - begin).toInt() * 2, wav.size)
+        assertEquals("from before the phrase to where the quiet ended it", 44 + (48 * 1_600L - begin).toInt() * 2, wav.size)
         assertTrue("timings only, numbers and no words: $notes", notes.size == 2 && notes.all { l -> l.none { it == '"' } && !l.contains("buddy") })
         assertTrue(notes[1].contains("request follows"))
     }

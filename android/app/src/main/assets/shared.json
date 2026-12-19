@@ -122,6 +122,17 @@
     }
   ],
   "defaultTtsVoice": "af_heart",
+  "ttsFixedLines": [
+    "Yes?",
+    "I'm still on the last one. Ask me again in a moment.",
+    "I can't reach the internet right now.",
+    "Sent.",
+    "Okay, not sent.",
+    "Okay, not now.",
+    "I didn't catch that.",
+    "I didn't send it.",
+    "I didn't call."
+  ],
   "note": "Made by tools/sync-android-shared.js from shared/. Do not edit: run npm run sync:android.",
   "maxTokens": 1024,
   "limits": {

@@ -36,6 +36,7 @@ const { CASES: QUICK_CASES, CHAINS: QUICK_CHAINS } = require('../shared/quick-ca
 const myVoice = require('../shared/my-voice');
 const { TTS_MODEL, TTS_VOICES, DEFAULT_TTS_VOICE } = require('../shared/tts-model');
 const ttsChunks = require('../shared/tts-chunks');
+const { FIXED_LINES } = require('../src/main/fixed-lines');
 const TTS_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'tts-cases.json');
 const VoiceEarly = earlyJs;
 const { SYSTEM_AGENT, AGENT_LIMITS, SETTINGS_PAGES, agentMaxTokens } = require('../shared/agent/prompt');
@@ -299,6 +300,7 @@ function buildShared() {
     ttsModel: TTS_MODEL,
     ttsVoices: TTS_VOICES,
     defaultTtsVoice: DEFAULT_TTS_VOICE,
+    ttsFixedLines: FIXED_LINES,
     note: 'Made by tools/sync-android-shared.js from shared/. Do not edit: run npm run sync:android.',
     maxTokens: prompts.MAX_TOKENS,
     limits: LIMITS,

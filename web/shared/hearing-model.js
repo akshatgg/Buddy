@@ -13,8 +13,8 @@ const HEARING_MODEL = {
   tag: 'hearing-model-1',
   file: 'hearing-model-1.tar.gz',
   url: `${BASE}/hearing-model-1.tar.gz`,
-  sha256: null,
-  bytes: null,
+  sha256: '7dab2e9e876c58ca172f38727c761ea2c4bbf030d021d2d36b351af0f480c5c0',
+  bytes: 4501266,
   // The files in the archive's root. The keyword model is k2-fsa's gigaspeech zipformer 3.3M (Apache 2.0), the voice
   // detector Silero VAD (MIT).
   files: {

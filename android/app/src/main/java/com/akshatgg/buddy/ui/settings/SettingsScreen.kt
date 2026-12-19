@@ -240,6 +240,20 @@ fun SettingsScreen(model: SettingsModel, ai: AiFormModel, section: SectionReques
                     )
                     if (state.wakeOn && state.wakeListening) {
                         Hairline()
+                        SwitchRow(
+                            title = "Keep listening after I answer",
+                            about = "After \"Hey ${state.name.trim().ifEmpty { "Buddy" }}\" and an answer, Buddy listens for 2 minutes and you can just keep talking. Say \"thanks\" or \"bas karo\" to end it.",
+                            checked = state.wakeFollowOn,
+                            onChange = model::setWakeFollowOn,
+                        )
+                        Hairline()
+                        SwitchRow(
+                            title = "Lower other sound while I listen",
+                            about = "When music or a video is playing, Buddy turns it down while you speak, then puts it back.",
+                            checked = state.lowerSoundOn,
+                            onChange = model::setLowerSoundOn,
+                        )
+                        Hairline()
                         MyVoiceRow(state, onChange = model::setMyVoiceOn, redo = model::redoMyVoice)
                     }
                     Hairline()
@@ -559,6 +573,23 @@ private fun android.content.Context.openVoiceSettings() {
     val intent = android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     try { startActivity(intent) } catch (_: android.content.ActivityNotFoundException) {
         runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
+
+/** A plain switch with a line of words under its title. */
+@Composable
+private fun SwitchRow(title: String, about: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = Buddy.colors
+    Row(Modifier.rowPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Text(about, color = colors.muted, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.accentFg),
+        )
     }
 }
 

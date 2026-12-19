@@ -9,6 +9,7 @@ import org.junit.Test
 
 class HandsFreeTest {
     private val log = ArrayList<String>()
+    private var conversed = TurnEnd.ANSWERED
     private val said = ArrayList<String>()
     private var transcribed: suspend (ByteArray, String) -> String = { _, _ -> "call Mom" }
 
@@ -16,6 +17,10 @@ class HandsFreeTest {
         override fun open() { log += "open" }
         override fun hidden() { log += "hidden" }
         override fun sendSpoken(text: String) { log += "send $text" }
+        override suspend fun converse(text: String, heardWithoutName: Boolean): TurnEnd {
+            log += "send $text" + if (heardWithoutName) " (heard without the name)" else ""
+            return conversed
+        }
         override var busy = false
         override var onScreen = false
     }
@@ -139,8 +144,100 @@ class HandsFreeTest {
         }
     }
 
-    @Test fun stopWithNoJobIsJustWordsForTheChat() = runTest {
-        handsFree().request(null, "stop")
-        assertEquals(listOf("send stop"), log.takeLast(1))
+    @Test fun stopWithNoJobEndsTheConversationAndNothingIsSent() = runTest {
+        assertEquals(TurnEnd.STOP, handsFree().request(null, "stop"))
+        assertEquals(emptyList<String>(), log)
+        assertEquals(emptyList<String>(), said)
+    }
+
+    @Test fun stopAsPartOfARequestIsStillForTheChat() = runTest {
+        handsFree().request(null, "stop the music")
+        assertEquals(listOf("send stop the music"), log.takeLast(1))
+    }
+
+    // ---- conversation mode and the words after a wake ----
+
+    @Test fun aRequestInTheSameBreathIsCleanedOfThePhraseItBeganWith() = runTest {
+        handsFree().request(null, "Hey Rahul, open Chrome")
+        assertEquals(listOf("send open Chrome"), log.takeLast(1))
+        log.clear()
+        handsFree().request(null, "Hey Buddy. Volume down.")
+        assertEquals(listOf("send Volume down."), log.takeLast(1))
+        log.clear()
+        handsFree().request(null, "Hey, Rahul. volume down.")
+        assertEquals(listOf("send volume down."), log.takeLast(1))
+        log.clear()
+        handsFree().request(null, "Rahul speed of a car") // no hey, no stop after the name: it may be part of the request
+        assertEquals(listOf("send Rahul speed of a car"), log.takeLast(1))
+    }
+
+    @Test fun onlyTheNameSaidAgainIsNoRequestAndNothingIsSaid() = runTest {
+        assertEquals(TurnEnd.NOTHING, handsFree().request(null, "Hey Rahul."))
+        assertEquals(TurnEnd.NOTHING, handsFree().request(null, "Hey Buddy"))
+        assertEquals(emptyList<String>(), log)
+        assertEquals(emptyList<String>(), said)
+    }
+
+    @Test fun aRequestThatIsAnsweredStartsTheWindowAgain() = runTest {
+        assertEquals(TurnEnd.ANSWERED, handsFree().request(null, "open Chrome"))
+    }
+
+    @Test fun aGoodbyeEndsTheConversationWhetherOrNotTheNameCameWithIt() = runTest {
+        for (words in listOf("thanks", "Thank you.", "Hey Buddy, thanks", "bas karo", "never mind", "ok bye")) {
+            assertEquals(words, TurnEnd.STOP, handsFree().request(null, words, follow = words.startsWith("t") || words.startsWith("b")))
+        }
+        assertEquals(emptyList<String>(), log)
+        assertEquals(emptyList<String>(), said)
+        assertEquals(emptyList<String>(), shown)
+    }
+
+    @Test fun aFollowUpIsSentToTheChatAsHeardWithoutTheName() = runTest {
+        assertEquals(TurnEnd.ANSWERED, handsFree().request(null, "what is the capital of France", follow = true))
+        assertEquals(listOf("send what is the capital of France (heard without the name)"), log.takeLast(1))
+    }
+
+    @Test fun wordsTheAiSaidWereNotForBuddyLeaveTheWindowAsItWasAndSayNothing() = runTest {
+        conversed = TurnEnd.IGNORED
+        assertEquals(TurnEnd.IGNORED, handsFree().request(null, "he said he would come tomorrow", follow = true))
+        assertEquals(emptyList<String>(), said)
+        assertEquals(emptyList<String>(), shown)
+    }
+
+    @Test fun whisperWordsForNearSilenceAreDroppedInAFollowUpWithoutAWord() = runTest {
+        for (words in listOf("you", "Indeed, hi.", "Thank you for watching", "hmm", "Okay.")) {
+            assertEquals(words, TurnEnd.NOTHING, handsFree().request(null, words, follow = true))
+        }
+        assertEquals(emptyList<String>(), log)
+        assertEquals(emptyList<String>(), shown)
+        assertEquals(emptyList<String>(), said)
+    }
+
+    @Test fun thePromptWrittenBackOnNearSilenceIsNeverActedOn() = runTest {
+        val echo = "Buddy, Chrome, YouTube, Spotify, WhatsApp, Arijit Singh, gaane, chalao, kholo, volume, namaste, kal, mujhe, chahiye."
+        assertEquals(TurnEnd.NOTHING, handsFree().request(null, echo, follow = true))
+        assertEquals(TurnEnd.NOTHING, handsFree().request(null, echo))
+        assertEquals(emptyList<String>(), log)
+        assertEquals("after the wake the person is told, in the bubble, that it was not caught", listOf(VoiceWords.DIDNT_CATCH), shown)
+    }
+
+    @Test fun aDotAloneIsNothing() = runTest {
+        transcribed = { _, _ -> "..." }
+        assertEquals(TurnEnd.NOTHING, handsFree().request(ByteArray(10), follow = true))
+        assertEquals(emptyList<String>(), shown) // a follow-up is never told "I didn't catch that"
+        assertEquals(TurnEnd.NOTHING, handsFree().request(ByteArray(10)))
+        assertEquals(listOf(VoiceWords.DIDNT_CATCH), shown)
+    }
+
+    @Test fun aBusyChatIsToldToWaitAfterAWakeButNotInAFollowUp() = runTest {
+        chat.busy = true
+        assertEquals(TurnEnd.NOTHING, handsFree().request(null, "open Chrome", follow = true))
+        assertEquals(emptyList<String>(), said)
+        assertEquals(TurnEnd.BUSY, handsFree().request(null, "open Chrome"))
+        assertEquals(listOf(VoiceWords.WakeLines.STILL_BUSY), said)
+    }
+
+    @Test fun anErrorWritingDownDoesNotEndTheWindow() = runTest {
+        transcribed = { _, _ -> throw BuddyError("network", "x") }
+        assertEquals(TurnEnd.NOTHING, handsFree().request(ByteArray(10), follow = true))
     }
 }

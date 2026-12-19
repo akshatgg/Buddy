@@ -43,6 +43,7 @@ import com.akshatgg.buddy.voice.Lock
 import com.akshatgg.buddy.voice.SpokenCard
 import com.akshatgg.buddy.voice.SpokenItem
 import com.akshatgg.buddy.voice.TalkBack
+import com.akshatgg.buddy.voice.TurnEnd
 import com.akshatgg.buddy.voice.VoiceWords
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -118,6 +119,7 @@ class PanelHands(
 
 private const val RESUME_MS = 5 * 60_000L // a panel only hidden comes back on the same chat this long after
 private const val HISTORY = 6
+private const val ASKING_SURE = -1 // `asking` while Buddy asks "Should I do that?" for words heard without the wake word (no card)
 private const val COPIED = "Copied — long-press the box and tap Paste"
 internal const val READY = "Your answer is ready. Open me to see it."
 private const val ON_THE_MAC = "I can use apps for you on the Mac for now." // shared/prompts.js ELSEWHERE.do: a chat with no phone jobs (the Fix sheet)
@@ -143,8 +145,11 @@ private val ACTS = setOf("call", "open", "calls", "notifs", "do")
 
 private enum class From { NOTHING, SELECTION, BOX }
 
-/** How a message ended: answered (happy), stopped short (idle), its text went into the app (happy already), or gone. */
-private enum class Outcome { ANSWERED, STOPPED, PUT, GONE }
+/**
+ * How a message ended: answered (happy), stopped short (idle), its text went into the app (happy already), gone, or ignored
+ * (words heard without the wake word that the AI said were not for Buddy: nothing is said or shown).
+ */
+private enum class Outcome { ANSWERED, STOPPED, PUT, GONE, IGNORED }
 
 /** Who a Call card calls. */
 private sealed interface CallCard {
@@ -216,6 +221,8 @@ class PanelModel(
         var speaking = false // Buddy is speaking an answer
         var unlocking: Int? = null // the card whose send or call waits for the phone to be unlocked
         var voice = 0 // goes up whenever speech is ended: older speech steps stop at once
+        var heard = false // the last message was heard with no wake word (conversation mode): maybe not meant for Buddy
+        var end = TurnEnd.NOTHING // how the last message came out, for the one waiting for it (converse)
     }
 
     private val current = MutableStateFlow(PanelState())
@@ -353,10 +360,26 @@ class PanelModel(
     /** The message in the box. An empty one with a selection means "fix this". One at a time: the next waits. */
     fun send() = sendText(draft, spoken = false, followUp = false, fromBox = true)
 
+    /**
+     * Words said out loud, sent as `sendSpoken` does; waits until the turn is over (answered and said aloud) and tells how it came
+     * out. `heardWithoutName`: they came with no wake word (conversation mode), so the AI may answer "ignore" (side talk, a TV:
+     * nothing is said or shown, and the words leave no trace in the chat), and a phone job or a look at the screen is asked about
+     * aloud first. NOTHING when they were not sent (the chat is busy) or no answer came.
+     */
+    suspend fun converse(text: String, heardWithoutName: Boolean): TurnEnd {
+        val c = chat
+        val before = running
+        sendText(text, spoken = true, followUp = false, fromBox = false, heard = heardWithoutName)
+        val mine = running
+        if (mine == null || mine === before) return TurnEnd.NOTHING
+        mine.join()
+        return c.end
+    }
+
     /** A message said out loud: Buddy answers out loud too, and asks a card's question. Same checks as `send()`. */
     fun sendSpoken(text: String) = sendText(text, spoken = true, followUp = false, fromBox = false)
 
-    private fun sendText(raw: String, spoken: Boolean, followUp: Boolean, fromBox: Boolean) {
+    private fun sendText(raw: String, spoken: Boolean, followUp: Boolean, fromBox: Boolean, heard: Boolean = false) {
         val job = agent
         if (job != null && job.running) return jobWords(job, raw, fromBox, spoken)
         if (busy) return
@@ -380,6 +403,8 @@ class PanelModel(
         if (fromBox) draft = ""
         boxError = null
         c.spoken = spoken
+        c.heard = heard
+        c.end = TurnEnd.NOTHING
         c.followUps = if (followUp) c.followUps + 1 else 0
         val you = add(c) { YouSaid(it, text) }
         talk(c, you.id)
@@ -486,10 +511,15 @@ class PanelModel(
             }
             try {
                 val outcome = answer(c, youId)
+                c.end = when (outcome) {
+                    Outcome.ANSWERED, Outcome.PUT -> TurnEnd.ANSWERED
+                    Outcome.IGNORED -> TurnEnd.IGNORED
+                    Outcome.STOPPED, Outcome.GONE -> TurnEnd.NOTHING
+                }
                 if (c === chat) {
                     when (outcome) {
                         Outcome.ANSWERED -> mood(Mood.HAPPY)
-                        Outcome.STOPPED -> mood(Mood.IDLE)
+                        Outcome.STOPPED, Outcome.IGNORED -> mood(Mood.IDLE)
                         Outcome.PUT, Outcome.GONE -> Unit // happy as the text went in, or nobody's now
                     }
                 }
@@ -516,7 +546,7 @@ class PanelModel(
                 }
             }
             // Out loud, for a spoken message: what the answer added, then a card's question.
-            if (c.spoken && c === chat) speakAnswer(c, youId)
+            if (c.spoken && c === chat && c.end != TurnEnd.IGNORED) speakAnswer(c, youId)
         }
     }
 
@@ -652,6 +682,7 @@ class PanelModel(
             canSeeCalls = true, // this app can tell who is calling, and the missed calls
             canReadNotifs = true, // this app can read the phone's notifications
             canDo = if (agent != null) true else null, // this app can use the phone for them (when the switch is on: else the answer says what to turn on)
+            heardWithoutName = if (c.heard) true else null, // may be side talk or a TV: the AI may answer "ignore"
         )
         val sent = c.selection
         val selection = sent.ifEmpty { null }
@@ -659,7 +690,7 @@ class PanelModel(
         var second = false // whether the answer is to a second step
         var reply = askChat(base.copy(selection = selection, step = 1))
         if (c !== chat) return Outcome.GONE
-        if (reply.kind == "ignore") return didNotUnderstand(c)
+        if (reply.kind == "ignore") return didNotUnderstand(c, youId)
         // A plain question is never a job on the phone ("who is the PM" must not start the phone agent): the AI is asked once more,
         // for the answer itself; a "do" that still comes back is shown as the words it said. As the Mac does.
         if (reply.kind == "do" && QuestionRules.isPlainQuestion(you.text)) {
@@ -688,6 +719,7 @@ class PanelModel(
                 add(c) { BuddySaid(it, LOOK_AGAIN, "", emptyList(), emptyList()) }
                 return Outcome.STOPPED
             }
+            if (!sureAloud(c, VoiceWords.LOOK_ON_SCREEN)) return if (c !== chat) Outcome.GONE else Outcome.STOPPED // heard without the wake word: asked first
             val image = hands.screen()
             if (c !== chat) return Outcome.GONE
             if (image == null) return stop(c, "no_picture", NO_PICTURE)
@@ -699,7 +731,7 @@ class PanelModel(
         }
         busy = false // the answer is in: what is left is Buddy's own work
         publish()
-        if (reply.kind == "ignore") return didNotUnderstand(c)
+        if (reply.kind == "ignore") return didNotUnderstand(c, youId)
         if (reply.kind == "box" || reply.kind == "screen") return stop(c, "not_found", NOT_FOUND)
         // The selection went with this message: the next one goes without it.
         if (c.selection == sent) c.selection = ""
@@ -719,13 +751,56 @@ class PanelModel(
     }
 
     /**
-     * The AI answered "ignore": words that were not for Buddy. It is only ever offered that for words heard without the wake
-     * word (conversation mode, which the phone does not have yet), so here the person did type or say it to Buddy and gets a plain
-     * line, as on the Mac when no conversation is open.
+     * The AI answered "ignore": words that were not for Buddy. It is only ever offered that for words heard without the wake word
+     * (conversation mode): they leave no trace in the chat, and Buddy says and shows nothing. For any other message the person did
+     * type or say it to Buddy, and gets a plain line, as on the Mac.
      */
-    private fun didNotUnderstand(c: Chat): Outcome {
-        add(c) { BuddySaid(it, "", "I didn't understand that.", emptyList(), emptyList()) }
-        return Outcome.ANSWERED
+    private fun didNotUnderstand(c: Chat, youId: Int): Outcome {
+        if (!c.heard) {
+            add(c) { BuddySaid(it, "", "I didn't understand that.", emptyList(), emptyList()) }
+            return Outcome.ANSWERED
+        }
+        c.items.removeAll { it.id >= youId } // the person's words, and anything added for them
+        busy = false
+        publish()
+        return Outcome.IGNORED
+    }
+
+    /**
+     * Words heard without the wake word could be side talk or a TV, so what acts on the phone (a job) or looks at the screen is
+     * asked about aloud first and goes on only on a spoken yes. True on a yes, and always true for words after the wake word. A no
+     * (or nothing heard) is answered with "Okay."; false too when the chat moved on meanwhile, or the message was not spoken.
+     */
+    private suspend fun sureAloud(c: Chat, line: String): Boolean {
+        if (!c.heard) return true
+        if (!c.spoken) return false
+        val epoch = c.voice
+        c.asking = ASKING_SURE
+        try {
+            aloud(line)
+            if (c !== chat || c.voice != epoch) return false
+            mood(Mood.LISTENING) // the person answers
+            val off = showSpoken && !shown
+            if (off) bubble(BubbleEvent.Speech(null)) // the question stays up while the answer is heard
+            val heard = try {
+                talkBack.hear("do")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Heard.NO
+            } finally {
+                if (off) bubble(BubbleEvent.SpeechDone)
+            }
+            if (c !== chat || c.voice != epoch) return false
+            if (heard == Heard.YES) {
+                mood(Mood.THINKING)
+                return true
+            }
+            aloud(VoiceWords.OKAY)
+            return false
+        } finally {
+            if (c.asking == ASKING_SURE) c.asking = null
+        }
     }
 
     private fun remember(c: Chat, found: List<String>) {
@@ -745,7 +820,11 @@ class PanelModel(
 
     /** The final answer: what it shows, and what Buddy does in the app. */
     private suspend fun finish(c: Chat, reply: ChatReply, from: From, sent: String): Outcome {
-        if (reply.kind == "do") return job(c, reply)
+        if (reply.kind == "do") {
+            // heard without the wake word: asked first, and only a spoken yes starts it
+            if (!sureAloud(c, VoiceWords.DO_ON_SCREEN)) return if (c !== chat) Outcome.GONE else Outcome.STOPPED
+            return job(c, reply)
+        }
         if (reply.kind == "message") return message(c, reply)
         if (reply.kind == "open") return openApp(c, reply)
         if (reply.kind == "call" && reply.how == "phone") return phoneCall(c, reply)

@@ -326,6 +326,7 @@ class AppGraph(
             override fun hidden() = model.hidden()
             override val onScreen: Boolean get() = model.onScreen
             override fun sendSpoken(text: String) = model.sendSpoken(text)
+            override suspend fun converse(text: String, heardWithoutName: Boolean) = model.converse(text, heardWithoutName)
             override val busy: Boolean get() = model.state.value.busy
         }
         HandsFree(chat, talkBack, { audio, mime -> cloud.transcribe(audio, mime) }, { settings.buddyName }, BubbleBus::say, { nameHeard(settings.buddyName) })

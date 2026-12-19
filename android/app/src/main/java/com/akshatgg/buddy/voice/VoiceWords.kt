@@ -43,6 +43,10 @@ object VoiceWords {
     const val SENT = "Sent."
     const val NOT_SENT = "Okay, not sent."
     const val NOT_NOW = "Okay, not now."
+    // Words heard without the wake phrase (conversation mode) that would act on the screen are asked about first, as the Mac does.
+    const val DO_ON_SCREEN = "Should I do that on the screen?"
+    const val LOOK_ON_SCREEN = "Should I look at your screen?"
+    const val OKAY = "Okay."
     const val NO_INTERNET = "I can't reach the internet right now."
     const val DIDNT_SEND = "I didn't send it."
     const val DIDNT_CALL = "I didn't call."

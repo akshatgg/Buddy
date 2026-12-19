@@ -823,11 +823,23 @@ const EXTRA = {
       ['hey max what time is it', now('time'), ['Max']],
       ['Hey Max. Open github.com.', open('github.com'), ['Max']],
       ['open github.com', open('github.com'), ['Max']],
+      // The speech writer's own spellings of "Hey Max": a name misheard, with its comma or full stop after it.
+      ['Emax, volume down.', vol('down'), ['Max']],
+      ['B-Mex, aaj kya date hai', now('date'), ['Max']],
+      ['Heymax. Open YouTube.', open('youtube'), ['Max']],
+      ['Hemax, mute', vol('mute'), ['Max']],
+      ['Hey Macs, mute.', vol('mute'), ['Max']],
+      ['Hey, B-Mex. Volume down.', vol('down'), ['Max']],
+      ['Eybuddy, what time is it?', now('time'), ['Max']],
     ],
     no: [
       ['Maxwell, volume down', ['Max']],
       ['hey max.com', ['Max']],
       ['Hey, Max. How are you?', ['Max']],
+      ['Make a note, volume down', ['Max']],
+      ['Mom, volume down', ['Max']],
+      ['Mute, volume down', ['Max']],
+      ['Emax volume down is what I said', ['Max']],
     ],
   },
 };

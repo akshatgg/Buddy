@@ -5343,6 +5343,83 @@
     },
     {
       "family": "the buddy name, punctuated by the speech writer",
+      "text": "Emax, volume down.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "B-Mex, aaj kya date hai",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "now",
+        "what": "date"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Heymax. Open YouTube.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "youtube"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hemax, mute",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey Macs, mute.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey, B-Mex. Volume down.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Eybuddy, what time is it?",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
       "text": "Maxwell, volume down",
       "names": [
         "Max"
@@ -5360,6 +5437,38 @@
     {
       "family": "the buddy name, punctuated by the speech writer",
       "text": "Hey, Max. How are you?",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Make a note, volume down",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Mom, volume down",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Mute, volume down",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Emax volume down is what I said",
       "names": [
         "Max"
       ],

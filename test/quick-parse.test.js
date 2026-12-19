@@ -62,3 +62,18 @@ test('parseCommands: never more than four parts, never a ui or again part in a c
   assert.strictEqual(quickParse.parseCommands('mute and undo'), null);
   assert.strictEqual(quickParse.parseCommands(undefined), null);
 });
+
+test("cleanPhrase: the name misheard by the speech writer is stripped only with punctuation after it; real first words stay", () => {
+  const clean = (text) => quickParse.cleanPhrase(text, ['Max']);
+  assert.strictEqual(clean('Emax, volume down.'), 'volume down');
+  assert.strictEqual(clean('B-Mex, aaj kya date hai'), 'aaj kya date hai');
+  assert.strictEqual(clean('Heymax. Open YouTube.'), 'open youtube');
+  assert.strictEqual(clean('Hey Macs, mute.'), 'mute');
+  assert.strictEqual(clean('Max, mix it'), 'mix it');
+  assert.strictEqual(clean('Make a note'), 'make a note');
+  assert.strictEqual(clean('Mix it'), 'mix it');
+  assert.strictEqual(clean('Emax volume down'), 'emax volume down', 'no punctuation: left as it is');
+  assert.strictEqual(clean('Mom, call dad'), 'mom, call dad', 'three letters must be one edit away');
+  assert.strictEqual(clean('Mix, it'), 'it', 'one edit from the name');
+  assert.strictEqual(quickParse.cleanPhrase('Budy, mute', ['Buddy']), 'mute');
+});

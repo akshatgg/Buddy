@@ -186,7 +186,35 @@ function stripWake(s, names) {
     const re = new RegExp(`^(?:(?:hey|hi|hello|ok|okay)${sep})?${escaped}(?:${sep}|$)`, 'i');
     if (re.test(s)) return s.replace(re, '').trim();
   }
-  return s;
+  return s.replace(misheardName(s, list), '').trim();
+}
+
+function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j += 1) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/**
+ * The speech writer's spellings of "Hey Max" ("Emax,", "B-Mex,", "Heymax.", "Hey Macs,"): the start of `s` (one or two words,
+ * letters only, joined) when a comma, full stop, "!" or "?" follows it and it is within two edits of "hey" + the name, the
+ * name or "buddy" (one edit when it has only three letters: "Mom," is not "Max,"). Never without the mark ("Make a note").
+ * A RegExp that matches that start and what follows it, or one that matches nothing.
+ */
+function misheardName(s, names) {
+  const nothing = /(?!)/;
+  const head = /^(?:(?:hey|hi|hello|ok|okay)[\s,.!?]+)?([a-z]+(?:[-\s]+[a-z]+)?)\s*[,.!?]+(?:\s+|$)/.exec(s);
+  if (!head) return nothing;
+  const heard = head[1].replace(/[^a-z]/g, '');
+  if (heard.length < 3) return nothing;
+  const allowed = heard.length < 4 ? 1 : 2;
+  const targets = names.flatMap((name) => { const plain = name.replace(/[^a-z]/g, ''); return plain ? [plain, `hey${plain}`] : []; });
+  if (!targets.some((target) => editDistance(heard, target) <= allowed)) return nothing;
+  return new RegExp(`^${head[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
 }
 
 function cleanTarget(raw) {

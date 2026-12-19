@@ -60,8 +60,8 @@ class HearingRulesTest {
         assertEquals(vad.long("window").toInt(), HearingRules.VAD.window)
         val f = n.getValue("follow").jsonObject
         val k = HearingRules.FOLLOW
-        assertEquals(listOf(f.long("windowMs"), f.long("quietMs"), f.long("nothingMs"), f.long("maxMs"), f.long("voiceClipMs"), f.long("preRollMs"), f.long("wakeWithinMs"), f.long("settleMs"), f.long("completeQuietMs"), f.long("minSpeechMs"), f.long("startPadMs")),
-            listOf(k.WINDOW_MS, k.QUIET_MS, k.NOTHING_MS, k.MAX_MS, k.VOICE_CLIP_MS, k.PRE_ROLL_MS, k.WAKE_WITHIN_MS, k.SETTLE_MS, k.COMPLETE_QUIET_MS, k.MIN_SPEECH_MS, k.START_PAD_MS).map { it.toLong() })
+        assertEquals(listOf(f.long("windowMs"), f.long("quietMs"), f.long("nothingMs"), f.long("maxMs"), f.long("voiceClipMs"), f.long("preRollMs"), f.long("wakeWithinMs"), f.long("settleMs"), f.long("completeQuietMs"), f.long("minSpeechMs"), f.long("shortMinMs"), f.long("startPadMs")),
+            listOf(k.WINDOW_MS, k.QUIET_MS, k.NOTHING_MS, k.MAX_MS, k.VOICE_CLIP_MS, k.PRE_ROLL_MS, k.WAKE_WITHIN_MS, k.SETTLE_MS, k.COMPLETE_QUIET_MS, k.MIN_SPEECH_MS, k.SHORT_MIN_MS, k.START_PAD_MS).map { it.toLong() })
     }
 
     @Test fun everyNameListensForTheSamePhrases() {

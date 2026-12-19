@@ -7,7 +7,7 @@ const prompts = require('../shared/prompts');
 const { PROVIDER_IDS } = require('../shared/providers');
 const memoryRules = require('../shared/memory-rules');
 const memorySync = require('../shared/memory-sync');
-const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, buildQuestionCases, QUESTION_TO , TTS_TO, buildTtsCases } = require('../tools/sync-android-shared');
+const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO, buildFollowShortCases, FOLLOW_SHORT_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, buildQuestionCases, QUESTION_TO , TTS_TO, buildTtsCases } = require('../tools/sync-android-shared');
 const { buildTokenCases, buildHearingCases, buildEchoCases } = require('../tools/hearing-cases');
 const { parseQuick, parseCommands } = require('../shared/quick-parse');
 const { pickChat, pickLine } = require('../shared/message-pick');
@@ -266,6 +266,13 @@ test('hearing-rules-cases.json is up to date, and covers spots, the voice histor
   assert.ok(cases.wakeFromSpot.some((c) => c.answer === null) && cases.wakeFromSpot.some((c) => c.answer?.afterMs === 500) && cases.wakeFromSpot.some((c) => c.answer?.afterMs === 300));
   assert.ok(cases.stop.some((c) => c.answer) && cases.stop.some((c) => !c.answer) && cases.strip.length >= 200 && cases.remnant.length >= 20);
   assert.ok(cases.histories.length >= 4 && cases.spotSpan.length >= 8 && cases.hallucination.some((c) => c.answer) && cases.hasLetters.some((c) => !c.answer));
+});
+
+test('follow-short-cases.json is up to date, and holds goodbyes, commands and filler', () => {
+  assert.equal(fs.readFileSync(FOLLOW_SHORT_TO, 'utf8'), `${JSON.stringify(buildFollowShortCases(), null, 2)}\n`);
+  const { cases } = JSON.parse(fs.readFileSync(FOLLOW_SHORT_TO, 'utf8'));
+  for (const said of ['thanks', 'pause', 'next', 'mute', 'louder']) assert.ok(cases.some((c) => c.words === said && c.allowed), said);
+  for (const said of ['yeah', 'what', 'hmm', 'you']) assert.ok(cases.some((c) => c.words === said && !c.allowed), said);
 });
 
 test('prompt-echo-cases.json is up to date, and holds echoes and real requests', () => {

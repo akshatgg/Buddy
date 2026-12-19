@@ -1,0 +1,413 @@
+{
+  "note": "Made by tools/sync-android-shared.js from shared/follow-short.js. Do not edit: run npm run sync:android.",
+  "cases": [
+    {
+      "words": "thanks",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "thanks",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "Thank you.",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "Thank you.",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "bas",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "bas",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "stop",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "stop",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "thanks Max",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "thanks Max",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "Thanks, Max.",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "Thanks, Max.",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "bye",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "bye",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "never mind",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "never mind",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "pause",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "pause",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "next",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "next",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "mute",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "mute",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "unmute",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "unmute",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "volume up",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "volume up",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "louder",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "louder",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "quieter",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "quieter",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "softer",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "softer",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "turn it up",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "turn it up",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "a bit louder",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "a bit louder",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "open youtube",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "open youtube",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "Max, pause",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "Max, pause",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "hey Max next",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "hey Max next",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "roko",
+      "names": [
+        "Max"
+      ],
+      "allowed": true
+    },
+    {
+      "words": "roko",
+      "names": [],
+      "allowed": true
+    },
+    {
+      "words": "yeah",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "yeah",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "what",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "what",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "hmm",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "hmm",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "you",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "you",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "ok",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "ok",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "the",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "the",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "Max",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "Max",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "   ",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "   ",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "Thank you for watching",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "Thank you for watching",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "what is the weather",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "what is the weather",
+      "names": [],
+      "allowed": false
+    },
+    {
+      "words": "the music is louder than before",
+      "names": [
+        "Max"
+      ],
+      "allowed": false
+    },
+    {
+      "words": "the music is louder than before",
+      "names": [],
+      "allowed": false
+    }
+  ]
+}

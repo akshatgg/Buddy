@@ -32,6 +32,7 @@
       "settleMs": 1200,
       "completeQuietMs": 1000,
       "minSpeechMs": 600,
+      "shortMinMs": 200,
       "startPadMs": 150
     }
   },

@@ -55,6 +55,20 @@ class Conversation(
 }
 
 /**
+ * A follow-up with little voice (FOLLOW.shortMinMs to minSpeechMs) is usually a cough or a click that Whisper wrote words for, but a
+ * few real words are this short: "thanks", "bas", "pause", "next", "mute". Only those are acted on: a goodbye or an instant command
+ * (shared/follow-short.js shortFollowAllowed). Anything else short is dropped, the window staying as it is.
+ */
+object FollowShort {
+    fun allowed(words: String?, names: List<String> = emptyList()): Boolean {
+        val said = words.orEmpty()
+        if (JsText.trim(said).isEmpty()) return false
+        if (HearingRules.isStopPhrase(said, names.filter { it.isNotEmpty() }.joinToString(" "))) return true
+        return com.akshatgg.buddy.quick.QuickParse.parseCommands(said, names.filter { it.isNotEmpty() }) != null
+    }
+}
+
+/**
  * Whether written-down words are a finished sentence (ear-core.js looksComplete): two words at least, ending in . ? or ! (not
  * "..." or "…"), so it is surely over; or a one-word goodbye or answer, which is a whole turn of its own.
  */
@@ -73,11 +87,13 @@ private val ONE_WORD_TURN = Regex("^(thanks|thank|stop|bas|bye|okay|ok|yes|no|ye
  * A voice that began with no wake phrase, in the quiet after an answer, followed from its start to its end by the voice
  * detector's windows (ear.js `maybeFollow` / `feedRequest`). The recording begins `preRollMs` before the voice did. It ends after
  * the FOLLOW timing's quiet (or `completeQuietMs` when the words written down early are a finished sentence), after `nothingMs`
- * of nothing, or at `maxMs`; then it is worth sending only when the voice lasted `minSpeechMs` (Whisper writes words for a cough).
+ * of nothing, or at `maxMs`; then it is worth sending only when the voice lasted `shortMinMs` (Whisper writes words for a cough), and
+ * a voice under `minSpeechMs` is sent as SHORT: acted on only when it is a goodbye or an instant command (FollowShort.allowed).
  * `early` is fed the same levels (1 where a voice was, 0 where not).
  */
 class FollowRequest(val from: Long, private val early: Early? = null) {
-    enum class Verdict { LISTEN, SEND, DROP }
+    /** SHORT: a voice of SHORT_MIN_MS to MIN_SPEECH_MS, sent flagged short (acted on only if FollowShort.allowed). */
+    enum class Verdict { LISTEN, SEND, SHORT, DROP }
 
     private val timing = SpeechEnd(HearingRules.FOLLOW.QUIET_MS.toLong(), HearingRules.FOLLOW.NOTHING_MS.toLong(), HearingRules.FOLLOW.MAX_MS.toLong())
     private var lastVoice = 0L // ms since `from`
@@ -111,6 +127,9 @@ class FollowRequest(val from: Long, private val early: Early? = null) {
         return Verdict.LISTEN
     }
 
-    private fun verdict(): Verdict =
-        if (timing.heardVoice && speechMs >= HearingRules.FOLLOW.MIN_SPEECH_MS) Verdict.SEND else Verdict.DROP
+    private fun verdict(): Verdict = when {
+        !timing.heardVoice || speechMs < HearingRules.FOLLOW.SHORT_MIN_MS -> Verdict.DROP
+        speechMs < HearingRules.FOLLOW.MIN_SPEECH_MS -> Verdict.SHORT
+        else -> Verdict.SEND
+    }
 }

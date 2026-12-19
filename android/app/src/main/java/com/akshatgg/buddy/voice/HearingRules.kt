@@ -66,6 +66,7 @@ object HearingRules {
         const val SETTLE_MS = 1_200
         const val COMPLETE_QUIET_MS = 1_000
         const val MIN_SPEECH_MS = 600
+        const val SHORT_MIN_MS = 200 // from here to MIN_SPEECH_MS a follow-up is "short" (FollowShort.allowed)
         const val START_PAD_MS = 150
     }
 

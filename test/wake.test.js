@@ -1224,6 +1224,26 @@ test('text with no letter in it ("." from near-silence) is nothing: no AI; a fol
   assert.deepStrictEqual(voices(s), ['call mom'], 'a wake request with only a full stop is not sent either');
 });
 
+test("the prompt written back by Whisper (garbled, from an older server too) is never a request: no AI, no line, after the wake word or not", async (t) => {
+  const echo = 'Buddy, Cri-Tube, Sotify, WhatsApp, Arijit Singh, gaane, chahiye.';
+  const a = setup(t, { hearing: fakeHearing() });
+  a.wake.refresh();
+  a.actions.transcribe = async () => ({ text: echo });
+  await a.handlers.request({ audio: 'AAAA', phrase: 'AAAA' });
+  assert.deepStrictEqual(voices(a), []);
+  const b = setup(t, { listenResult: { text: echo } }); // after "Yes?", written down early
+  b.wake.refresh();
+  await b.handlers.woke(ASK);
+  assert.deepStrictEqual(voices(b), []);
+  const c = setup(t, { hearing: fakeHearing() });
+  c.wake.refresh();
+  await answered(c);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  c.actions.transcribe = async () => ({ text: echo });
+  await c.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(voices(c), ['call mom']);
+});
+
 test('Whisper\'s words for near-silence are ignored in a follow-up, and the window goes on; "thanks" still ends it', async (t) => {
   for (const said of ['Indeed, hi.', 'you', 'Thank you for watching', 'Hmm.', 'Uh.']) {
     const s = setup(t, { name: 'Max', hearing: fakeHearing() });

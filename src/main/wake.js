@@ -4,6 +4,7 @@ const { BuddyError } = require('../../shared/errors');
 const { WAKE_FLOOR, REQUEST, WAKE_LINES, VOICE_LINES, wakePhrase, wakePhrases, wakeNameHeard } = require('../../shared/voice-words');
 const { keywordsText, labelOf } = require('../../shared/wake-tokens');
 const { wakeSpotPhrases, FOLLOW, isStopPhrase, stripWake, hasLetters, isHallucination } = require('../../shared/hearing-rules');
+const { echoesPrompt } = require('../../shared/prompt-echo');
 
 /**
  * "Hey <name>" on the Mac: the ear window listens for the phrase all the time, on the device (nothing leaves the Mac before
@@ -378,7 +379,8 @@ function createWake({
     if (!follow) { handling += 1; pauseFollow(); }
     const began = requestAt || Date.now();
     try {
-      const words = early ? String(early).trim() : String((await actions.transcribe(audio, 'audio/wav')).text ?? '').trim();
+      const heard = early ? String(early).trim() : String((await actions.transcribe(audio, 'audio/wav')).text ?? '').trim();
+      const words = echoesPrompt(heard) ? '' : heard; // the prompt written back on near-silence was never said
       timing(early ? 'request -> words (written down early)' : 'request -> words', began);
       if (!words || !hasLetters(words)) { // nothing, or only a "." (what Whisper writes for a silence)
         feel?.mood('idle');

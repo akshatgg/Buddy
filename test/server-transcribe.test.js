@@ -129,6 +129,14 @@ test('Whisper echoing its prompt on silence is no words: the whole prompt, or th
   assert.strictEqual(await writtenWith(say('volume namaste kal mujhe')), '');
 });
 
+test('a garbled echo of the prompt is no words either, and real requests with its words are kept', async () => {
+  assert.strictEqual(await writtenWith(say('Buddy, Cri-Tube, Sotify, WhatsApp, Arijit Singh, gaane, chahiye.')), '');
+  assert.strictEqual(await writtenWith(say('Chrome YouTube Spotify WhatsApp Arijit Singh gaane chalao kholo')), '');
+  for (const text of ['Spotify pe Arijit Singh ke gaane chalao', 'open Chrome and play Arijit Singh', 'mujhe kal ka weather chahiye', 'volume kam karo']) {
+    assert.strictEqual(await writtenWith(say(text)), text, text);
+  }
+});
+
 test('real words that are also in the prompt are kept: one or two words, or words that are only partly from it', async () => {
   for (const text of ['Chrome', 'Open Chrome', 'volume', 'YouTube kholo', 'Open YouTube and Spotify', 'Arijit Singh ke gaane chalao', 'kal mujhe chutti chahiye hai', 'Kal mujhe chutti chahiye.']) {
     assert.strictEqual(await writtenWith(say(text)), text, text);

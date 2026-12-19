@@ -1590,6 +1590,14 @@ test("what was said goes to Buddy's server and comes back as { text }, with a de
   assert.deepStrictEqual(entries(s.log, 'transcribe'), [['transcribe', { audio: 'QUJD', mime: 'audio/webm;codecs=opus' }, { signal: 'the 45 s signal' }]]);
 });
 
+test("Whisper's own prompt written back (garbled too) is no words, even from a server that sends it", async () => {
+  for (const heard of ['Buddy, Cri-Tube, Sotify, WhatsApp, Arijit Singh, gaane, chahiye.', 'Buddy, Chrome, YouTube, Spotify, WhatsApp.']) {
+    const s = setup({ heard });
+    assert.deepStrictEqual(await s.actions.transcribe('QUJD', 'audio/webm'), { text: '' }, heard);
+  }
+  assert.deepStrictEqual(await setup({ heard: 'Arijit Singh ke gaane chalao' }).actions.transcribe('QUJD', 'audio/webm'), { text: 'Arijit Singh ke gaane chalao' });
+});
+
 test('no words heard is an empty text, which the page answers itself', async () => {
   const s = setup({ heard: '' });
   assert.deepStrictEqual(await s.actions.transcribe('QUJD', 'audio/webm'), { text: '' });

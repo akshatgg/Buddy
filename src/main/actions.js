@@ -22,6 +22,7 @@ const { LIMITS, MESSAGE_ELSEWHERE, ELSEWHERE } = require('../../shared/prompts')
 const { pickChat, pickLine, sameName } = require('../../shared/message-pick');
 const { isPasswordApp } = require('../../shared/agent/safety');
 const { isPlainQuestion } = require('../../shared/question-rules');
+const { echoesPrompt } = require('../../shared/prompt-echo');
 const { AI_TIMEOUT_MS } = require('./ai');
 const { TRANSCRIBE_TIMEOUT_MS } = require('./cloud');
 const platform = require('./platform');
@@ -1379,7 +1380,7 @@ function createActions({
     if (typeof audio !== 'string' || !audio || typeof mime !== 'string') throw new BuddyError('bad_request', NOT_RECORDED);
     try {
       const text = await cloud.transcribe({ audio, mime }, { signal: AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS) });
-      return { text };
+      return { text: echoesPrompt(text) ? '' : text }; // Whisper's own prompt written back on near-silence was never said (an older server may still send it)
     } catch (err) {
       if (VOICE_TURNED_OFF.includes(err.code)) {
         await cloud.settings({ force: true }).catch((e) => console.warn('[buddy] could not fetch the free settings:', e.code || e.name));

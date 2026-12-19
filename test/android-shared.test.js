@@ -7,7 +7,8 @@ const prompts = require('../shared/prompts');
 const { PROVIDER_IDS } = require('../shared/providers');
 const memoryRules = require('../shared/memory-rules');
 const memorySync = require('../shared/memory-sync');
-const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO, buildQuestionCases, QUESTION_TO } = require('../tools/sync-android-shared');
+const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, buildQuestionCases, QUESTION_TO } = require('../tools/sync-android-shared');
+const { buildTokenCases, buildHearingCases, buildEchoCases } = require('../tools/hearing-cases');
 const { parseQuick, parseCommands } = require('../shared/quick-parse');
 const { pickChat, pickLine } = require('../shared/message-pick');
 const { contactLine, appLine } = require('../shared/pick-lines');
@@ -240,4 +241,35 @@ test('question-cases.json is up to date, and has both answers', () => {
   assert.equal(fs.readFileSync(QUESTION_TO, 'utf8'), `${JSON.stringify(buildQuestionCases(), null, 2)}\n`);
   const { cases } = JSON.parse(fs.readFileSync(QUESTION_TO, 'utf8'));
   assert.ok(cases.length >= 100 && cases.filter((c) => c.plain).length > 30 && cases.filter((c) => !c.plain).length > 30);
+});
+
+test('shared.json holds the hearing model the app downloads (shared/hearing-model.js), and the word pieces are the app\'s asset', () => {
+  const { hearingModel } = buildShared();
+  assert.deepEqual(hearingModel, require('../shared/hearing-model').HEARING_MODEL);
+  assert.match(hearingModel.sha256, /^[0-9a-f]{64}$/);
+  assert.ok(hearingModel.bytes > 1000000 && hearingModel.url.endsWith('.tar.gz'));
+  assert.deepEqual(Object.keys(hearingModel.files).sort(), ['decoder', 'encoder', 'joiner', 'tokens', 'vad']);
+  assert.ok(fs.readFileSync(WAKE_VOCAB_FROM).equals(fs.readFileSync(WAKE_VOCAB_TO)), 'wake-vocab.json is copied byte for byte (run `npm run sync:android`)');
+});
+
+test('wake-tokens-cases.json is up to date, and holds every phrase of the official-sentencepiece fixture', () => {
+  assert.equal(fs.readFileSync(WAKE_TOKENS_TO, 'utf8'), `${JSON.stringify(buildTokenCases(), null, 2)}\n`);
+  const cases = JSON.parse(fs.readFileSync(WAKE_TOKENS_TO, 'utf8'));
+  assert.ok(cases.pieces.length >= 370 && cases.pieces.some((c) => c.pieces === null) && cases.texts.some((c) => c.kept.length === 0));
+  assert.ok(cases.lines.some((c) => c.line === null) && cases.lines.some((c) => /:2 #0.08/.test(c.line)));
+});
+
+test('hearing-rules-cases.json is up to date, and covers spots, the voice history, the follow decision, goodbyes and the name at the start of a request', () => {
+  assert.equal(fs.readFileSync(HEARING_TO, 'utf8'), `${JSON.stringify(buildHearingCases(), null, 2)}\n`);
+  const cases = JSON.parse(fs.readFileSync(HEARING_TO, 'utf8'));
+  assert.deepEqual(['asks', 'follows', 'wait'], [...new Set(cases.follow.map((c) => c.answer))].sort());
+  assert.ok(cases.wakeFromSpot.some((c) => c.answer === null) && cases.wakeFromSpot.some((c) => c.answer?.afterMs === 500) && cases.wakeFromSpot.some((c) => c.answer?.afterMs === 300));
+  assert.ok(cases.stop.some((c) => c.answer) && cases.stop.some((c) => !c.answer) && cases.strip.length >= 200 && cases.remnant.length >= 20);
+  assert.ok(cases.histories.length >= 4 && cases.spotSpan.length >= 8 && cases.hallucination.some((c) => c.answer) && cases.hasLetters.some((c) => !c.answer));
+});
+
+test('prompt-echo-cases.json is up to date, and holds echoes and real requests', () => {
+  assert.equal(fs.readFileSync(ECHO_TO, 'utf8'), `${JSON.stringify(buildEchoCases(), null, 2)}\n`);
+  const cases = JSON.parse(fs.readFileSync(ECHO_TO, 'utf8'));
+  assert.ok(cases.cases.some((c) => c.answer) && cases.cases.some((c) => !c.answer) && cases.cases.length >= 30);
 });

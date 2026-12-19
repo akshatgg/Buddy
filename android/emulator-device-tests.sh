@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs the device tests (app/src/androidTest/.../device) on the running emulator, including the parts that need the host:
 # the fake incoming call (adb emu gsm), and the permissions the app must not hold (revoking kills the app, so not in a test).
+# More than one emulator running: ANDROID_SERIAL=emulator-5554 ./emulator-device-tests.sh
 # Build first: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -x checkCloudProperties
 set -e
 cd "$(dirname "$0")"
@@ -34,3 +35,6 @@ $A shell pm grant $P android.permission.READ_CALL_LOG
 
 echo "== phase 4: voice (TTS, model download + Vosk)"
 $RUN "com.akshatgg.buddy.device.DeviceVoiceTest" $R | grep -E "^OK|^FAIL|Error in|Tests run" || true
+
+echo "== phase 5: the sharper ears (the real hearing model, downloaded, on speech clips; wake latency in real time)"
+$RUN "com.akshatgg.buddy.voice.HearingEarsDeviceTest" $R | grep -E "^OK|^FAIL|Error in|Tests run" || true

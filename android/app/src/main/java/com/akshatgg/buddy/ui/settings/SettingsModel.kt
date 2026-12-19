@@ -14,6 +14,7 @@ import com.akshatgg.buddy.typing.Tag
 import com.akshatgg.buddy.ui.common.Status
 import com.akshatgg.buddy.ui.common.Tone
 import com.akshatgg.buddy.ui.common.failure
+import com.akshatgg.buddy.voice.HearingModelFile
 import com.akshatgg.buddy.voice.ModelState
 import com.akshatgg.buddy.voice.MyVoiceRules
 import com.akshatgg.buddy.voice.MyVoiceSettings
@@ -170,6 +171,8 @@ class SettingsModel(
     private val syncMemory: () -> Unit = {},
     private val lookMayBeBlocked: Boolean = false,
     private val voiceModel: VoiceModel? = null,
+    private val hearingModel: HearingModelFile? = null, // the sharper ears (4.5 MB): fetched first; Vosk is the fallback when they cannot be had
+    private val nameHeard: ((String) -> Boolean)? = null, // whether "Hey <name>" can be heard, by the engine that listens (else Vosk's model)
     private val wakeChanged: () -> Unit = {}, // the switch or the name changed: the service listens, or stops
     private val micAllowed: () -> Boolean = { true },
     private val modelMissing: () -> Set<String> = { emptySet() }, // words the model cannot hear (shared voiceModelMissing)
@@ -222,8 +225,8 @@ class SettingsModel(
             agentOn = settings.agentOn,
             learning = memory.learning,
             wakeOn = settings.wakeOn,
-            wakeNameHeard = WakeRules.nameHeard(settings.buddyName, modelMissing()),
-            wakeListening = settings.wakeOn && voiceModel?.ready() != false,
+            wakeNameHeard = heard(settings.buddyName),
+            wakeListening = settings.wakeOn && (voiceModel?.ready() != false || hearingModel?.ready() == true),
             myVoiceOn = settings.myVoiceOn,
             myVoiceLine = restingMyVoiceLine(),
             voiceName = settings.voiceName,
@@ -367,7 +370,7 @@ class SettingsModel(
         val cut = name.take(NAME_MAX)
         settings.buddyName = cut
         // Which copy applies follows the name at once (the label, Test it's words), even with the switch off.
-        current.update { it.copy(name = cut, wakeNameHeard = WakeRules.nameHeard(cut, modelMissing())) }
+        current.update { it.copy(name = cut, wakeNameHeard = heard(cut)) }
         // The phrase is looked at again once the typing stops, not at each key; an empty box is left alone (it would
         // show the default name's line while the person is still typing).
         renameCheck?.cancel()
@@ -409,6 +412,8 @@ class SettingsModel(
 
     // ---- Listen for "Hey <name>" ----
 
+    private fun heard(name: String): Boolean = nameHeard?.invoke(name) ?: WakeRules.nameHeard(name, modelMissing())
+
     private var fetching: Job? = null
     private var testing: Job? = null
     private var renameCheck: Job? = null
@@ -438,11 +443,32 @@ class SettingsModel(
         settings.wakeOn = true
         current.update { it.copy(wakeOn = true, wakeLine = null) }
         val model = voiceModel
-        if (model == null || model.ready()) return checkWake()
+        val sharper = hearingModel
+        if (sharper?.ready() == true) { // the sharper ears listen; Vosk (the yes/no answers) comes in the background
+            model?.takeIf { !it.ready() }?.fetchInBackground()
+            return checkWake()
+        }
+        if (sharper == null && (model == null || model.ready())) return checkWake()
         current.update { it.copy(wakeLine = Status(VoiceWords.WakeLines.GETTING_EARS)) }
         fetching?.cancel()
         fetching = scope.launch {
             try {
+                if (sharper != null) {
+                    val got = try {
+                        sharper.fetch()
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false // Vosk listens instead, when it can be had
+                    }
+                    if (got) {
+                        model?.takeIf { !it.ready() }?.fetchInBackground()
+                        if (settings.wakeOn) checkWake()
+                        return@launch
+                    }
+                }
+                if (model == null) throw IllegalStateException("no ears")
                 model.fetch()
                 if (settings.wakeOn) checkWake()
             } catch (e: CancellationException) {
@@ -459,7 +485,7 @@ class SettingsModel(
      * "Hey <name>"; a name it cannot hear is only a hint under the switch.
      */
     private fun checkWake() {
-        current.update { it.copy(wakeNameHeard = WakeRules.nameHeard(settings.buddyName, modelMissing()), wakeListening = true, wakeLine = null) }
+        current.update { it.copy(wakeNameHeard = heard(settings.buddyName), wakeListening = true, wakeLine = null) }
         wakeChanged()
     }
 

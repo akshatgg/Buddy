@@ -46,7 +46,6 @@ import com.akshatgg.buddy.ui.panel.HandsFreeChatActivity
 import com.akshatgg.buddy.ui.panel.PanelActivity
 import com.akshatgg.buddy.voice.MyVoiceRules
 import com.akshatgg.buddy.voice.VoiceWords
-import com.akshatgg.buddy.voice.WakeRules
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -358,7 +357,7 @@ class BubbleService : LifecycleService() {
     }
 
     /** Whether "Hey <name>" wakes it too, besides "Hey Buddy" (the notification's words). */
-    private fun nameHeard() = WakeRules.nameHeard(settings.buddyName, AppGraph.instance.shared.voiceModelMissing)
+    private fun nameHeard() = AppGraph.instance.nameHeard(settings.buddyName)
 
     private fun micAllowed() = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 

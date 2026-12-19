@@ -1,6 +1,5 @@
 package com.akshatgg.buddy.voice
 
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -54,6 +53,8 @@ class WakeListener(
         const val PAUSED_MS = 1_000L
         const val AFTER_YES_MS = 250L // quiet after "Yes?", so its tail is not heard
     }
+
+    private val taker = RequestTaker(early, mayEarly)
 
     /** Listens until cancelled: each wake gives Woke, then (unless testOnly) Request with the WAV of what followed. */
     suspend fun run(on: suspend (WakeEvent) -> Unit) {
@@ -110,7 +111,7 @@ class WakeListener(
                     delay(AFTER_YES_MS)
                     val m = mic()
                     val taken = try {
-                        if (m.start()) takeRequest(m, chunk, PcmKeeper(KEEP_SAMPLES), 0L, 0L) else null
+                        if (m.start()) taker.take(m, chunk, PcmKeeper(KEEP_SAMPLES), 0L, 0L) else null
                     } finally {
                         runCatching { m.stop() }
                     }
@@ -119,53 +120,13 @@ class WakeListener(
                     continue
                 }
                 val from = (spotterStart + (wake.endSec * Wav.RATE).toLong()).coerceIn(maxOf(0L, total - KEEP_SAMPLES), total)
-                val taken = takeRequest(live, chunk, kept, from, total)
+                val taken = taker.take(live, chunk, kept, from, total)
                 total = taken.total
                 release()
                 on(WakeEvent.Request(taken.wav, taken.words))
             }
         } finally {
             release()
-        }
-    }
-
-    private class Taken(val wav: ByteArray?, val words: String?, val total: Long)
-
-    /**
-     * The request from `from` on: what is kept is judged first, then the microphone, until quiet. When a voice was heard,
-     * the early words (if there are any and only quiet came after them) come as `words` with no recording.
-     */
-    private suspend fun takeRequest(mic: PcmSource, chunk: ShortArray, kept: PcmKeeper, from: Long, now: Long): Taken = coroutineScope {
-        var total = now
-        val end = SpeechEnd(VoiceWords.REQUEST_QUIET_MS, VoiceWords.REQUEST_NOTHING_MS, VoiceWords.REQUEST_MAX_MS)
-        val writer = early?.let { write ->
-            Early(this, snapshot = { if (mayEarly()) Wav.of(kept.from(from)) else null }, transcribe = write)
-        }
-        try {
-            var state = End.LISTEN
-            val old = kept.from(from)
-            var i = 0
-            while (i < old.size && state == End.LISTEN) {
-                val len = minOf(CHUNK, old.size - i)
-                val level = levelOf(old.copyOfRange(i, i + len), len)
-                writer?.feed(level.toDouble(), (i + len) / 16L)
-                state = end.feed(level, (i + len) / 16L)
-                i += len
-            }
-            while (state == End.LISTEN && currentCoroutineContext().isActive) {
-                val n = mic.read(chunk)
-                if (n <= 0) break
-                total += n
-                kept.add(chunk, n)
-                val level = levelOf(chunk, n)
-                writer?.feed(level.toDouble(), (total - from) / 16)
-                state = end.feed(level, (total - from) / 16)
-            }
-            if (!end.heardVoice) return@coroutineScope Taken(null, null, total)
-            val words = writer?.take()
-            Taken(if (words == null) Wav.of(kept.from(from)) else null, words, total)
-        } finally {
-            writer?.cancel()
         }
     }
 }

@@ -80,6 +80,10 @@ import com.akshatgg.buddy.notify.NotifReader
 import com.akshatgg.buddy.ui.panel.PanelHands
 import com.akshatgg.buddy.ui.panel.PanelModel
 import com.akshatgg.buddy.voice.HandsFree
+import com.akshatgg.buddy.voice.HearingHealth
+import com.akshatgg.buddy.voice.HearingModelFile
+import com.akshatgg.buddy.voice.WakeTokens
+import com.akshatgg.buddy.voice.WakeVocab
 import com.akshatgg.buddy.voice.SpokenChat
 import com.akshatgg.buddy.voice.WakeRules
 import com.akshatgg.buddy.quick.PhoneQuickDevice
@@ -192,6 +196,16 @@ class AppGraph(
     }
     /** Buddy's ears (voice/VoiceModel.kt): the Vosk model, downloaded from Buddy's release the first time it is needed. */
     val voiceModel: VoiceModel by lazy { VoiceModel(File(appContext.filesDir, "voice-model"), shared.voiceModel, ApkInstaller::download, scope) }
+    /** Buddy's sharper ears (voice/HearingModelFile.kt): the 4.5 MB keyword model and voice detector, downloaded when the wake switch is turned on. */
+    val hearingModel: HearingModelFile by lazy { HearingModelFile(File(appContext.filesDir, "voice-model"), shared.hearingModel, ApkInstaller::download, scope) }
+    /** The word pieces of the keyword model, so that any name can be a wake word (voice/WakeTokens.kt). */
+    val wakeVocab: WakeVocab by lazy { WakeVocab.parse(appContext.assets.open("wake-vocab.json").bufferedReader().use { it.readText() }) }
+    /** Whether the sharper ears are the ones that listen: their model is there and they have not broken twice in a minute. */
+    val hearingHealth = HearingHealth()
+    fun sharperEars(): Boolean = hearingModel.ready() && !hearingHealth.gaveUp
+    /** Whether "Hey <name>" can be heard besides "Hey Buddy", by the engine that listens (the sharper ears hear any name their pieces can write). */
+    fun nameHeard(name: String): Boolean =
+        if (sharperEars()) runCatching { WakeTokens.nameHeard(name, wakeVocab) }.getOrDefault(false) else WakeRules.nameHeard(name, shared.voiceModelMissing)
     val router = Router(account, cloud, settings, secrets, providers, prompts, shared.agent)
     val keySaver = KeySaver(settings, secrets, providers)
     val memory = Memory(kv, MemorySync(shared))
@@ -314,7 +328,7 @@ class AppGraph(
             override fun sendSpoken(text: String) = model.sendSpoken(text)
             override val busy: Boolean get() = model.state.value.busy
         }
-        HandsFree(chat, talkBack, { audio, mime -> cloud.transcribe(audio, mime) }, { settings.buddyName }, BubbleBus::say, { WakeRules.nameHeard(settings.buddyName, shared.voiceModelMissing) })
+        HandsFree(chat, talkBack, { audio, mime -> cloud.transcribe(audio, mime) }, { settings.buddyName }, BubbleBus::say, { nameHeard(settings.buddyName) })
     }
 
     /** How the panel and the Fix sheet ask the AI: through the router, unless a test answers instead. */

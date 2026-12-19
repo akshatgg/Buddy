@@ -28,6 +28,12 @@ const VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', '
 const MY_VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'my-voice-cases.json');
 const AGENT_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'agent-cases.json');
 const EARLY_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'early-cases.json');
+const { buildTokenCases, buildHearingCases, buildEchoCases } = require('./hearing-cases');
+const WAKE_VOCAB_FROM = path.join(ROOT, 'shared', 'wake-vocab.json');
+const WAKE_VOCAB_TO = path.join(ROOT, 'android', 'app', 'src', 'main', 'assets', 'wake-vocab.json');
+const WAKE_TOKENS_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'wake-tokens-cases.json');
+const HEARING_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'hearing-rules-cases.json');
+const ECHO_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'prompt-echo-cases.json');
 const earlyJs = require('../src/renderer/panel/voice-early');
 const timingJs = require('../src/renderer/panel/voice-timing');
 const QUESTION_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'question-cases.json');
@@ -293,6 +299,8 @@ function buildShared() {
   return {
     voiceModel: require('../shared/voice-model').VOICE_MODEL,
     speakerModel: myVoice.SPEAKER_MODEL,
+    // Buddy's sharper ears (shared/hearing-model.js): the one .tar.gz Android downloads when the wake switch is on.
+    hearingModel: require('../shared/hearing-model').HEARING_MODEL,
     note: 'Made by tools/sync-android-shared.js from shared/. Do not edit: run npm run sync:android.',
     maxTokens: prompts.MAX_TOKENS,
     limits: LIMITS,
@@ -610,15 +618,19 @@ function buildQuestionCases() {
 async function main() {
   const agentCases = await buildAgentCases();
   const earlyCases = await buildEarlyCases();
-  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()], [QUESTION_TO, buildQuestionCases()], [AGENT_TO, agentCases], [EARLY_TO, earlyCases]]) {
+  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()], [QUESTION_TO, buildQuestionCases()], [AGENT_TO, agentCases], [EARLY_TO, earlyCases],
+    [WAKE_TOKENS_TO, buildTokenCases()], [HEARING_TO, buildHearingCases()], [ECHO_TO, buildEchoCases()]]) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, `${JSON.stringify(made, null, 2)}\n`);
     console.log(`wrote ${path.relative(ROOT, to)}`);
   }
+  // The word pieces of the keyword model, as the app reads them (WakeTokens.kt), byte for byte.
+  fs.copyFileSync(WAKE_VOCAB_FROM, WAKE_VOCAB_TO);
+  console.log(`wrote ${path.relative(ROOT, WAKE_VOCAB_TO)}`);
 }
 
 if (require.main === module) {
   main().catch((err) => { console.error(err); process.exitCode = 1; });
 }
 
-module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases, QUESTION_TO, buildQuestionCases, AGENT_TO, EARLY_TO, buildAgentBlock, buildAgentCases, buildEarlyCases };
+module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases, QUESTION_TO, buildQuestionCases, AGENT_TO, EARLY_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, buildAgentBlock, buildAgentCases, buildEarlyCases };

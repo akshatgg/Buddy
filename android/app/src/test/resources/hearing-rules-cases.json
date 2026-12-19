@@ -1,0 +1,6815 @@
+{
+  "note": "Made by tools/sync-android-shared.js from shared/hearing-rules.js. Do not edit: run npm run sync:android.",
+  "numbers": {
+    "wakeKws": {
+      "threshold": 0.1,
+      "score": 2.5,
+      "trailingBlanks": 1,
+      "maxActivePaths": 4
+    },
+    "wakeQuietBeforeMs": 500,
+    "nameConfirmMs": 128,
+    "followWindowMs": 700,
+    "followAfterMs": 300,
+    "followAfterAsrMs": 500,
+    "vad": {
+      "threshold": 0.5,
+      "minSilence": 0.064,
+      "minSpeech": 0.1,
+      "window": 512
+    },
+    "samplesPerMs": 16,
+    "spotLagMs": 250,
+    "spotLeadMs": 150,
+    "follow": {
+      "windowMs": 120000,
+      "quietMs": 2000,
+      "nothingMs": 1500,
+      "maxMs": 30000,
+      "voiceClipMs": 1500,
+      "preRollMs": 300,
+      "wakeWithinMs": 1800,
+      "settleMs": 1200,
+      "completeQuietMs": 1000,
+      "minSpeechMs": 600,
+      "startPadMs": 150
+    }
+  },
+  "spotPhrases": [
+    {
+      "name": "Max",
+      "phrases": [
+        "hey max",
+        "max",
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "Buddy",
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "Zoë María",
+      "phrases": [
+        "hey zoe maria",
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "Hey Max",
+      "phrases": [
+        "hey max",
+        "max",
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "",
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "Rahul",
+      "phrases": [
+        "hey rahul",
+        "rahul",
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "Hey Hey Max",
+      "phrases": [
+        "hey max",
+        "max",
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "R2D2",
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "Aarav Priya",
+      "phrases": [
+        "hey aarav priya",
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "  Mr.  Rahul  Kumar Singh ",
+      "phrases": [
+        "hey mr rahul kumar",
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "Xyzzy",
+      "phrases": [
+        "hey xyzzy",
+        "xyzzy",
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "Hey",
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "Hey Buddy",
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "123",
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ]
+    },
+    {
+      "name": "Anaya Devi Rao Singh",
+      "phrases": [
+        "hey anaya devi rao",
+        "hey buddy",
+        "buddy"
+      ]
+    }
+  ],
+  "wakeFromSpot": [
+    {
+      "spot": {
+        "keyword": "hey_buddy",
+        "startSample": 20000,
+        "endSample": 30000
+      },
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ],
+      "answer": {
+        "phrase": "hey buddy",
+        "fromSample": 30000,
+        "phraseFrom": 20000,
+        "phraseTo": 30000,
+        "afterMs": 300
+      }
+    },
+    {
+      "spot": {
+        "keyword": "hey_max",
+        "startSample": 0,
+        "endSample": 1
+      },
+      "phrases": [
+        "hey buddy"
+      ],
+      "answer": null
+    },
+    {
+      "spot": {
+        "keyword": "",
+        "startSample": 0,
+        "endSample": 1
+      },
+      "phrases": [
+        "hey buddy"
+      ],
+      "answer": null
+    },
+    {
+      "spot": {
+        "keyword": "max",
+        "startSample": 40000,
+        "endSample": 46000
+      },
+      "phrases": [
+        "max"
+      ],
+      "answer": null
+    },
+    {
+      "spot": {
+        "keyword": "max",
+        "startSample": 40000,
+        "endSample": 46000,
+        "via": "kws"
+      },
+      "phrases": [
+        "max"
+      ],
+      "answer": null
+    },
+    {
+      "spot": {
+        "keyword": "max",
+        "startSample": 40000,
+        "endSample": 46000,
+        "via": "asr"
+      },
+      "phrases": [
+        "max",
+        "hey max"
+      ],
+      "answer": {
+        "phrase": "max",
+        "fromSample": 46000,
+        "phraseFrom": 40000,
+        "phraseTo": 46000,
+        "afterMs": 500
+      }
+    },
+    {
+      "spot": {
+        "keyword": "hey_max",
+        "startSample": 1,
+        "endSample": 9
+      },
+      "phrases": [
+        "max",
+        "hey max"
+      ],
+      "answer": {
+        "phrase": "hey max",
+        "fromSample": 9,
+        "phraseFrom": 1,
+        "phraseTo": 9,
+        "afterMs": 300
+      }
+    },
+    {
+      "spot": {
+        "keyword": "hey_buddy",
+        "startSample": 5,
+        "endSample": 9,
+        "via": "asr"
+      },
+      "phrases": [
+        "hey buddy"
+      ],
+      "answer": {
+        "phrase": "hey buddy",
+        "fromSample": 9,
+        "phraseFrom": 5,
+        "phraseTo": 9,
+        "afterMs": 500
+      }
+    },
+    {
+      "spot": {
+        "keyword": "hey_zoe_maria",
+        "startSample": 5,
+        "endSample": 9
+      },
+      "phrases": [
+        "hey Zoe Maria",
+        "hey buddy"
+      ],
+      "answer": {
+        "phrase": "hey Zoe Maria",
+        "fromSample": 9,
+        "phraseFrom": 5,
+        "phraseTo": 9,
+        "afterMs": 300
+      }
+    },
+    {
+      "spot": {
+        "keyword": "buddy",
+        "startSample": 100,
+        "endSample": 900,
+        "via": "asr"
+      },
+      "phrases": [
+        "hey buddy",
+        "buddy"
+      ],
+      "answer": {
+        "phrase": "buddy",
+        "fromSample": 900,
+        "phraseFrom": 100,
+        "phraseTo": 900,
+        "afterMs": 500
+      }
+    },
+    {
+      "spot": null,
+      "phrases": [
+        "hey buddy"
+      ],
+      "answer": null
+    },
+    {
+      "spot": {
+        "keyword": "hey_buddy",
+        "startSample": 1,
+        "endSample": 2
+      },
+      "phrases": [],
+      "answer": null
+    }
+  ],
+  "labels": [
+    {
+      "label": "hey buddy",
+      "phrases": [
+        "buddy",
+        "hey buddy"
+      ],
+      "answer": null
+    },
+    {
+      "label": "hey_buddy",
+      "phrases": [
+        "buddy",
+        "hey buddy"
+      ],
+      "answer": "hey buddy"
+    },
+    {
+      "label": "hey_max",
+      "phrases": [
+        "buddy",
+        "hey buddy"
+      ],
+      "answer": null
+    },
+    {
+      "label": "buddy",
+      "phrases": [
+        "Buddy"
+      ],
+      "answer": "Buddy"
+    },
+    {
+      "label": "",
+      "phrases": [
+        "hey buddy"
+      ],
+      "answer": null
+    }
+  ],
+  "histories": [
+    {
+      "label": "three windows",
+      "maxSamples": 16000,
+      "windows": [
+        {
+          "from": 0,
+          "to": 512,
+          "speech": false
+        },
+        {
+          "from": 512,
+          "to": 1024,
+          "speech": true
+        },
+        {
+          "from": 1024,
+          "to": 1536,
+          "speech": false
+        }
+      ],
+      "end": 1536,
+      "size": 3,
+      "speechIn": [
+        {
+          "from": 0,
+          "to": 512,
+          "answer": false
+        },
+        {
+          "from": 0,
+          "to": 513,
+          "answer": true
+        },
+        {
+          "from": 1024,
+          "to": 2000,
+          "answer": false
+        },
+        {
+          "from": 0,
+          "to": 100000,
+          "answer": true
+        },
+        {
+          "from": 1536,
+          "to": 1600,
+          "answer": false
+        }
+      ],
+      "speechSince": [
+        {
+          "sample": 0,
+          "answer": true
+        },
+        {
+          "sample": 512,
+          "answer": true
+        },
+        {
+          "sample": 1024,
+          "answer": false
+        },
+        {
+          "sample": 1536,
+          "answer": false
+        },
+        {
+          "sample": 5000,
+          "answer": false
+        }
+      ],
+      "onset": [
+        {
+          "sample": 0,
+          "answer": 512
+        },
+        {
+          "sample": 512,
+          "answer": 512
+        },
+        {
+          "sample": 1024,
+          "answer": null
+        },
+        {
+          "sample": 1536,
+          "answer": null
+        },
+        {
+          "sample": 5000,
+          "answer": null
+        }
+      ],
+      "windowsSince": [
+        {
+          "sample": 0,
+          "answer": [
+            {
+              "from": 0,
+              "to": 512,
+              "speech": false
+            },
+            {
+              "from": 512,
+              "to": 1024,
+              "speech": true
+            },
+            {
+              "from": 1024,
+              "to": 1536,
+              "speech": false
+            }
+          ]
+        },
+        {
+          "sample": 512,
+          "answer": [
+            {
+              "from": 512,
+              "to": 1024,
+              "speech": true
+            },
+            {
+              "from": 1024,
+              "to": 1536,
+              "speech": false
+            }
+          ]
+        },
+        {
+          "sample": 1024,
+          "answer": [
+            {
+              "from": 1024,
+              "to": 1536,
+              "speech": false
+            }
+          ]
+        },
+        {
+          "sample": 1536,
+          "answer": []
+        },
+        {
+          "sample": 5000,
+          "answer": []
+        }
+      ]
+    },
+    {
+      "label": "old windows are dropped",
+      "maxSamples": 2048,
+      "windows": [
+        {
+          "from": 0,
+          "to": 512,
+          "speech": true
+        },
+        {
+          "from": 512,
+          "to": 1024,
+          "speech": false
+        },
+        {
+          "from": 1024,
+          "to": 1536,
+          "speech": false
+        },
+        {
+          "from": 1536,
+          "to": 2048,
+          "speech": false
+        },
+        {
+          "from": 2048,
+          "to": 2560,
+          "speech": false
+        },
+        {
+          "from": 2560,
+          "to": 3072,
+          "speech": false
+        },
+        {
+          "from": 3072,
+          "to": 3584,
+          "speech": false
+        },
+        {
+          "from": 3584,
+          "to": 4096,
+          "speech": false
+        },
+        {
+          "from": 4096,
+          "to": 4608,
+          "speech": false
+        },
+        {
+          "from": 4608,
+          "to": 5120,
+          "speech": false
+        },
+        {
+          "from": 5120,
+          "to": 5632,
+          "speech": false
+        },
+        {
+          "from": 5632,
+          "to": 6144,
+          "speech": false
+        },
+        {
+          "from": 6144,
+          "to": 6656,
+          "speech": false
+        },
+        {
+          "from": 6656,
+          "to": 7168,
+          "speech": false
+        },
+        {
+          "from": 7168,
+          "to": 7680,
+          "speech": false
+        },
+        {
+          "from": 7680,
+          "to": 8192,
+          "speech": false
+        },
+        {
+          "from": 8192,
+          "to": 8704,
+          "speech": false
+        },
+        {
+          "from": 8704,
+          "to": 9216,
+          "speech": false
+        },
+        {
+          "from": 9216,
+          "to": 9728,
+          "speech": false
+        },
+        {
+          "from": 9728,
+          "to": 10240,
+          "speech": false
+        }
+      ],
+      "end": 10240,
+      "size": 5,
+      "speechIn": [
+        {
+          "from": 0,
+          "to": 512,
+          "answer": false
+        },
+        {
+          "from": 0,
+          "to": 20000,
+          "answer": false
+        },
+        {
+          "from": 9000,
+          "to": 10240,
+          "answer": false
+        }
+      ],
+      "speechSince": [
+        {
+          "sample": 0,
+          "answer": false
+        },
+        {
+          "sample": 4096,
+          "answer": false
+        },
+        {
+          "sample": 9000,
+          "answer": false
+        },
+        {
+          "sample": 10000,
+          "answer": false
+        }
+      ],
+      "onset": [
+        {
+          "sample": 0,
+          "answer": null
+        },
+        {
+          "sample": 4096,
+          "answer": null
+        },
+        {
+          "sample": 9000,
+          "answer": null
+        },
+        {
+          "sample": 10000,
+          "answer": null
+        }
+      ],
+      "windowsSince": [
+        {
+          "sample": 0,
+          "answer": [
+            {
+              "from": 7680,
+              "to": 8192,
+              "speech": false
+            },
+            {
+              "from": 8192,
+              "to": 8704,
+              "speech": false
+            },
+            {
+              "from": 8704,
+              "to": 9216,
+              "speech": false
+            },
+            {
+              "from": 9216,
+              "to": 9728,
+              "speech": false
+            },
+            {
+              "from": 9728,
+              "to": 10240,
+              "speech": false
+            }
+          ]
+        },
+        {
+          "sample": 4096,
+          "answer": [
+            {
+              "from": 7680,
+              "to": 8192,
+              "speech": false
+            },
+            {
+              "from": 8192,
+              "to": 8704,
+              "speech": false
+            },
+            {
+              "from": 8704,
+              "to": 9216,
+              "speech": false
+            },
+            {
+              "from": 9216,
+              "to": 9728,
+              "speech": false
+            },
+            {
+              "from": 9728,
+              "to": 10240,
+              "speech": false
+            }
+          ]
+        },
+        {
+          "sample": 9000,
+          "answer": [
+            {
+              "from": 8704,
+              "to": 9216,
+              "speech": false
+            },
+            {
+              "from": 9216,
+              "to": 9728,
+              "speech": false
+            },
+            {
+              "from": 9728,
+              "to": 10240,
+              "speech": false
+            }
+          ]
+        },
+        {
+          "sample": 10000,
+          "answer": [
+            {
+              "from": 9728,
+              "to": 10240,
+              "speech": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "where voice begins",
+      "maxSamples": 160000,
+      "windows": [
+        {
+          "from": 0,
+          "to": 512,
+          "speech": true
+        },
+        {
+          "from": 512,
+          "to": 1024,
+          "speech": true
+        },
+        {
+          "from": 1024,
+          "to": 1536,
+          "speech": true
+        },
+        {
+          "from": 1536,
+          "to": 2048,
+          "speech": true
+        },
+        {
+          "from": 2048,
+          "to": 2560,
+          "speech": true
+        },
+        {
+          "from": 2560,
+          "to": 3072,
+          "speech": true
+        },
+        {
+          "from": 3072,
+          "to": 3584,
+          "speech": true
+        },
+        {
+          "from": 3584,
+          "to": 4096,
+          "speech": true
+        },
+        {
+          "from": 4096,
+          "to": 4608,
+          "speech": true
+        },
+        {
+          "from": 4608,
+          "to": 5120,
+          "speech": true
+        },
+        {
+          "from": 4800,
+          "to": 5312,
+          "speech": false
+        },
+        {
+          "from": 5312,
+          "to": 5824,
+          "speech": false
+        },
+        {
+          "from": 5824,
+          "to": 6336,
+          "speech": false
+        },
+        {
+          "from": 6336,
+          "to": 6848,
+          "speech": false
+        },
+        {
+          "from": 6848,
+          "to": 7360,
+          "speech": false
+        },
+        {
+          "from": 7360,
+          "to": 7872,
+          "speech": false
+        },
+        {
+          "from": 7872,
+          "to": 8384,
+          "speech": false
+        },
+        {
+          "from": 8384,
+          "to": 8896,
+          "speech": false
+        },
+        {
+          "from": 8896,
+          "to": 9408,
+          "speech": false
+        },
+        {
+          "from": 9408,
+          "to": 9920,
+          "speech": false
+        },
+        {
+          "from": 9920,
+          "to": 10432,
+          "speech": false
+        },
+        {
+          "from": 10432,
+          "to": 10944,
+          "speech": false
+        },
+        {
+          "from": 10944,
+          "to": 11456,
+          "speech": false
+        },
+        {
+          "from": 11456,
+          "to": 11968,
+          "speech": false
+        },
+        {
+          "from": 11968,
+          "to": 12480,
+          "speech": false
+        },
+        {
+          "from": 12480,
+          "to": 12992,
+          "speech": false
+        },
+        {
+          "from": 12800,
+          "to": 13312,
+          "speech": true
+        },
+        {
+          "from": 13312,
+          "to": 13824,
+          "speech": true
+        },
+        {
+          "from": 13824,
+          "to": 14336,
+          "speech": true
+        },
+        {
+          "from": 14336,
+          "to": 14848,
+          "speech": true
+        },
+        {
+          "from": 14848,
+          "to": 15360,
+          "speech": true
+        },
+        {
+          "from": 15360,
+          "to": 15872,
+          "speech": true
+        },
+        {
+          "from": 15872,
+          "to": 16384,
+          "speech": true
+        }
+      ],
+      "end": 16384,
+      "size": 33,
+      "speechIn": [
+        {
+          "from": 0,
+          "to": 100,
+          "answer": true
+        },
+        {
+          "from": 4800,
+          "to": 12800,
+          "answer": true
+        }
+      ],
+      "speechSince": [
+        {
+          "sample": 0,
+          "answer": true
+        },
+        {
+          "sample": 6400,
+          "answer": true
+        },
+        {
+          "sample": 14400,
+          "answer": true
+        },
+        {
+          "sample": 17600,
+          "answer": false
+        },
+        {
+          "sample": 4800,
+          "answer": true
+        }
+      ],
+      "onset": [
+        {
+          "sample": 0,
+          "answer": 0
+        },
+        {
+          "sample": 6400,
+          "answer": 12800
+        },
+        {
+          "sample": 14400,
+          "answer": 14400
+        },
+        {
+          "sample": 17600,
+          "answer": null
+        },
+        {
+          "sample": 4800,
+          "answer": 4800
+        }
+      ],
+      "windowsSince": [
+        {
+          "sample": 0,
+          "answer": [
+            {
+              "from": 0,
+              "to": 512,
+              "speech": true
+            },
+            {
+              "from": 512,
+              "to": 1024,
+              "speech": true
+            },
+            {
+              "from": 1024,
+              "to": 1536,
+              "speech": true
+            },
+            {
+              "from": 1536,
+              "to": 2048,
+              "speech": true
+            },
+            {
+              "from": 2048,
+              "to": 2560,
+              "speech": true
+            },
+            {
+              "from": 2560,
+              "to": 3072,
+              "speech": true
+            },
+            {
+              "from": 3072,
+              "to": 3584,
+              "speech": true
+            },
+            {
+              "from": 3584,
+              "to": 4096,
+              "speech": true
+            },
+            {
+              "from": 4096,
+              "to": 4608,
+              "speech": true
+            },
+            {
+              "from": 4608,
+              "to": 5120,
+              "speech": true
+            },
+            {
+              "from": 4800,
+              "to": 5312,
+              "speech": false
+            },
+            {
+              "from": 5312,
+              "to": 5824,
+              "speech": false
+            },
+            {
+              "from": 5824,
+              "to": 6336,
+              "speech": false
+            },
+            {
+              "from": 6336,
+              "to": 6848,
+              "speech": false
+            },
+            {
+              "from": 6848,
+              "to": 7360,
+              "speech": false
+            },
+            {
+              "from": 7360,
+              "to": 7872,
+              "speech": false
+            },
+            {
+              "from": 7872,
+              "to": 8384,
+              "speech": false
+            },
+            {
+              "from": 8384,
+              "to": 8896,
+              "speech": false
+            },
+            {
+              "from": 8896,
+              "to": 9408,
+              "speech": false
+            },
+            {
+              "from": 9408,
+              "to": 9920,
+              "speech": false
+            },
+            {
+              "from": 9920,
+              "to": 10432,
+              "speech": false
+            },
+            {
+              "from": 10432,
+              "to": 10944,
+              "speech": false
+            },
+            {
+              "from": 10944,
+              "to": 11456,
+              "speech": false
+            },
+            {
+              "from": 11456,
+              "to": 11968,
+              "speech": false
+            },
+            {
+              "from": 11968,
+              "to": 12480,
+              "speech": false
+            },
+            {
+              "from": 12480,
+              "to": 12992,
+              "speech": false
+            },
+            {
+              "from": 12800,
+              "to": 13312,
+              "speech": true
+            },
+            {
+              "from": 13312,
+              "to": 13824,
+              "speech": true
+            },
+            {
+              "from": 13824,
+              "to": 14336,
+              "speech": true
+            },
+            {
+              "from": 14336,
+              "to": 14848,
+              "speech": true
+            },
+            {
+              "from": 14848,
+              "to": 15360,
+              "speech": true
+            },
+            {
+              "from": 15360,
+              "to": 15872,
+              "speech": true
+            },
+            {
+              "from": 15872,
+              "to": 16384,
+              "speech": true
+            }
+          ]
+        },
+        {
+          "sample": 6400,
+          "answer": [
+            {
+              "from": 6336,
+              "to": 6848,
+              "speech": false
+            },
+            {
+              "from": 6848,
+              "to": 7360,
+              "speech": false
+            },
+            {
+              "from": 7360,
+              "to": 7872,
+              "speech": false
+            },
+            {
+              "from": 7872,
+              "to": 8384,
+              "speech": false
+            },
+            {
+              "from": 8384,
+              "to": 8896,
+              "speech": false
+            },
+            {
+              "from": 8896,
+              "to": 9408,
+              "speech": false
+            },
+            {
+              "from": 9408,
+              "to": 9920,
+              "speech": false
+            },
+            {
+              "from": 9920,
+              "to": 10432,
+              "speech": false
+            },
+            {
+              "from": 10432,
+              "to": 10944,
+              "speech": false
+            },
+            {
+              "from": 10944,
+              "to": 11456,
+              "speech": false
+            },
+            {
+              "from": 11456,
+              "to": 11968,
+              "speech": false
+            },
+            {
+              "from": 11968,
+              "to": 12480,
+              "speech": false
+            },
+            {
+              "from": 12480,
+              "to": 12992,
+              "speech": false
+            },
+            {
+              "from": 12800,
+              "to": 13312,
+              "speech": true
+            },
+            {
+              "from": 13312,
+              "to": 13824,
+              "speech": true
+            },
+            {
+              "from": 13824,
+              "to": 14336,
+              "speech": true
+            },
+            {
+              "from": 14336,
+              "to": 14848,
+              "speech": true
+            },
+            {
+              "from": 14848,
+              "to": 15360,
+              "speech": true
+            },
+            {
+              "from": 15360,
+              "to": 15872,
+              "speech": true
+            },
+            {
+              "from": 15872,
+              "to": 16384,
+              "speech": true
+            }
+          ]
+        },
+        {
+          "sample": 14400,
+          "answer": [
+            {
+              "from": 14336,
+              "to": 14848,
+              "speech": true
+            },
+            {
+              "from": 14848,
+              "to": 15360,
+              "speech": true
+            },
+            {
+              "from": 15360,
+              "to": 15872,
+              "speech": true
+            },
+            {
+              "from": 15872,
+              "to": 16384,
+              "speech": true
+            }
+          ]
+        },
+        {
+          "sample": 17600,
+          "answer": []
+        },
+        {
+          "sample": 4800,
+          "answer": [
+            {
+              "from": 4608,
+              "to": 5120,
+              "speech": true
+            },
+            {
+              "from": 4800,
+              "to": 5312,
+              "speech": false
+            },
+            {
+              "from": 5312,
+              "to": 5824,
+              "speech": false
+            },
+            {
+              "from": 5824,
+              "to": 6336,
+              "speech": false
+            },
+            {
+              "from": 6336,
+              "to": 6848,
+              "speech": false
+            },
+            {
+              "from": 6848,
+              "to": 7360,
+              "speech": false
+            },
+            {
+              "from": 7360,
+              "to": 7872,
+              "speech": false
+            },
+            {
+              "from": 7872,
+              "to": 8384,
+              "speech": false
+            },
+            {
+              "from": 8384,
+              "to": 8896,
+              "speech": false
+            },
+            {
+              "from": 8896,
+              "to": 9408,
+              "speech": false
+            },
+            {
+              "from": 9408,
+              "to": 9920,
+              "speech": false
+            },
+            {
+              "from": 9920,
+              "to": 10432,
+              "speech": false
+            },
+            {
+              "from": 10432,
+              "to": 10944,
+              "speech": false
+            },
+            {
+              "from": 10944,
+              "to": 11456,
+              "speech": false
+            },
+            {
+              "from": 11456,
+              "to": 11968,
+              "speech": false
+            },
+            {
+              "from": 11968,
+              "to": 12480,
+              "speech": false
+            },
+            {
+              "from": 12480,
+              "to": 12992,
+              "speech": false
+            },
+            {
+              "from": 12800,
+              "to": 13312,
+              "speech": true
+            },
+            {
+              "from": 13312,
+              "to": 13824,
+              "speech": true
+            },
+            {
+              "from": 13824,
+              "to": 14336,
+              "speech": true
+            },
+            {
+              "from": 14336,
+              "to": 14848,
+              "speech": true
+            },
+            {
+              "from": 14848,
+              "to": 15360,
+              "speech": true
+            },
+            {
+              "from": 15360,
+              "to": 15872,
+              "speech": true
+            },
+            {
+              "from": 15872,
+              "to": 16384,
+              "speech": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "nothing added",
+      "maxSamples": 16000,
+      "windows": [],
+      "end": 0,
+      "size": 0,
+      "speechIn": [
+        {
+          "from": 0,
+          "to": 100,
+          "answer": false
+        }
+      ],
+      "speechSince": [
+        {
+          "sample": 0,
+          "answer": false
+        }
+      ],
+      "onset": [
+        {
+          "sample": 0,
+          "answer": null
+        }
+      ],
+      "windowsSince": [
+        {
+          "sample": 0,
+          "answer": []
+        }
+      ]
+    }
+  ],
+  "follow": [
+    {
+      "label": "speech 400 ms after the phrase",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36400,
+          "to": 36912,
+          "speech": true
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 38000,
+      "afterMs": null,
+      "answer": "follows"
+    },
+    {
+      "label": "speech 400 ms after the phrase",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36400,
+          "to": 36912,
+          "speech": true
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 38000,
+      "afterMs": 500,
+      "answer": "wait"
+    },
+    {
+      "label": "speech 400 ms after the phrase",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36400,
+          "to": 36912,
+          "speech": true
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 38000,
+      "afterMs": 100,
+      "answer": "follows"
+    },
+    {
+      "label": "only the phrase tail (200 ms of voice), then quiet",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": true
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": true
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": true
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": true
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": true
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": true
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": true
+        },
+        {
+          "from": 33200,
+          "to": 33712,
+          "speech": false
+        },
+        {
+          "from": 33712,
+          "to": 34224,
+          "speech": false
+        },
+        {
+          "from": 34224,
+          "to": 34736,
+          "speech": false
+        },
+        {
+          "from": 34736,
+          "to": 35248,
+          "speech": false
+        },
+        {
+          "from": 35248,
+          "to": 35760,
+          "speech": false
+        },
+        {
+          "from": 35760,
+          "to": 36272,
+          "speech": false
+        },
+        {
+          "from": 36272,
+          "to": 36784,
+          "speech": false
+        },
+        {
+          "from": 36784,
+          "to": 37296,
+          "speech": false
+        },
+        {
+          "from": 37296,
+          "to": 37808,
+          "speech": false
+        },
+        {
+          "from": 37808,
+          "to": 38320,
+          "speech": false
+        },
+        {
+          "from": 38320,
+          "to": 38832,
+          "speech": false
+        },
+        {
+          "from": 38832,
+          "to": 39344,
+          "speech": false
+        },
+        {
+          "from": 39344,
+          "to": 39856,
+          "speech": false
+        },
+        {
+          "from": 39856,
+          "to": 40368,
+          "speech": false
+        },
+        {
+          "from": 40368,
+          "to": 40880,
+          "speech": false
+        },
+        {
+          "from": 40880,
+          "to": 41392,
+          "speech": false
+        },
+        {
+          "from": 41392,
+          "to": 41904,
+          "speech": false
+        },
+        {
+          "from": 41904,
+          "to": 42416,
+          "speech": false
+        },
+        {
+          "from": 42416,
+          "to": 42928,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 42800,
+      "afterMs": null,
+      "answer": "asks"
+    },
+    {
+      "label": "only the phrase tail (200 ms of voice), then quiet",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": true
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": true
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": true
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": true
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": true
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": true
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": true
+        },
+        {
+          "from": 33200,
+          "to": 33712,
+          "speech": false
+        },
+        {
+          "from": 33712,
+          "to": 34224,
+          "speech": false
+        },
+        {
+          "from": 34224,
+          "to": 34736,
+          "speech": false
+        },
+        {
+          "from": 34736,
+          "to": 35248,
+          "speech": false
+        },
+        {
+          "from": 35248,
+          "to": 35760,
+          "speech": false
+        },
+        {
+          "from": 35760,
+          "to": 36272,
+          "speech": false
+        },
+        {
+          "from": 36272,
+          "to": 36784,
+          "speech": false
+        },
+        {
+          "from": 36784,
+          "to": 37296,
+          "speech": false
+        },
+        {
+          "from": 37296,
+          "to": 37808,
+          "speech": false
+        },
+        {
+          "from": 37808,
+          "to": 38320,
+          "speech": false
+        },
+        {
+          "from": 38320,
+          "to": 38832,
+          "speech": false
+        },
+        {
+          "from": 38832,
+          "to": 39344,
+          "speech": false
+        },
+        {
+          "from": 39344,
+          "to": 39856,
+          "speech": false
+        },
+        {
+          "from": 39856,
+          "to": 40368,
+          "speech": false
+        },
+        {
+          "from": 40368,
+          "to": 40880,
+          "speech": false
+        },
+        {
+          "from": 40880,
+          "to": 41392,
+          "speech": false
+        },
+        {
+          "from": 41392,
+          "to": 41904,
+          "speech": false
+        },
+        {
+          "from": 41904,
+          "to": 42416,
+          "speech": false
+        },
+        {
+          "from": 42416,
+          "to": 42928,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 42800,
+      "afterMs": 500,
+      "answer": "asks"
+    },
+    {
+      "label": "only the phrase tail (200 ms of voice), then quiet",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": true
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": true
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": true
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": true
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": true
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": true
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": true
+        },
+        {
+          "from": 33200,
+          "to": 33712,
+          "speech": false
+        },
+        {
+          "from": 33712,
+          "to": 34224,
+          "speech": false
+        },
+        {
+          "from": 34224,
+          "to": 34736,
+          "speech": false
+        },
+        {
+          "from": 34736,
+          "to": 35248,
+          "speech": false
+        },
+        {
+          "from": 35248,
+          "to": 35760,
+          "speech": false
+        },
+        {
+          "from": 35760,
+          "to": 36272,
+          "speech": false
+        },
+        {
+          "from": 36272,
+          "to": 36784,
+          "speech": false
+        },
+        {
+          "from": 36784,
+          "to": 37296,
+          "speech": false
+        },
+        {
+          "from": 37296,
+          "to": 37808,
+          "speech": false
+        },
+        {
+          "from": 37808,
+          "to": 38320,
+          "speech": false
+        },
+        {
+          "from": 38320,
+          "to": 38832,
+          "speech": false
+        },
+        {
+          "from": 38832,
+          "to": 39344,
+          "speech": false
+        },
+        {
+          "from": 39344,
+          "to": 39856,
+          "speech": false
+        },
+        {
+          "from": 39856,
+          "to": 40368,
+          "speech": false
+        },
+        {
+          "from": 40368,
+          "to": 40880,
+          "speech": false
+        },
+        {
+          "from": 40880,
+          "to": 41392,
+          "speech": false
+        },
+        {
+          "from": 41392,
+          "to": 41904,
+          "speech": false
+        },
+        {
+          "from": 41904,
+          "to": 42416,
+          "speech": false
+        },
+        {
+          "from": 42416,
+          "to": 42928,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 42800,
+      "afterMs": 100,
+      "answer": "follows"
+    },
+    {
+      "label": "talking on for 500 ms",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": true
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": true
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": true
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": true
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": true
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": true
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": true
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": true
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": true
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": true
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": true
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": true
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": true
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": true
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": true
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": true
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 38000,
+      "afterMs": null,
+      "answer": "follows"
+    },
+    {
+      "label": "talking on for 500 ms",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": true
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": true
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": true
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": true
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": true
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": true
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": true
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": true
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": true
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": true
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": true
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": true
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": true
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": true
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": true
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": true
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 38000,
+      "afterMs": 500,
+      "answer": "follows"
+    },
+    {
+      "label": "talking on for 500 ms",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": true
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": true
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": true
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": true
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": true
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": true
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": true
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": true
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": true
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": true
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": true
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": true
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": true
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": true
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": true
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": true
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 38000,
+      "afterMs": 100,
+      "answer": "follows"
+    },
+    {
+      "label": "quiet for 800 ms",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39728,
+          "to": 40240,
+          "speech": false
+        },
+        {
+          "from": 40240,
+          "to": 40752,
+          "speech": false
+        },
+        {
+          "from": 40752,
+          "to": 41264,
+          "speech": false
+        },
+        {
+          "from": 41264,
+          "to": 41776,
+          "speech": false
+        },
+        {
+          "from": 41776,
+          "to": 42288,
+          "speech": false
+        },
+        {
+          "from": 42288,
+          "to": 42800,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 42800,
+      "afterMs": null,
+      "answer": "asks"
+    },
+    {
+      "label": "quiet for 800 ms",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39728,
+          "to": 40240,
+          "speech": false
+        },
+        {
+          "from": 40240,
+          "to": 40752,
+          "speech": false
+        },
+        {
+          "from": 40752,
+          "to": 41264,
+          "speech": false
+        },
+        {
+          "from": 41264,
+          "to": 41776,
+          "speech": false
+        },
+        {
+          "from": 41776,
+          "to": 42288,
+          "speech": false
+        },
+        {
+          "from": 42288,
+          "to": 42800,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 42800,
+      "afterMs": 500,
+      "answer": "asks"
+    },
+    {
+      "label": "quiet for 800 ms",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39728,
+          "to": 40240,
+          "speech": false
+        },
+        {
+          "from": 40240,
+          "to": 40752,
+          "speech": false
+        },
+        {
+          "from": 40752,
+          "to": 41264,
+          "speech": false
+        },
+        {
+          "from": 41264,
+          "to": 41776,
+          "speech": false
+        },
+        {
+          "from": 41776,
+          "to": 42288,
+          "speech": false
+        },
+        {
+          "from": 42288,
+          "to": 42800,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 42800,
+      "afterMs": 100,
+      "answer": "asks"
+    },
+    {
+      "label": "quiet so far, the window is not over",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 34800,
+      "afterMs": null,
+      "answer": "wait"
+    },
+    {
+      "label": "quiet so far, the window is not over",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 34800,
+      "afterMs": 500,
+      "answer": "wait"
+    },
+    {
+      "label": "quiet so far, the window is not over",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 34800,
+      "afterMs": 100,
+      "answer": "wait"
+    },
+    {
+      "label": "voice before the phrase ended does not count",
+      "windows": [
+        {
+          "from": 28976,
+          "to": 29488,
+          "speech": true
+        },
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39728,
+          "to": 40240,
+          "speech": false
+        },
+        {
+          "from": 40240,
+          "to": 40752,
+          "speech": false
+        },
+        {
+          "from": 40752,
+          "to": 41264,
+          "speech": false
+        },
+        {
+          "from": 41264,
+          "to": 41776,
+          "speech": false
+        },
+        {
+          "from": 41776,
+          "to": 42288,
+          "speech": false
+        },
+        {
+          "from": 42288,
+          "to": 42800,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 42800,
+      "afterMs": null,
+      "answer": "asks"
+    },
+    {
+      "label": "voice before the phrase ended does not count",
+      "windows": [
+        {
+          "from": 28976,
+          "to": 29488,
+          "speech": true
+        },
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39728,
+          "to": 40240,
+          "speech": false
+        },
+        {
+          "from": 40240,
+          "to": 40752,
+          "speech": false
+        },
+        {
+          "from": 40752,
+          "to": 41264,
+          "speech": false
+        },
+        {
+          "from": 41264,
+          "to": 41776,
+          "speech": false
+        },
+        {
+          "from": 41776,
+          "to": 42288,
+          "speech": false
+        },
+        {
+          "from": 42288,
+          "to": 42800,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 42800,
+      "afterMs": 500,
+      "answer": "asks"
+    },
+    {
+      "label": "voice before the phrase ended does not count",
+      "windows": [
+        {
+          "from": 28976,
+          "to": 29488,
+          "speech": true
+        },
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39728,
+          "to": 40240,
+          "speech": false
+        },
+        {
+          "from": 40240,
+          "to": 40752,
+          "speech": false
+        },
+        {
+          "from": 40752,
+          "to": 41264,
+          "speech": false
+        },
+        {
+          "from": 41264,
+          "to": 41776,
+          "speech": false
+        },
+        {
+          "from": 41776,
+          "to": 42288,
+          "speech": false
+        },
+        {
+          "from": 42288,
+          "to": 42800,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 42800,
+      "afterMs": 100,
+      "answer": "asks"
+    },
+    {
+      "label": "a name: the tail of the word, 400 ms of voice then quiet",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": true
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": true
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": true
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": true
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": true
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": true
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": true
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": true
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": true
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": true
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": true
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": true
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": true
+        },
+        {
+          "from": 36400,
+          "to": 36912,
+          "speech": false
+        },
+        {
+          "from": 36912,
+          "to": 37424,
+          "speech": false
+        },
+        {
+          "from": 37424,
+          "to": 37936,
+          "speech": false
+        },
+        {
+          "from": 37936,
+          "to": 38448,
+          "speech": false
+        },
+        {
+          "from": 38448,
+          "to": 38960,
+          "speech": false
+        },
+        {
+          "from": 38960,
+          "to": 39472,
+          "speech": false
+        },
+        {
+          "from": 39472,
+          "to": 39984,
+          "speech": false
+        },
+        {
+          "from": 39984,
+          "to": 40496,
+          "speech": false
+        },
+        {
+          "from": 40496,
+          "to": 41008,
+          "speech": false
+        },
+        {
+          "from": 41008,
+          "to": 41520,
+          "speech": false
+        },
+        {
+          "from": 41520,
+          "to": 42032,
+          "speech": false
+        },
+        {
+          "from": 42032,
+          "to": 42544,
+          "speech": false
+        },
+        {
+          "from": 42544,
+          "to": 43056,
+          "speech": false
+        },
+        {
+          "from": 43056,
+          "to": 43568,
+          "speech": false
+        },
+        {
+          "from": 43568,
+          "to": 44080,
+          "speech": false
+        },
+        {
+          "from": 44080,
+          "to": 44592,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 44400,
+      "afterMs": null,
+      "answer": "follows"
+    },
+    {
+      "label": "a name: the tail of the word, 400 ms of voice then quiet",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": true
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": true
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": true
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": true
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": true
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": true
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": true
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": true
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": true
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": true
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": true
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": true
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": true
+        },
+        {
+          "from": 36400,
+          "to": 36912,
+          "speech": false
+        },
+        {
+          "from": 36912,
+          "to": 37424,
+          "speech": false
+        },
+        {
+          "from": 37424,
+          "to": 37936,
+          "speech": false
+        },
+        {
+          "from": 37936,
+          "to": 38448,
+          "speech": false
+        },
+        {
+          "from": 38448,
+          "to": 38960,
+          "speech": false
+        },
+        {
+          "from": 38960,
+          "to": 39472,
+          "speech": false
+        },
+        {
+          "from": 39472,
+          "to": 39984,
+          "speech": false
+        },
+        {
+          "from": 39984,
+          "to": 40496,
+          "speech": false
+        },
+        {
+          "from": 40496,
+          "to": 41008,
+          "speech": false
+        },
+        {
+          "from": 41008,
+          "to": 41520,
+          "speech": false
+        },
+        {
+          "from": 41520,
+          "to": 42032,
+          "speech": false
+        },
+        {
+          "from": 42032,
+          "to": 42544,
+          "speech": false
+        },
+        {
+          "from": 42544,
+          "to": 43056,
+          "speech": false
+        },
+        {
+          "from": 43056,
+          "to": 43568,
+          "speech": false
+        },
+        {
+          "from": 43568,
+          "to": 44080,
+          "speech": false
+        },
+        {
+          "from": 44080,
+          "to": 44592,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 44400,
+      "afterMs": 500,
+      "answer": "asks"
+    },
+    {
+      "label": "a name: the tail of the word, 400 ms of voice then quiet",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": true
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": true
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": true
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": true
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": true
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": true
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": true
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": true
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": true
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": true
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": true
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": true
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": true
+        },
+        {
+          "from": 36400,
+          "to": 36912,
+          "speech": false
+        },
+        {
+          "from": 36912,
+          "to": 37424,
+          "speech": false
+        },
+        {
+          "from": 37424,
+          "to": 37936,
+          "speech": false
+        },
+        {
+          "from": 37936,
+          "to": 38448,
+          "speech": false
+        },
+        {
+          "from": 38448,
+          "to": 38960,
+          "speech": false
+        },
+        {
+          "from": 38960,
+          "to": 39472,
+          "speech": false
+        },
+        {
+          "from": 39472,
+          "to": 39984,
+          "speech": false
+        },
+        {
+          "from": 39984,
+          "to": 40496,
+          "speech": false
+        },
+        {
+          "from": 40496,
+          "to": 41008,
+          "speech": false
+        },
+        {
+          "from": 41008,
+          "to": 41520,
+          "speech": false
+        },
+        {
+          "from": 41520,
+          "to": 42032,
+          "speech": false
+        },
+        {
+          "from": 42032,
+          "to": 42544,
+          "speech": false
+        },
+        {
+          "from": 42544,
+          "to": 43056,
+          "speech": false
+        },
+        {
+          "from": 43056,
+          "to": 43568,
+          "speech": false
+        },
+        {
+          "from": 43568,
+          "to": 44080,
+          "speech": false
+        },
+        {
+          "from": 44080,
+          "to": 44592,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 44400,
+      "afterMs": 100,
+      "answer": "follows"
+    },
+    {
+      "label": "a voice at 600 ms",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39600,
+          "to": 40112,
+          "speech": true
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 41200,
+      "afterMs": null,
+      "answer": "follows"
+    },
+    {
+      "label": "a voice at 600 ms",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39600,
+          "to": 40112,
+          "speech": true
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 41200,
+      "afterMs": 500,
+      "answer": "follows"
+    },
+    {
+      "label": "a voice at 600 ms",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39600,
+          "to": 40112,
+          "speech": true
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 41200,
+      "afterMs": 100,
+      "answer": "follows"
+    },
+    {
+      "label": "the same, asked when the window just ended",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39728,
+          "to": 40240,
+          "speech": false
+        },
+        {
+          "from": 40240,
+          "to": 40752,
+          "speech": false
+        },
+        {
+          "from": 40752,
+          "to": 41264,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 41200,
+      "afterMs": null,
+      "answer": "asks"
+    },
+    {
+      "label": "the same, asked when the window just ended",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39728,
+          "to": 40240,
+          "speech": false
+        },
+        {
+          "from": 40240,
+          "to": 40752,
+          "speech": false
+        },
+        {
+          "from": 40752,
+          "to": 41264,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 41200,
+      "afterMs": 500,
+      "answer": "asks"
+    },
+    {
+      "label": "the same, asked when the window just ended",
+      "windows": [
+        {
+          "from": 30000,
+          "to": 30512,
+          "speech": false
+        },
+        {
+          "from": 30512,
+          "to": 31024,
+          "speech": false
+        },
+        {
+          "from": 31024,
+          "to": 31536,
+          "speech": false
+        },
+        {
+          "from": 31536,
+          "to": 32048,
+          "speech": false
+        },
+        {
+          "from": 32048,
+          "to": 32560,
+          "speech": false
+        },
+        {
+          "from": 32560,
+          "to": 33072,
+          "speech": false
+        },
+        {
+          "from": 33072,
+          "to": 33584,
+          "speech": false
+        },
+        {
+          "from": 33584,
+          "to": 34096,
+          "speech": false
+        },
+        {
+          "from": 34096,
+          "to": 34608,
+          "speech": false
+        },
+        {
+          "from": 34608,
+          "to": 35120,
+          "speech": false
+        },
+        {
+          "from": 35120,
+          "to": 35632,
+          "speech": false
+        },
+        {
+          "from": 35632,
+          "to": 36144,
+          "speech": false
+        },
+        {
+          "from": 36144,
+          "to": 36656,
+          "speech": false
+        },
+        {
+          "from": 36656,
+          "to": 37168,
+          "speech": false
+        },
+        {
+          "from": 37168,
+          "to": 37680,
+          "speech": false
+        },
+        {
+          "from": 37680,
+          "to": 38192,
+          "speech": false
+        },
+        {
+          "from": 38192,
+          "to": 38704,
+          "speech": false
+        },
+        {
+          "from": 38704,
+          "to": 39216,
+          "speech": false
+        },
+        {
+          "from": 39216,
+          "to": 39728,
+          "speech": false
+        },
+        {
+          "from": 39728,
+          "to": 40240,
+          "speech": false
+        },
+        {
+          "from": 40240,
+          "to": 40752,
+          "speech": false
+        },
+        {
+          "from": 40752,
+          "to": 41264,
+          "speech": false
+        }
+      ],
+      "fromSample": 30000,
+      "nowSample": 41200,
+      "afterMs": 100,
+      "answer": "asks"
+    },
+    {
+      "label": "nothing at all heard yet",
+      "windows": [],
+      "fromSample": 30000,
+      "nowSample": 30000,
+      "afterMs": null,
+      "answer": "wait"
+    },
+    {
+      "label": "nothing at all heard yet",
+      "windows": [],
+      "fromSample": 30000,
+      "nowSample": 30000,
+      "afterMs": 500,
+      "answer": "wait"
+    },
+    {
+      "label": "nothing at all heard yet",
+      "windows": [],
+      "fromSample": 30000,
+      "nowSample": 30000,
+      "afterMs": 100,
+      "answer": "wait"
+    }
+  ],
+  "spotSpan": [
+    {
+      "fed": 24000,
+      "timestamps": [
+        0.64,
+        0.76,
+        0.96,
+        1.08,
+        1.12,
+        1.16
+      ],
+      "answer": {
+        "startSample": 9280,
+        "endSample": 20000
+      }
+    },
+    {
+      "fed": 1000,
+      "timestamps": [
+        0.1,
+        5
+      ],
+      "answer": {
+        "startSample": 0,
+        "endSample": 0
+      }
+    },
+    {
+      "fed": 48000,
+      "timestamps": null,
+      "answer": {
+        "startSample": 41600,
+        "endSample": 44000
+      }
+    },
+    {
+      "fed": 48000,
+      "timestamps": [],
+      "answer": {
+        "startSample": 41600,
+        "endSample": 44000
+      }
+    },
+    {
+      "fed": 48000,
+      "timestamps": [
+        1
+      ],
+      "answer": {
+        "startSample": 41600,
+        "endSample": 44000
+      }
+    },
+    {
+      "fed": 48000,
+      "timestamps": [
+        1,
+        1.5
+      ],
+      "answer": {
+        "startSample": 33600,
+        "endSample": 44000
+      }
+    },
+    {
+      "fed": 100000,
+      "timestamps": [
+        3,
+        3.4,
+        3.5,
+        3.9
+      ],
+      "answer": {
+        "startSample": 79200,
+        "endSample": 96000
+      }
+    },
+    {
+      "fed": 0,
+      "timestamps": [
+        0,
+        1
+      ],
+      "answer": {
+        "startSample": 0,
+        "endSample": 0
+      }
+    },
+    {
+      "fed": 16000,
+      "timestamps": [
+        0.5,
+        0.1
+      ],
+      "answer": {
+        "startSample": 9600,
+        "endSample": 12000
+      }
+    },
+    {
+      "fed": 64000,
+      "timestamps": [
+        0.1,
+        null,
+        0.9
+      ],
+      "answer": {
+        "startSample": 44800,
+        "endSample": 60000
+      }
+    },
+    {
+      "fed": 30000,
+      "timestamps": [
+        1.234567,
+        1.987654
+      ],
+      "answer": {
+        "startSample": 11551,
+        "endSample": 26000
+      }
+    }
+  ],
+  "stop": [
+    {
+      "text": "bas",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "bas",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "Bas karo",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "Bas karo",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "stop",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "stop",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "Stop.",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "Stop.",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "that's all",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "that's all",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "That is all",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "That is all",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "thank you",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "thank you",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "Thank you!",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "Thank you!",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "thanks",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "thanks",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "ok bye",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "ok bye",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "okay, bye",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "okay, bye",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "rehne do",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "rehne do",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "thanks Max",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "thanks Max",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "thank you so much",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "thank you so much",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "nothing",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "nothing",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "Nothing.",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "Nothing.",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "never mind",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "never mind",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "Never mind.",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "Never mind.",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "nevermind",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "nevermind",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "kuch nahi",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "kuch nahi",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "Kuch nahin",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "Kuch nahin",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "bas karo Buddy",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "bas karo Buddy",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "OK thanks",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "OK thanks",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "",
+      "name": "Max",
+      "answer": false
+    },
+    {
+      "text": "",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "stop the music",
+      "name": "Max",
+      "answer": false
+    },
+    {
+      "text": "stop the music",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "open youtube",
+      "name": "Max",
+      "answer": false
+    },
+    {
+      "text": "open youtube",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "thanks for the weather, what about tomorrow",
+      "name": "Max",
+      "answer": false
+    },
+    {
+      "text": "thanks for the weather, what about tomorrow",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "bas ek minute",
+      "name": "Max",
+      "answer": false
+    },
+    {
+      "text": "bas ek minute",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "nothing much happened today",
+      "name": "Max",
+      "answer": false
+    },
+    {
+      "text": "nothing much happened today",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "never mind the weather",
+      "name": "Max",
+      "answer": false
+    },
+    {
+      "text": "never mind the weather",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "what is max speed",
+      "name": "Max",
+      "answer": false
+    },
+    {
+      "text": "what is max speed",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "stop it please play something",
+      "name": "Max",
+      "answer": false
+    },
+    {
+      "text": "stop it please play something",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "that’s all",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "that’s all",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "thats all",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "thats all",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "bye bye",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "bye bye",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "thanks a lot ji",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "thanks a lot ji",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "hey buddy thanks",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "hey buddy thanks",
+      "name": "",
+      "answer": true
+    },
+    {
+      "text": "ok",
+      "name": "Max",
+      "answer": false
+    },
+    {
+      "text": "ok",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "that",
+      "name": "Max",
+      "answer": false
+    },
+    {
+      "text": "that",
+      "name": "",
+      "answer": false
+    },
+    {
+      "text": "thank you very much for everything",
+      "name": "Max",
+      "answer": true
+    },
+    {
+      "text": "thank you very much for everything",
+      "name": "",
+      "answer": true
+    }
+  ],
+  "strip": [
+    {
+      "text": "Hey Max, open YouTube",
+      "name": "Max",
+      "answer": "open YouTube"
+    },
+    {
+      "text": "Hey Max, open YouTube",
+      "name": "Buddy",
+      "answer": "Hey Max, open YouTube"
+    },
+    {
+      "text": "Hey Max, open YouTube",
+      "name": "",
+      "answer": "Hey Max, open YouTube"
+    },
+    {
+      "text": "Hey Max, open YouTube",
+      "name": "Zoë María",
+      "answer": "Hey Max, open YouTube"
+    },
+    {
+      "text": "Hey Max, open YouTube",
+      "name": "Rahul Kumar",
+      "answer": "Hey Max, open YouTube"
+    },
+    {
+      "text": "hey max",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "hey max",
+      "name": "Buddy",
+      "answer": "hey max"
+    },
+    {
+      "text": "hey max",
+      "name": "",
+      "answer": "hey max"
+    },
+    {
+      "text": "hey max",
+      "name": "Zoë María",
+      "answer": "hey max"
+    },
+    {
+      "text": "hey max",
+      "name": "Rahul Kumar",
+      "answer": "hey max"
+    },
+    {
+      "text": "Max.",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "Max.",
+      "name": "Buddy",
+      "answer": "Max."
+    },
+    {
+      "text": "Max.",
+      "name": "",
+      "answer": "Max."
+    },
+    {
+      "text": "Max.",
+      "name": "Zoë María",
+      "answer": "Max."
+    },
+    {
+      "text": "Max.",
+      "name": "Rahul Kumar",
+      "answer": "Max."
+    },
+    {
+      "text": "ok max open chrome",
+      "name": "Max",
+      "answer": "open chrome"
+    },
+    {
+      "text": "ok max open chrome",
+      "name": "Buddy",
+      "answer": "ok max open chrome"
+    },
+    {
+      "text": "ok max open chrome",
+      "name": "",
+      "answer": "ok max open chrome"
+    },
+    {
+      "text": "ok max open chrome",
+      "name": "Zoë María",
+      "answer": "ok max open chrome"
+    },
+    {
+      "text": "ok max open chrome",
+      "name": "Rahul Kumar",
+      "answer": "ok max open chrome"
+    },
+    {
+      "text": "Hey buddy, what is the time",
+      "name": "Max",
+      "answer": "what is the time"
+    },
+    {
+      "text": "Hey buddy, what is the time",
+      "name": "Buddy",
+      "answer": "what is the time"
+    },
+    {
+      "text": "Hey buddy, what is the time",
+      "name": "",
+      "answer": "what is the time"
+    },
+    {
+      "text": "Hey buddy, what is the time",
+      "name": "Zoë María",
+      "answer": "what is the time"
+    },
+    {
+      "text": "Hey buddy, what is the time",
+      "name": "Rahul Kumar",
+      "answer": "what is the time"
+    },
+    {
+      "text": "hey",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "hey",
+      "name": "Buddy",
+      "answer": ""
+    },
+    {
+      "text": "hey",
+      "name": "",
+      "answer": ""
+    },
+    {
+      "text": "hey",
+      "name": "Zoë María",
+      "answer": ""
+    },
+    {
+      "text": "hey",
+      "name": "Rahul Kumar",
+      "answer": ""
+    },
+    {
+      "text": "max speed of a car",
+      "name": "Max",
+      "answer": "max speed of a car"
+    },
+    {
+      "text": "max speed of a car",
+      "name": "Buddy",
+      "answer": "max speed of a car"
+    },
+    {
+      "text": "max speed of a car",
+      "name": "",
+      "answer": "max speed of a car"
+    },
+    {
+      "text": "max speed of a car",
+      "name": "Zoë María",
+      "answer": "max speed of a car"
+    },
+    {
+      "text": "max speed of a car",
+      "name": "Rahul Kumar",
+      "answer": "max speed of a car"
+    },
+    {
+      "text": "open youtube",
+      "name": "Max",
+      "answer": "open youtube"
+    },
+    {
+      "text": "open youtube",
+      "name": "Buddy",
+      "answer": "open youtube"
+    },
+    {
+      "text": "open youtube",
+      "name": "",
+      "answer": "open youtube"
+    },
+    {
+      "text": "open youtube",
+      "name": "Zoë María",
+      "answer": "open youtube"
+    },
+    {
+      "text": "open youtube",
+      "name": "Rahul Kumar",
+      "answer": "open youtube"
+    },
+    {
+      "text": "  ",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "  ",
+      "name": "Buddy",
+      "answer": ""
+    },
+    {
+      "text": "  ",
+      "name": "",
+      "answer": ""
+    },
+    {
+      "text": "  ",
+      "name": "Zoë María",
+      "answer": ""
+    },
+    {
+      "text": "  ",
+      "name": "Rahul Kumar",
+      "answer": ""
+    },
+    {
+      "text": "X, volume down.",
+      "name": "Max",
+      "answer": "volume down."
+    },
+    {
+      "text": "X, volume down.",
+      "name": "Buddy",
+      "answer": "X, volume down."
+    },
+    {
+      "text": "X, volume down.",
+      "name": "",
+      "answer": "X, volume down."
+    },
+    {
+      "text": "X, volume down.",
+      "name": "Zoë María",
+      "answer": "X, volume down."
+    },
+    {
+      "text": "X, volume down.",
+      "name": "Rahul Kumar",
+      "answer": "X, volume down."
+    },
+    {
+      "text": "Ax, volume down",
+      "name": "Max",
+      "answer": "volume down"
+    },
+    {
+      "text": "Ax, volume down",
+      "name": "Buddy",
+      "answer": "Ax, volume down"
+    },
+    {
+      "text": "Ax, volume down",
+      "name": "",
+      "answer": "Ax, volume down"
+    },
+    {
+      "text": "Ax, volume down",
+      "name": "Zoë María",
+      "answer": "Ax, volume down"
+    },
+    {
+      "text": "Ax, volume down",
+      "name": "Rahul Kumar",
+      "answer": "Ax, volume down"
+    },
+    {
+      "text": "Mex, open chrome.",
+      "name": "Max",
+      "answer": "open chrome."
+    },
+    {
+      "text": "Mex, open chrome.",
+      "name": "Buddy",
+      "answer": "Mex, open chrome."
+    },
+    {
+      "text": "Mex, open chrome.",
+      "name": "",
+      "answer": "Mex, open chrome."
+    },
+    {
+      "text": "Mex, open chrome.",
+      "name": "Zoë María",
+      "answer": "Mex, open chrome."
+    },
+    {
+      "text": "Mex, open chrome.",
+      "name": "Rahul Kumar",
+      "answer": "Mex, open chrome."
+    },
+    {
+      "text": "uddy, what is the time",
+      "name": "Max",
+      "answer": "what is the time"
+    },
+    {
+      "text": "uddy, what is the time",
+      "name": "Buddy",
+      "answer": "what is the time"
+    },
+    {
+      "text": "uddy, what is the time",
+      "name": "",
+      "answer": "what is the time"
+    },
+    {
+      "text": "uddy, what is the time",
+      "name": "Zoë María",
+      "answer": "what is the time"
+    },
+    {
+      "text": "uddy, what is the time",
+      "name": "Rahul Kumar",
+      "answer": "what is the time"
+    },
+    {
+      "text": "Hey Max, volume down.",
+      "name": "Max",
+      "answer": "volume down."
+    },
+    {
+      "text": "Hey Max, volume down.",
+      "name": "Buddy",
+      "answer": "Hey Max, volume down."
+    },
+    {
+      "text": "Hey Max, volume down.",
+      "name": "",
+      "answer": "Hey Max, volume down."
+    },
+    {
+      "text": "Hey Max, volume down.",
+      "name": "Zoë María",
+      "answer": "Hey Max, volume down."
+    },
+    {
+      "text": "Hey Max, volume down.",
+      "name": "Rahul Kumar",
+      "answer": "Hey Max, volume down."
+    },
+    {
+      "text": "X.",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "X.",
+      "name": "Buddy",
+      "answer": "X."
+    },
+    {
+      "text": "X.",
+      "name": "",
+      "answer": "X."
+    },
+    {
+      "text": "X.",
+      "name": "Zoë María",
+      "answer": "X."
+    },
+    {
+      "text": "X.",
+      "name": "Rahul Kumar",
+      "answer": "X."
+    },
+    {
+      "text": "Y,",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "Y,",
+      "name": "Buddy",
+      "answer": ""
+    },
+    {
+      "text": "Y,",
+      "name": "",
+      "answer": ""
+    },
+    {
+      "text": "Y,",
+      "name": "Zoë María",
+      "answer": ""
+    },
+    {
+      "text": "Y,",
+      "name": "Rahul Kumar",
+      "answer": ""
+    },
+    {
+      "text": "X volume down",
+      "name": "Max",
+      "answer": "X volume down"
+    },
+    {
+      "text": "X volume down",
+      "name": "Buddy",
+      "answer": "X volume down"
+    },
+    {
+      "text": "X volume down",
+      "name": "",
+      "answer": "X volume down"
+    },
+    {
+      "text": "X volume down",
+      "name": "Zoë María",
+      "answer": "X volume down"
+    },
+    {
+      "text": "X volume down",
+      "name": "Rahul Kumar",
+      "answer": "X volume down"
+    },
+    {
+      "text": "Open, volume down",
+      "name": "Max",
+      "answer": "Open, volume down"
+    },
+    {
+      "text": "Open, volume down",
+      "name": "Buddy",
+      "answer": "Open, volume down"
+    },
+    {
+      "text": "Open, volume down",
+      "name": "",
+      "answer": "Open, volume down"
+    },
+    {
+      "text": "Open, volume down",
+      "name": "Zoë María",
+      "answer": "Open, volume down"
+    },
+    {
+      "text": "Open, volume down",
+      "name": "Rahul Kumar",
+      "answer": "Open, volume down"
+    },
+    {
+      "text": "Yes, please",
+      "name": "Max",
+      "answer": "Yes, please"
+    },
+    {
+      "text": "Yes, please",
+      "name": "Buddy",
+      "answer": "Yes, please"
+    },
+    {
+      "text": "Yes, please",
+      "name": "",
+      "answer": "Yes, please"
+    },
+    {
+      "text": "Yes, please",
+      "name": "Zoë María",
+      "answer": "Yes, please"
+    },
+    {
+      "text": "Yes, please",
+      "name": "Rahul Kumar",
+      "answer": "Yes, please"
+    },
+    {
+      "text": "Play, pause",
+      "name": "Max",
+      "answer": "Play, pause"
+    },
+    {
+      "text": "Play, pause",
+      "name": "Buddy",
+      "answer": "Play, pause"
+    },
+    {
+      "text": "Play, pause",
+      "name": "",
+      "answer": "Play, pause"
+    },
+    {
+      "text": "Play, pause",
+      "name": "Zoë María",
+      "answer": "Play, pause"
+    },
+    {
+      "text": "Play, pause",
+      "name": "Rahul Kumar",
+      "answer": "Play, pause"
+    },
+    {
+      "text": "No, stop",
+      "name": "Max",
+      "answer": "No, stop"
+    },
+    {
+      "text": "No, stop",
+      "name": "Buddy",
+      "answer": "No, stop"
+    },
+    {
+      "text": "No, stop",
+      "name": "",
+      "answer": "No, stop"
+    },
+    {
+      "text": "No, stop",
+      "name": "Zoë María",
+      "answer": "No, stop"
+    },
+    {
+      "text": "No, stop",
+      "name": "Rahul Kumar",
+      "answer": "No, stop"
+    },
+    {
+      "text": "Well, hello",
+      "name": "Max",
+      "answer": "Well, hello"
+    },
+    {
+      "text": "Well, hello",
+      "name": "Buddy",
+      "answer": "Well, hello"
+    },
+    {
+      "text": "Well, hello",
+      "name": "",
+      "answer": "Well, hello"
+    },
+    {
+      "text": "Well, hello",
+      "name": "Zoë María",
+      "answer": "Well, hello"
+    },
+    {
+      "text": "Well, hello",
+      "name": "Rahul Kumar",
+      "answer": "Well, hello"
+    },
+    {
+      "text": "Mom, call me",
+      "name": "Max",
+      "answer": "Mom, call me"
+    },
+    {
+      "text": "Mom, call me",
+      "name": "Buddy",
+      "answer": "Mom, call me"
+    },
+    {
+      "text": "Mom, call me",
+      "name": "",
+      "answer": "Mom, call me"
+    },
+    {
+      "text": "Mom, call me",
+      "name": "Zoë María",
+      "answer": "Mom, call me"
+    },
+    {
+      "text": "Mom, call me",
+      "name": "Rahul Kumar",
+      "answer": "Mom, call me"
+    },
+    {
+      "text": "Emax, volume down.",
+      "name": "Max",
+      "answer": "volume down."
+    },
+    {
+      "text": "Emax, volume down.",
+      "name": "Buddy",
+      "answer": "Emax, volume down."
+    },
+    {
+      "text": "Emax, volume down.",
+      "name": "",
+      "answer": "Emax, volume down."
+    },
+    {
+      "text": "Emax, volume down.",
+      "name": "Zoë María",
+      "answer": "Emax, volume down."
+    },
+    {
+      "text": "Emax, volume down.",
+      "name": "Rahul Kumar",
+      "answer": "Emax, volume down."
+    },
+    {
+      "text": "B-Mex, Aaj Kya Dhe Thay.",
+      "name": "Max",
+      "answer": "Aaj Kya Dhe Thay."
+    },
+    {
+      "text": "B-Mex, Aaj Kya Dhe Thay.",
+      "name": "Buddy",
+      "answer": "B-Mex, Aaj Kya Dhe Thay."
+    },
+    {
+      "text": "B-Mex, Aaj Kya Dhe Thay.",
+      "name": "",
+      "answer": "B-Mex, Aaj Kya Dhe Thay."
+    },
+    {
+      "text": "B-Mex, Aaj Kya Dhe Thay.",
+      "name": "Zoë María",
+      "answer": "B-Mex, Aaj Kya Dhe Thay."
+    },
+    {
+      "text": "B-Mex, Aaj Kya Dhe Thay.",
+      "name": "Rahul Kumar",
+      "answer": "B-Mex, Aaj Kya Dhe Thay."
+    },
+    {
+      "text": "Heymax. Open YouTube.",
+      "name": "Max",
+      "answer": "Open YouTube."
+    },
+    {
+      "text": "Heymax. Open YouTube.",
+      "name": "Buddy",
+      "answer": "Heymax. Open YouTube."
+    },
+    {
+      "text": "Heymax. Open YouTube.",
+      "name": "",
+      "answer": "Heymax. Open YouTube."
+    },
+    {
+      "text": "Heymax. Open YouTube.",
+      "name": "Zoë María",
+      "answer": "Heymax. Open YouTube."
+    },
+    {
+      "text": "Heymax. Open YouTube.",
+      "name": "Rahul Kumar",
+      "answer": "Heymax. Open YouTube."
+    },
+    {
+      "text": "Hemax, what time is it?",
+      "name": "Max",
+      "answer": "what time is it?"
+    },
+    {
+      "text": "Hemax, what time is it?",
+      "name": "Buddy",
+      "answer": "Hemax, what time is it?"
+    },
+    {
+      "text": "Hemax, what time is it?",
+      "name": "",
+      "answer": "Hemax, what time is it?"
+    },
+    {
+      "text": "Hemax, what time is it?",
+      "name": "Zoë María",
+      "answer": "Hemax, what time is it?"
+    },
+    {
+      "text": "Hemax, what time is it?",
+      "name": "Rahul Kumar",
+      "answer": "Hemax, what time is it?"
+    },
+    {
+      "text": "Hey Buddie, open chrome",
+      "name": "Max",
+      "answer": "open chrome"
+    },
+    {
+      "text": "Hey Buddie, open chrome",
+      "name": "Buddy",
+      "answer": "open chrome"
+    },
+    {
+      "text": "Hey Buddie, open chrome",
+      "name": "",
+      "answer": "open chrome"
+    },
+    {
+      "text": "Hey Buddie, open chrome",
+      "name": "Zoë María",
+      "answer": "open chrome"
+    },
+    {
+      "text": "Hey Buddie, open chrome",
+      "name": "Rahul Kumar",
+      "answer": "open chrome"
+    },
+    {
+      "text": "Make a note",
+      "name": "Max",
+      "answer": "Make a note"
+    },
+    {
+      "text": "Make a note",
+      "name": "Buddy",
+      "answer": "Make a note"
+    },
+    {
+      "text": "Make a note",
+      "name": "",
+      "answer": "Make a note"
+    },
+    {
+      "text": "Make a note",
+      "name": "Zoë María",
+      "answer": "Make a note"
+    },
+    {
+      "text": "Make a note",
+      "name": "Rahul Kumar",
+      "answer": "Make a note"
+    },
+    {
+      "text": "Mix it",
+      "name": "Max",
+      "answer": "Mix it"
+    },
+    {
+      "text": "Mix it",
+      "name": "Buddy",
+      "answer": "Mix it"
+    },
+    {
+      "text": "Mix it",
+      "name": "",
+      "answer": "Mix it"
+    },
+    {
+      "text": "Mix it",
+      "name": "Zoë María",
+      "answer": "Mix it"
+    },
+    {
+      "text": "Mix it",
+      "name": "Rahul Kumar",
+      "answer": "Mix it"
+    },
+    {
+      "text": "Maybe, later",
+      "name": "Max",
+      "answer": "Maybe, later"
+    },
+    {
+      "text": "Maybe, later",
+      "name": "Buddy",
+      "answer": "Maybe, later"
+    },
+    {
+      "text": "Maybe, later",
+      "name": "",
+      "answer": "Maybe, later"
+    },
+    {
+      "text": "Maybe, later",
+      "name": "Zoë María",
+      "answer": "Maybe, later"
+    },
+    {
+      "text": "Maybe, later",
+      "name": "Rahul Kumar",
+      "answer": "Maybe, later"
+    },
+    {
+      "text": "Hello, world",
+      "name": "Max",
+      "answer": "Hello, world"
+    },
+    {
+      "text": "Hello, world",
+      "name": "Buddy",
+      "answer": "Hello, world"
+    },
+    {
+      "text": "Hello, world",
+      "name": "",
+      "answer": "Hello, world"
+    },
+    {
+      "text": "Hello, world",
+      "name": "Zoë María",
+      "answer": "world"
+    },
+    {
+      "text": "Hello, world",
+      "name": "Rahul Kumar",
+      "answer": "Hello, world"
+    },
+    {
+      "text": "Remix, please",
+      "name": "Max",
+      "answer": "Remix, please"
+    },
+    {
+      "text": "Remix, please",
+      "name": "Buddy",
+      "answer": "Remix, please"
+    },
+    {
+      "text": "Remix, please",
+      "name": "",
+      "answer": "Remix, please"
+    },
+    {
+      "text": "Remix, please",
+      "name": "Zoë María",
+      "answer": "Remix, please"
+    },
+    {
+      "text": "Remix, please",
+      "name": "Rahul Kumar",
+      "answer": "Remix, please"
+    },
+    {
+      "text": "Mom, call dad",
+      "name": "Max",
+      "answer": "Mom, call dad"
+    },
+    {
+      "text": "Mom, call dad",
+      "name": "Buddy",
+      "answer": "Mom, call dad"
+    },
+    {
+      "text": "Mom, call dad",
+      "name": "",
+      "answer": "Mom, call dad"
+    },
+    {
+      "text": "Mom, call dad",
+      "name": "Zoë María",
+      "answer": "Mom, call dad"
+    },
+    {
+      "text": "Mom, call dad",
+      "name": "Rahul Kumar",
+      "answer": "Mom, call dad"
+    },
+    {
+      "text": "Hello Max, play music",
+      "name": "Max",
+      "answer": "play music"
+    },
+    {
+      "text": "Hello Max, play music",
+      "name": "Buddy",
+      "answer": "Hello Max, play music"
+    },
+    {
+      "text": "Hello Max, play music",
+      "name": "",
+      "answer": "Hello Max, play music"
+    },
+    {
+      "text": "Hello Max, play music",
+      "name": "Zoë María",
+      "answer": "Hello Max, play music"
+    },
+    {
+      "text": "Hello Max, play music",
+      "name": "Rahul Kumar",
+      "answer": "Hello Max, play music"
+    },
+    {
+      "text": "hi buddy: set a timer",
+      "name": "Max",
+      "answer": "set a timer"
+    },
+    {
+      "text": "hi buddy: set a timer",
+      "name": "Buddy",
+      "answer": "set a timer"
+    },
+    {
+      "text": "hi buddy: set a timer",
+      "name": "",
+      "answer": "set a timer"
+    },
+    {
+      "text": "hi buddy: set a timer",
+      "name": "Zoë María",
+      "answer": "set a timer"
+    },
+    {
+      "text": "hi buddy: set a timer",
+      "name": "Rahul Kumar",
+      "answer": "set a timer"
+    },
+    {
+      "text": "okay max... open maps",
+      "name": "Max",
+      "answer": "open maps"
+    },
+    {
+      "text": "okay max... open maps",
+      "name": "Buddy",
+      "answer": "okay max... open maps"
+    },
+    {
+      "text": "okay max... open maps",
+      "name": "",
+      "answer": "okay max... open maps"
+    },
+    {
+      "text": "okay max... open maps",
+      "name": "Zoë María",
+      "answer": "okay max... open maps"
+    },
+    {
+      "text": "okay max... open maps",
+      "name": "Rahul Kumar",
+      "answer": "okay max... open maps"
+    },
+    {
+      "text": "Buddy, call mom",
+      "name": "Max",
+      "answer": "call mom"
+    },
+    {
+      "text": "Buddy, call mom",
+      "name": "Buddy",
+      "answer": "call mom"
+    },
+    {
+      "text": "Buddy, call mom",
+      "name": "",
+      "answer": "call mom"
+    },
+    {
+      "text": "Buddy, call mom",
+      "name": "Zoë María",
+      "answer": "call mom"
+    },
+    {
+      "text": "Buddy, call mom",
+      "name": "Rahul Kumar",
+      "answer": "call mom"
+    },
+    {
+      "text": "Max",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "Max",
+      "name": "Buddy",
+      "answer": "Max"
+    },
+    {
+      "text": "Max",
+      "name": "",
+      "answer": "Max"
+    },
+    {
+      "text": "Max",
+      "name": "Zoë María",
+      "answer": "Max"
+    },
+    {
+      "text": "Max",
+      "name": "Rahul Kumar",
+      "answer": "Max"
+    },
+    {
+      "text": "max, ",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "max, ",
+      "name": "Buddy",
+      "answer": "max,"
+    },
+    {
+      "text": "max, ",
+      "name": "",
+      "answer": "max,"
+    },
+    {
+      "text": "max, ",
+      "name": "Zoë María",
+      "answer": "max,"
+    },
+    {
+      "text": "max, ",
+      "name": "Rahul Kumar",
+      "answer": "max,"
+    },
+    {
+      "text": "hey max   ",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "hey max   ",
+      "name": "Buddy",
+      "answer": "hey max"
+    },
+    {
+      "text": "hey max   ",
+      "name": "",
+      "answer": "hey max"
+    },
+    {
+      "text": "hey max   ",
+      "name": "Zoë María",
+      "answer": "hey max"
+    },
+    {
+      "text": "hey max   ",
+      "name": "Rahul Kumar",
+      "answer": "hey max"
+    },
+    {
+      "text": "",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "",
+      "name": "Buddy",
+      "answer": ""
+    },
+    {
+      "text": "",
+      "name": "",
+      "answer": ""
+    },
+    {
+      "text": "",
+      "name": "Zoë María",
+      "answer": ""
+    },
+    {
+      "text": "",
+      "name": "Rahul Kumar",
+      "answer": ""
+    },
+    {
+      "text": "Hey Maxwell, what is up",
+      "name": "Max",
+      "answer": "Hey Maxwell, what is up"
+    },
+    {
+      "text": "Hey Maxwell, what is up",
+      "name": "Buddy",
+      "answer": "Hey Maxwell, what is up"
+    },
+    {
+      "text": "Hey Maxwell, what is up",
+      "name": "",
+      "answer": "Hey Maxwell, what is up"
+    },
+    {
+      "text": "Hey Maxwell, what is up",
+      "name": "Zoë María",
+      "answer": "Hey Maxwell, what is up"
+    },
+    {
+      "text": "Hey Maxwell, what is up",
+      "name": "Rahul Kumar",
+      "answer": "Hey Maxwell, what is up"
+    },
+    {
+      "text": "Hi.",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "Hi.",
+      "name": "Buddy",
+      "answer": ""
+    },
+    {
+      "text": "Hi.",
+      "name": "",
+      "answer": ""
+    },
+    {
+      "text": "Hi.",
+      "name": "Zoë María",
+      "answer": ""
+    },
+    {
+      "text": "Hi.",
+      "name": "Rahul Kumar",
+      "answer": ""
+    },
+    {
+      "text": "Hello!",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "Hello!",
+      "name": "Buddy",
+      "answer": ""
+    },
+    {
+      "text": "Hello!",
+      "name": "",
+      "answer": ""
+    },
+    {
+      "text": "Hello!",
+      "name": "Zoë María",
+      "answer": ""
+    },
+    {
+      "text": "Hello!",
+      "name": "Rahul Kumar",
+      "answer": ""
+    },
+    {
+      "text": "hey, max volume up",
+      "name": "Max",
+      "answer": "volume up"
+    },
+    {
+      "text": "hey, max volume up",
+      "name": "Buddy",
+      "answer": "hey, max volume up"
+    },
+    {
+      "text": "hey, max volume up",
+      "name": "",
+      "answer": "hey, max volume up"
+    },
+    {
+      "text": "hey, max volume up",
+      "name": "Zoë María",
+      "answer": "hey, max volume up"
+    },
+    {
+      "text": "hey, max volume up",
+      "name": "Rahul Kumar",
+      "answer": "hey, max volume up"
+    },
+    {
+      "text": "Hey Mix, volume up",
+      "name": "Max",
+      "answer": "volume up"
+    },
+    {
+      "text": "Hey Mix, volume up",
+      "name": "Buddy",
+      "answer": "Hey Mix, volume up"
+    },
+    {
+      "text": "Hey Mix, volume up",
+      "name": "",
+      "answer": "Hey Mix, volume up"
+    },
+    {
+      "text": "Hey Mix, volume up",
+      "name": "Zoë María",
+      "answer": "Hey Mix, volume up"
+    },
+    {
+      "text": "Hey Mix, volume up",
+      "name": "Rahul Kumar",
+      "answer": "Hey Mix, volume up"
+    },
+    {
+      "text": "Max Power, open chrome",
+      "name": "Max",
+      "answer": "Max Power, open chrome"
+    },
+    {
+      "text": "Max Power, open chrome",
+      "name": "Buddy",
+      "answer": "Max Power, open chrome"
+    },
+    {
+      "text": "Max Power, open chrome",
+      "name": "",
+      "answer": "Max Power, open chrome"
+    },
+    {
+      "text": "Max Power, open chrome",
+      "name": "Zoë María",
+      "answer": "Max Power, open chrome"
+    },
+    {
+      "text": "Max Power, open chrome",
+      "name": "Rahul Kumar",
+      "answer": "Max Power, open chrome"
+    },
+    {
+      "text": "maxi, open chrome",
+      "name": "Max",
+      "answer": "open chrome"
+    },
+    {
+      "text": "maxi, open chrome",
+      "name": "Buddy",
+      "answer": "maxi, open chrome"
+    },
+    {
+      "text": "maxi, open chrome",
+      "name": "",
+      "answer": "maxi, open chrome"
+    },
+    {
+      "text": "maxi, open chrome",
+      "name": "Zoë María",
+      "answer": "maxi, open chrome"
+    },
+    {
+      "text": "maxi, open chrome",
+      "name": "Rahul Kumar",
+      "answer": "maxi, open chrome"
+    },
+    {
+      "text": "Hey there, how are you",
+      "name": "Max",
+      "answer": "Hey there, how are you"
+    },
+    {
+      "text": "Hey there, how are you",
+      "name": "Buddy",
+      "answer": "Hey there, how are you"
+    },
+    {
+      "text": "Hey there, how are you",
+      "name": "",
+      "answer": "Hey there, how are you"
+    },
+    {
+      "text": "Hey there, how are you",
+      "name": "Zoë María",
+      "answer": "Hey there, how are you"
+    },
+    {
+      "text": "Hey there, how are you",
+      "name": "Rahul Kumar",
+      "answer": "Hey there, how are you"
+    },
+    {
+      "text": "Hey Bodhi, call mom",
+      "name": "Max",
+      "answer": "Hey Bodhi, call mom"
+    },
+    {
+      "text": "Hey Bodhi, call mom",
+      "name": "Buddy",
+      "answer": "Hey Bodhi, call mom"
+    },
+    {
+      "text": "Hey Bodhi, call mom",
+      "name": "",
+      "answer": "Hey Bodhi, call mom"
+    },
+    {
+      "text": "Hey Bodhi, call mom",
+      "name": "Zoë María",
+      "answer": "Hey Bodhi, call mom"
+    },
+    {
+      "text": "Hey Bodhi, call mom",
+      "name": "Rahul Kumar",
+      "answer": "Hey Bodhi, call mom"
+    },
+    {
+      "text": "Hey Buddy",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "Hey Buddy",
+      "name": "Buddy",
+      "answer": ""
+    },
+    {
+      "text": "Hey Buddy",
+      "name": "",
+      "answer": ""
+    },
+    {
+      "text": "Hey Buddy",
+      "name": "Zoë María",
+      "answer": ""
+    },
+    {
+      "text": "Hey Buddy",
+      "name": "Rahul Kumar",
+      "answer": ""
+    },
+    {
+      "text": "heybuddy, hello",
+      "name": "Max",
+      "answer": "hello"
+    },
+    {
+      "text": "heybuddy, hello",
+      "name": "Buddy",
+      "answer": "hello"
+    },
+    {
+      "text": "heybuddy, hello",
+      "name": "",
+      "answer": "hello"
+    },
+    {
+      "text": "heybuddy, hello",
+      "name": "Zoë María",
+      "answer": "hello"
+    },
+    {
+      "text": "heybuddy, hello",
+      "name": "Rahul Kumar",
+      "answer": "hello"
+    },
+    {
+      "text": "Heybuddy hello",
+      "name": "Max",
+      "answer": "Heybuddy hello"
+    },
+    {
+      "text": "Heybuddy hello",
+      "name": "Buddy",
+      "answer": "Heybuddy hello"
+    },
+    {
+      "text": "Heybuddy hello",
+      "name": "",
+      "answer": "Heybuddy hello"
+    },
+    {
+      "text": "Heybuddy hello",
+      "name": "Zoë María",
+      "answer": "Heybuddy hello"
+    },
+    {
+      "text": "Heybuddy hello",
+      "name": "Rahul Kumar",
+      "answer": "Heybuddy hello"
+    },
+    {
+      "text": "Hey Maxx, open chrome",
+      "name": "Max",
+      "answer": "open chrome"
+    },
+    {
+      "text": "Hey Maxx, open chrome",
+      "name": "Buddy",
+      "answer": "Hey Maxx, open chrome"
+    },
+    {
+      "text": "Hey Maxx, open chrome",
+      "name": "",
+      "answer": "Hey Maxx, open chrome"
+    },
+    {
+      "text": "Hey Maxx, open chrome",
+      "name": "Zoë María",
+      "answer": "Hey Maxx, open chrome"
+    },
+    {
+      "text": "Hey Maxx, open chrome",
+      "name": "Rahul Kumar",
+      "answer": "Hey Maxx, open chrome"
+    },
+    {
+      "text": " Hey Max, open YouTube",
+      "name": "Max",
+      "answer": "open YouTube"
+    },
+    {
+      "text": " Hey Max, open YouTube",
+      "name": "Buddy",
+      "answer": "Hey Max, open YouTube"
+    },
+    {
+      "text": " Hey Max, open YouTube",
+      "name": "",
+      "answer": "Hey Max, open YouTube"
+    },
+    {
+      "text": " Hey Max, open YouTube",
+      "name": "Zoë María",
+      "answer": "Hey Max, open YouTube"
+    },
+    {
+      "text": " Hey Max, open YouTube",
+      "name": "Rahul Kumar",
+      "answer": "Hey Max, open YouTube"
+    },
+    {
+      "text": "Hey Max, open YouTube",
+      "name": "Max",
+      "answer": "open YouTube"
+    },
+    {
+      "text": "Hey Max, open YouTube",
+      "name": "Buddy",
+      "answer": "Hey Max, open YouTube"
+    },
+    {
+      "text": "Hey Max, open YouTube",
+      "name": "",
+      "answer": "Hey Max, open YouTube"
+    },
+    {
+      "text": "Hey Max, open YouTube",
+      "name": "Zoë María",
+      "answer": "Hey Max, open YouTube"
+    },
+    {
+      "text": "Hey Max, open YouTube",
+      "name": "Rahul Kumar",
+      "answer": "Hey Max, open YouTube"
+    }
+  ],
+  "remnant": [
+    {
+      "text": "X, volume down.",
+      "name": "Max",
+      "answer": "volume down."
+    },
+    {
+      "text": "X, volume down.",
+      "name": "",
+      "answer": "X, volume down."
+    },
+    {
+      "text": "Emax, volume down.",
+      "name": "Max",
+      "answer": "volume down."
+    },
+    {
+      "text": "Emax, volume down.",
+      "name": "",
+      "answer": "Emax, volume down."
+    },
+    {
+      "text": "B-Mex, hi",
+      "name": "Max",
+      "answer": "hi"
+    },
+    {
+      "text": "B-Mex, hi",
+      "name": "",
+      "answer": "B-Mex, hi"
+    },
+    {
+      "text": "ab-cd, hello",
+      "name": "Max",
+      "answer": "ab-cd, hello"
+    },
+    {
+      "text": "ab-cd, hello",
+      "name": "",
+      "answer": "ab-cd, hello"
+    },
+    {
+      "text": "Hey, hello",
+      "name": "Max",
+      "answer": "Hey, hello"
+    },
+    {
+      "text": "Hey, hello",
+      "name": "",
+      "answer": "Hey, hello"
+    },
+    {
+      "text": "yes, ok",
+      "name": "Max",
+      "answer": "yes, ok"
+    },
+    {
+      "text": "yes, ok",
+      "name": "",
+      "answer": "yes, ok"
+    },
+    {
+      "text": "Hemax. open",
+      "name": "Max",
+      "answer": "open"
+    },
+    {
+      "text": "Hemax. open",
+      "name": "",
+      "answer": "Hemax. open"
+    },
+    {
+      "text": "M, volume",
+      "name": "Max",
+      "answer": "M, volume"
+    },
+    {
+      "text": "M, volume",
+      "name": "",
+      "answer": "M, volume"
+    },
+    {
+      "text": "dy, hello",
+      "name": "Max",
+      "answer": "hello"
+    },
+    {
+      "text": "dy, hello",
+      "name": "",
+      "answer": "hello"
+    },
+    {
+      "text": "buddy: hi",
+      "name": "Max",
+      "answer": "buddy: hi"
+    },
+    {
+      "text": "buddy: hi",
+      "name": "",
+      "answer": "buddy: hi"
+    },
+    {
+      "text": "Heybuddy. hi",
+      "name": "Max",
+      "answer": "hi"
+    },
+    {
+      "text": "Heybuddy. hi",
+      "name": "",
+      "answer": "hi"
+    },
+    {
+      "text": "a-b, hi",
+      "name": "Max",
+      "answer": "a-b, hi"
+    },
+    {
+      "text": "a-b, hi",
+      "name": "",
+      "answer": "a-b, hi"
+    },
+    {
+      "text": "abcdefghi, hello",
+      "name": "Max",
+      "answer": "abcdefghi, hello"
+    },
+    {
+      "text": "abcdefghi, hello",
+      "name": "",
+      "answer": "abcdefghi, hello"
+    },
+    {
+      "text": "x",
+      "name": "Max",
+      "answer": "x"
+    },
+    {
+      "text": "x",
+      "name": "",
+      "answer": "x"
+    },
+    {
+      "text": "",
+      "name": "Max",
+      "answer": ""
+    },
+    {
+      "text": "",
+      "name": "",
+      "answer": ""
+    },
+    {
+      "text": "Maxy, open",
+      "name": "Max",
+      "answer": "open"
+    },
+    {
+      "text": "Maxy, open",
+      "name": "",
+      "answer": "Maxy, open"
+    }
+  ],
+  "hasLetters": [
+    {
+      "text": ".",
+      "answer": false
+    },
+    {
+      "text": " ... ",
+      "answer": false
+    },
+    {
+      "text": "-",
+      "answer": false
+    },
+    {
+      "text": "12",
+      "answer": false
+    },
+    {
+      "text": "Hi.",
+      "answer": true
+    },
+    {
+      "text": "नमस्ते",
+      "answer": true
+    },
+    {
+      "text": "",
+      "answer": false
+    },
+    {
+      "text": " ",
+      "answer": false
+    },
+    {
+      "text": "é",
+      "answer": true
+    },
+    {
+      "text": "!?1",
+      "answer": false
+    }
+  ],
+  "hallucination": [
+    {
+      "text": "you",
+      "answer": true
+    },
+    {
+      "text": "You.",
+      "answer": true
+    },
+    {
+      "text": "Thank you for watching",
+      "answer": true
+    },
+    {
+      "text": "Thanks for watching!",
+      "answer": true
+    },
+    {
+      "text": "Bye.",
+      "answer": true
+    },
+    {
+      "text": "Indeed.",
+      "answer": true
+    },
+    {
+      "text": "Indeed, hi.",
+      "answer": true
+    },
+    {
+      "text": "Hmm...",
+      "answer": true
+    },
+    {
+      "text": "uh",
+      "answer": true
+    },
+    {
+      "text": "Um,",
+      "answer": true
+    },
+    {
+      "text": "Okay.",
+      "answer": true
+    },
+    {
+      "text": "ok",
+      "answer": true
+    },
+    {
+      "text": "open youtube",
+      "answer": false
+    },
+    {
+      "text": "what is the time",
+      "answer": false
+    },
+    {
+      "text": "okay open youtube",
+      "answer": false
+    },
+    {
+      "text": "you are right",
+      "answer": false
+    },
+    {
+      "text": "call mom",
+      "answer": false
+    },
+    {
+      "text": "hi max how are you",
+      "answer": false
+    },
+    {
+      "text": "bye bye max see you",
+      "answer": false
+    },
+    {
+      "text": "",
+      "answer": false
+    },
+    {
+      "text": "...",
+      "answer": false
+    },
+    {
+      "text": "hm hm",
+      "answer": true
+    },
+    {
+      "text": "You’re",
+      "answer": false
+    },
+    {
+      "text": "thank you",
+      "answer": false
+    },
+    {
+      "text": "thanks for watching everyone",
+      "answer": false
+    }
+  ]
+}

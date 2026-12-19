@@ -150,9 +150,12 @@ class KokoroSpeaker(
         try {
             for (part in run.parts) {
                 if (run.stopped) break
+                // The sound starts as the first part is handed over; the write itself can wait for room in the speaker's buffer
+                // (a part longer than the buffer), which is playing time, not waiting time.
+                val handedOver = clock()
                 withContext(io) { sink.write(part) }
                 if (heard == 0L) {
-                    heard = clock()
+                    heard = handedOver
                     onFirstSound(FirstSound(heard - asked, cold, false, chunks.size, made.get(), part.size * 1000L / eng.sampleRate))
                 }
                 samples += part.size

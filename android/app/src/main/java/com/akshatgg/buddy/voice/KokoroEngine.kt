@@ -51,9 +51,13 @@ class SherpaKokoroEngine(paths: TtsPaths, cpus: Int = Runtime.getRuntime().avail
 
     @Synchronized override fun generate(text: String, sid: Int, speed: Float, part: (ShortArray) -> Boolean) {
         check(!closed) { "the engine is closed" }
-        tts.generateWithCallback(text, sid, speed) { samples ->
-            if (part(ShortArray(samples.size) { (samples[it].coerceIn(-1f, 1f) * 32767f).toInt().toShort() })) 1 else 0
+        // An object, not a lambda: sherpa's native code calls this by its own method name and types ("invoke" taking a float array
+        // and giving an Int), which a lambda compiled as a method reference on Android does not have (it crashed the app).
+        val callback = object : (FloatArray) -> Int {
+            override fun invoke(samples: FloatArray): Int =
+                if (part(ShortArray(samples.size) { (samples[it].coerceIn(-1f, 1f) * 32767f).toInt().toShort() })) 1 else 0
         }
+        tts.generateWithCallback(text, sid, speed, callback)
     }
 
     @Synchronized override fun close() {
@@ -92,8 +96,12 @@ class AudioTrackSink(private val rate: Int) : PcmSink {
         .build()
 
     @Volatile private var stopped = false
-    private var written = 0L
+    @Volatile private var written = 0L
     private var started = false
+
+    /** Frames handed to the speaker so far, and frames it has played (for the device test). */
+    val framesWritten: Long get() = written
+    fun framesPlayed(): Long = runCatching { track.playbackHeadPosition.toLong() }.getOrDefault(0L)
 
     override fun write(pcm: ShortArray) {
         if (stopped) return

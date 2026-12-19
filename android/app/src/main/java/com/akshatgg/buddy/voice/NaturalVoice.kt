@@ -27,7 +27,7 @@ object NaturalLines {
     const val FAILED = "Couldn't get the natural voice. Buddy uses the phone's voice. Switch it off and on to try again."
     fun noSpace(mb: Int) = "There isn't enough space on your phone for the natural voice (about $mb MB). Buddy uses the phone's voice."
     const val BROKEN = "The natural voice stopped working. Buddy uses the phone's voice. Switch it off and on to try again."
-    const val VOICE = "Natural voice"
+    const val VOICE = "Voice"
     const val REMOVE = "Remove"
     const val PLAY = "Play"
 }

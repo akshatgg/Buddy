@@ -1194,3 +1194,61 @@ test('timing: one line per step, with numbers only (never words)', async (t) => 
   ]);
   assert.ok(!lines.some((l) => l.includes('secret') || l.includes('call mom')));
 });
+
+
+// ---- words that are not a request ----
+
+test('a request written down as "X, volume down." (the recording began inside the name) is "volume down."', async (t) => {
+  const s = setup(t, { name: 'Max' });
+  s.wake.refresh();
+  s.actions.transcribe = async () => ({ text: 'X, volume down.' });
+  await s.handlers.request({ audio: 'AAAA', phrase: 'AAAA' });
+  assert.deepStrictEqual(voices(s), ['volume down.']);
+  s.actions.transcribe = async () => ({ text: 'Hey Max, volume up.' });
+  await s.handlers.request({ audio: 'AAAA', phrase: 'AAAA' });
+  assert.deepStrictEqual(voices(s), ['volume down.', 'volume up.']);
+});
+
+test('text with no letter in it ("." from near-silence) is nothing: no AI; a follow-up shows nothing either', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  s.actions.transcribe = async () => ({ text: '.' });
+  await s.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(voices(s), ['call mom'], 'only the first request');
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'bubble'), []);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  assert.deepStrictEqual(follows(s), [true, false, true], 'the window goes on');
+  await s.handlers.request({ audio: 'x', phrase: 'AAAA' });
+  assert.deepStrictEqual(voices(s), ['call mom'], 'a wake request with only a full stop is not sent either');
+});
+
+test('Whisper\'s words for near-silence are ignored in a follow-up, and the window goes on; "thanks" still ends it', async (t) => {
+  for (const said of ['Indeed, hi.', 'you', 'Thank you for watching', 'Hmm.', 'Uh.']) {
+    const s = setup(t, { name: 'Max', hearing: fakeHearing() });
+    s.wake.refresh();
+    await answered(s);
+    t.mock.timers.tick(FOLLOW.settleMs);
+    s.actions.transcribe = async () => ({ text: said });
+    await s.handlers.request(FOLLOW_REQ);
+    assert.deepStrictEqual(voices(s), ['call mom'], said);
+    t.mock.timers.tick(FOLLOW.settleMs);
+    assert.deepStrictEqual(follows(s), [true, false, true], `${said}: the window goes on`);
+  }
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  s.actions.transcribe = async () => ({ text: 'Thank you.' });
+  await s.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(follows(s), [true, false], 'a goodbye ends it');
+});
+
+test('the same words after "Hey <name>" are a request as ever (only a follow-up is doubted)', async (t) => {
+  const s = setup(t);
+  s.wake.refresh();
+  s.actions.transcribe = async () => ({ text: 'Indeed.' });
+  await s.handlers.request({ audio: 'AAAA', phrase: 'AAAA' });
+  assert.deepStrictEqual(voices(s), ['Indeed.']);
+});

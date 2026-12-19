@@ -3,7 +3,7 @@
 const { BuddyError } = require('../../shared/errors');
 const { WAKE_FLOOR, REQUEST, WAKE_LINES, VOICE_LINES, wakePhrase, wakePhrases, wakeNameHeard } = require('../../shared/voice-words');
 const { keywordsText, labelOf } = require('../../shared/wake-tokens');
-const { wakeSpotPhrases, FOLLOW, isStopPhrase, stripWake } = require('../../shared/hearing-rules');
+const { wakeSpotPhrases, FOLLOW, isStopPhrase, stripWake, hasLetters, isHallucination } = require('../../shared/hearing-rules');
 
 /**
  * "Hey <name>" on the Mac: the ear window listens for the phrase all the time, on the device (nothing leaves the Mac before
@@ -380,12 +380,14 @@ function createWake({
     try {
       const words = early ? String(early).trim() : String((await actions.transcribe(audio, 'audio/wav')).text ?? '').trim();
       timing(early ? 'request -> words (written down early)' : 'request -> words', began);
-      if (!words) {
+      if (!words || !hasLetters(words)) { // nothing, or only a "." (what Whisper writes for a silence)
         feel?.mood('idle');
         if (!follow) feel?.bubble(VOICE_LINES.didntCatch); // shown, not said: the person just says "Hey <name>" again
         return;
       }
       const said = stripWake(words, name());
+      // A development run only, and only when asked for (BUDDY_DEBUG_WORDS=1): what was written down, to tune the rules. Never in the app.
+      if (process.env.BUDDY_DEBUG_WORDS === '1' && !require('electron').app?.isPackaged) console.log('[buddy] debug words:', JSON.stringify(words), follow ? '(follow-up)' : '');
       if (!said) { // only the name again: no request
         feel?.mood('idle');
         return 'name-only';
@@ -395,6 +397,11 @@ function createWake({
       if (isStopPhrase(said, name())) {
         feel?.mood('idle');
         endConversation();
+        return;
+      }
+      // Whisper's words for near-silence ("you", "Indeed, hi.") in a follow-up: nobody spoke to Buddy. The window stays as it is.
+      if (follow && isHallucination(said)) {
+        feel?.mood('idle');
         return;
       }
       const asked = Date.now();

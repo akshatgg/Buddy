@@ -2,6 +2,7 @@ package com.akshatgg.buddy.quick
 
 import com.akshatgg.buddy.ai.JS_SPACES
 import com.akshatgg.buddy.ai.jsTrim
+import com.akshatgg.buddy.voice.HearingRules
 import java.net.URLEncoder
 import java.text.Normalizer
 
@@ -222,47 +223,13 @@ object QuickParse {
         return "https://www.google.com/search?q=$q"
     }
 
-    // The speech writer puts commas and full stops where the person only paused: "Hey, Max. Volume down." A full stop counts only
-    // before a space or the end, so "github.com" is left alone.
-    private const val NAME_SEP = """(?:[\s,!?:;-]|\.(?=\s|$))+"""
-
-    private fun stripWake(s: String, names: List<String>): String {
-        val list = (names + "buddy").map(::normalize).filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
-        for (name in list) {
-            val re = Regex("""^(?:(?:hey|hi|hello|ok|okay)$NAME_SEP)?${Regex.escape(name)}(?:$NAME_SEP|$)""", RegexOption.IGNORE_CASE)
-            if (re.containsMatchIn(s)) return jsTrim(re.replaceFirst(s, ""))
-        }
-        return jsTrim(s.removePrefix(misheardName(s, list)))
-    }
-
-    private fun editDistance(a: String, b: String): Int {
-        var prev = IntArray(b.length + 1) { it }
-        for (i in 1..a.length) {
-            val row = IntArray(b.length + 1)
-            row[0] = i
-            for (j in 1..b.length) row[j] = minOf(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
-            prev = row
-        }
-        return prev[b.length]
-    }
-
-    private val NAME_HEAD = Regex("""^(?:(?:hey|hi|hello|ok|okay)[\s,.!?]+)?([a-z]+(?:[-\s]+[a-z]+)?)\s*[,.!?]+(?:\s+|$)""")
-    private val NOT_LETTER = Regex("[^a-z]")
-
     /**
-     * The speech writer's spellings of "Hey Max" ("Emax,", "B-Mex,", "Heymax.", "Hey Macs,"): the start of `s` (one or two words,
-     * letters only, joined) when a comma, full stop, "!" or "?" follows it and it is within two edits of "hey" + the name, the name or
-     * "buddy" (one edit when it has only three letters: "Mom," is not "Max,"). Never without the mark ("Make a note"). That start
-     * as it is written in `s`; "" when there is none.
+     * The wake phrase said again at the start of the words, taken off. The one rule is HearingRules.stripWake (the chat uses it
+     * too); an instant command may take a little more off (HearingRules.stripWakeForCommand), because it only acts when what is
+     * left is a command.
      */
-    private fun misheardName(s: String, names: List<String>): String {
-        val head = NAME_HEAD.find(s) ?: return ""
-        val heard = head.groupValues[1].replace(NOT_LETTER, "")
-        if (heard.length < 3) return ""
-        val allowed = if (heard.length < 4) 1 else 2
-        val targets = names.flatMap { name -> name.replace(NOT_LETTER, "").let { plain -> if (plain.isEmpty()) emptyList() else listOf(plain, "hey$plain") } }
-        return if (targets.any { editDistance(heard, it) <= allowed }) head.value else ""
-    }
+    private fun stripWake(s: String, names: List<String>): String =
+        jsTrim(HearingRules.stripWakeForCommand(s, names.map(::normalize).filter { it.isNotEmpty() }))
 
     private val TRAIL_APP = Regex("""\s+(?:app|application|website|site|(?:web )?browser)$""")
     private val LEAD_THE = Regex("""^the(?:\s+|$)""")

@@ -71,6 +71,8 @@ class MainViewModel(saved: SavedStateHandle) : ViewModel() {
             }
         },
         speakerModel = graph.speakerModel,
+        natural = graph.naturalVoice,
+        naturalMb = graph.shared.ttsModelMb,
         myVoice = graph.myVoice,
         collectClips = { phrase, ms, onClip ->
             // the listener hears only this phrase for `ms`, with no voice check; each phrase's audio comes here

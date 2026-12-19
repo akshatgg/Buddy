@@ -104,6 +104,7 @@ import com.akshatgg.buddy.ui.theme.Buddy
 import com.akshatgg.buddy.ui.theme.BuddyRadius
 import com.akshatgg.buddy.update.UpdateState
 import com.akshatgg.buddy.voice.MyVoiceRules
+import com.akshatgg.buddy.voice.NaturalLines
 import com.akshatgg.buddy.voice.VoiceWords
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
@@ -245,6 +246,10 @@ fun SettingsScreen(model: SettingsModel, ai: AiFormModel, section: SectionReques
                     Hairline()
                     if (state.voices.isNotEmpty()) {
                         VoiceRow(state, model)
+                        Hairline()
+                    }
+                    if (model.hasNaturalVoice) {
+                        NaturalVoiceRow(state, model)
                         Hairline()
                     }
                     Row(Modifier.rowPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -551,6 +556,70 @@ private fun VoiceRow(state: SettingsState, model: SettingsModel) {
             Secondary("Voice settings", onClick = { context.openVoiceSettings() })
         }
         Text("For a more natural voice, install Google's voices: Settings → Text-to-speech.", color = colors.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/**
+ * The natural voice (Kokoro): a switch that gets the model (a big download, on Wi-Fi only) and what is happening to it, then
+ * the voice to choose, Play and Remove. Next to Buddy's voice, which is the phone's own and what Buddy uses until this is ready.
+ */
+@Composable
+private fun NaturalVoiceRow(state: SettingsState, model: SettingsModel) {
+    val colors = Buddy.colors
+    val natural = state.natural
+    var open by remember { mutableStateOf(false) }
+    val chosen = model.naturalVoices.firstOrNull { it.id == state.naturalVoice }?.label ?: model.naturalVoices.firstOrNull()?.label.orEmpty()
+    Column(Modifier.rowPadding()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(NaturalLines.LABEL)
+                Text(model.naturalAbout, color = colors.muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(
+                checked = natural.on,
+                onCheckedChange = model::setNaturalOn,
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.accentFg),
+            )
+        }
+        if (natural.line.isNotEmpty()) {
+            Text(
+                natural.line,
+                color = if (natural.problem) colors.error else colors.muted,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        if (natural.on && natural.ready) {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(NaturalLines.VOICE, Modifier.weight(1f))
+                Box(Modifier.widthIn(max = 220.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(ROUNDED)
+                            .border(1.dp, colors.line, ROUNDED)
+                            .selectable(selected = open, role = Role.DropdownList, onClick = { open = true })
+                            .semantics { contentDescription = "Natural voice" }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(chosen, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("▾", color = colors.muted)
+                    }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        for (voice in model.naturalVoices) {
+                            DropdownMenuItem(text = { Text(voice.label) }, onClick = { open = false; model.setNaturalVoice(voice.id) })
+                        }
+                    }
+                }
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Secondary(NaturalLines.PLAY, onClick = model::playVoice)
+                Secondary(NaturalLines.REMOVE, onClick = model::removeNatural)
+            }
+        } else if (natural.on && natural.problem) {
+            Row(Modifier.padding(top = 8.dp)) { Secondary(NaturalLines.REMOVE, onClick = model::removeNatural) }
+        }
     }
 }
 

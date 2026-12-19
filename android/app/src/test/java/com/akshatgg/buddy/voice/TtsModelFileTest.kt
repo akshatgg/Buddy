@@ -131,11 +131,36 @@ class TtsModelFileTest {
         assertEquals(TtsModelState.Failed(TtsFailure.CHECKSUM), m.state.value)
     }
 
-    @Test fun aDownloadThatThrowsIsANetworkFailureAndLeavesNothing() = runTest {
+    @Test fun aDownloadThatThrowsIsANetworkFailureAndLeavesNoModel() = runTest {
         val m = model(this) { _, f, _ -> f.writeBytes(good.copyOf(10)); throw java.io.IOException("offline") }
         try { m.fetch(); fail() } catch (e: BuddyError) { assertEquals("model_failed", e.code) }
-        assertEquals(emptyList<String>(), root().list()!!.toList())
+        assertEquals("only the part to be finished later", listOf("m.tar.bz2.part"), root().list()!!.toList())
+        assertFalse(m.ready())
         assertEquals(TtsModelState.Failed(TtsFailure.NETWORK), m.state.value)
+    }
+
+    @Test fun aDownloadThatStoppedHalfwayIsFinishedNextTimeNotStartedOver() = runTest {
+        var asked = 0
+        val seenAtStart = mutableListOf<Long>()
+        val m = model(this) { _, f, progress ->
+            asked++
+            seenAtStart += f.length()
+            if (asked == 1) { f.writeBytes(good.copyOf(good.size / 2)); progress(good.size / 2L); throw java.io.IOException("the line dropped") }
+            f.appendBytes(good.copyOfRange(f.length().toInt(), good.size)) // the rest, as a Range request gives it
+        }
+        try { m.fetch(); fail() } catch (e: BuddyError) { assertEquals("model_failed", e.code) }
+        assertEquals(TtsModelState.Failed(TtsFailure.NETWORK), m.state.value)
+        assertEquals("the first half is kept", good.size / 2L, File(root(), "m.tar.bz2.part").length())
+        m.fetch()
+        assertEquals(listOf(0L, good.size / 2L), seenAtStart)
+        assertTrue(m.ready())
+        assertEquals("the archive is deleted", listOf("m"), root().list()!!.toList())
+    }
+
+    @Test fun aWrongArchiveIsNeverKeptForLater() = runTest {
+        val m = model(this) { _, f, _ -> f.writeBytes(ByteArray(good.size) { 7 }) }
+        try { m.fetch(); fail() } catch (e: BuddyError) { assertEquals("model_failed", e.code) }
+        assertEquals(emptyList<String>(), root().list()!!.toList())
     }
 
     @Test fun anArchiveThatIsNotAnArchiveFailsToUnpack() = runTest {

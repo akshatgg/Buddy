@@ -60,7 +60,8 @@ interface Unmetered {
  * away stops and waits again). The archive is thrown away unless its size and SHA-256 are the spec's; it is unpacked into
  * `<name>.unpacking` keeping only what the spec keeps (TarUnpack), that folder is renamed to `<name>` only when every file the
  * engine opens is there, and the ".ok" file holding the SHA-256 is written last, so a half model is never seen as ready. The
- * archive is deleted whatever happened. `download(url, file, progress)` is ApkInstaller::download.
+ * archive is deleted whatever happened, except that a download that stopped halfway (the network, or Wi-Fi going away) is kept
+ * as a ".part" file to be finished later, which `download` must be able to do (RangeDownload). `download(url, file, progress)` is RangeDownload::download.
  */
 class TtsModelFile(
     private val root: File,
@@ -147,24 +148,28 @@ class TtsModelFile(
         val part = File(root, "${spec.file}.part")
         val side = File(root, "${spec.name}.unpacking")
         var failure = TtsFailure.NETWORK
+        var keepPart = false // a download that stopped is finished later (RangeDownload); anything else is thrown away
         try {
             root.mkdirs()
-            part.delete(); side.deleteRecursively()
-            if (freeSpace(root) < spaceNeeded()) {
+            side.deleteRecursively()
+            if (part.length() >= spec.bytes) part.delete() // a part that is not a part (finished, or too big) starts again
+            if (freeSpace(root) < spaceNeeded() - part.length()) {
                 failure = TtsFailure.SPACE
                 throw BuddyError("model_failed", "There is not enough space on your phone for the natural voice.")
             }
-            _state.value = TtsModelState.Getting(0)
+            _state.value = TtsModelState.Getting((part.length() * 90 / spec.bytes).toInt().coerceIn(0, 90))
             try {
                 download(spec.url, part) { got ->
                     if (!unmetered.now()) throw LostWifi() // never go on over mobile data
                     if (spec.bytes > 0) _state.value = TtsModelState.Getting((got * 90 / spec.bytes).toInt().coerceIn(0, 90))
                 }
             } catch (e: CancellationException) {
-                throw e
+                throw e // the person turned the voice off: what came is thrown away
             } catch (e: LostWifi) {
+                keepPart = true
                 throw e
             } catch (e: IOException) {
+                keepPart = true
                 if (!unmetered.now()) throw LostWifi()
                 throw e
             }
@@ -199,7 +204,7 @@ class TtsModelFile(
             folder().takeIf { !ready() }?.deleteRecursively()
             throw e as? BuddyError ?: BuddyError("model_failed", "Couldn't get the natural voice.")
         } finally {
-            part.delete()
+            if (!keepPart) part.delete()
             side.deleteRecursively()
         }
     }

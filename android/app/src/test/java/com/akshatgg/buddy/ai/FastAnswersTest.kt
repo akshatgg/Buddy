@@ -45,17 +45,6 @@ class FastAnswersTest {
 
     private fun lastCall() = http.requests.last { it.url.startsWith("https://generativelanguage.googleapis.com") || it.url.startsWith("https://api.anthropic.com") }
 
-    @Test fun aChatOnAnOwnGeminiKeyGoesToFlashLiteWhateverModelIsSaved() {
-        gemini("gemini-pro-latest")
-        assertEquals(Pick("gemini-flash-lite-latest", "min"), router.ownPick("gemini", Action.CHAT, hasImage = false))
-        assertEquals("with a picture too: flash-lite reads them", Pick("gemini-flash-lite-latest", "min"), router.ownPick("gemini", Action.CHAT, hasImage = true))
-    }
-
-    @Test fun writingFixingAndCheckingStayOnTheSavedModelWithItsOwnThinking() {
-        gemini("gemini-pro-latest")
-        for (a in listOf(Action.WRITE, Action.FIX, Action.CHECK)) assertEquals(Pick("gemini-pro-latest", null), router.ownPick("gemini", a, false))
-    }
-
     @Test fun aJobStepUsesTheSavedGeminiModelWithTheLeastThinking() {
         assertEquals("default", Pick("gemini-flash-latest", "min"), router.agentPick("gemini"))
         gemini("gemini-2.5-pro")
@@ -64,18 +53,22 @@ class FastAnswersTest {
 
     @Test fun otherProvidersKeepTheSavedModelAndAskForNoThinking() {
         settings.setModel("anthropic", "claude-sonnet-4-5")
-        assertEquals(Pick("claude-sonnet-4-5", null), router.ownPick("anthropic", Action.CHAT, false))
         assertEquals(Pick("claude-sonnet-4-5", null), router.agentPick("anthropic"))
-        assertEquals(Pick(router.modelFor("openai"), null), router.ownPick("openai", Action.CHAT, false))
+        assertEquals(Pick(router.modelFor("openai"), null), router.agentPick("openai"))
     }
 
-    @Test fun aChatRequestReallyGoesToFlashLiteAndAsksNoThinkingOfIt() = runTest {
+    @Test fun aChatOnAnOwnGeminiKeyUsesTheSavedModelOrTheDefaultWithNoThinkingSetting() = runTest {
         account.signIn { "g" }
-        gemini("gemini-pro-latest")
+        gemini()
         assertEquals("hi", router.ask(Action.CHAT, AskInput(message = "hello")).chat?.text)
-        val req = lastCall()
-        assertTrue(req.url, req.url.endsWith("/models/gemini-flash-lite-latest:generateContent"))
-        assertFalse("the lite models think little by default: no setting sent", req.body!!.contains("thinkingConfig"))
+        var req = lastCall()
+        assertTrue(req.url, req.url.endsWith("/models/gemini-flash-latest:generateContent"))
+        assertFalse("the Mac sends none for an own-key chat", req.body!!.contains("thinkingConfig"))
+        settings.setModel("gemini", "gemini-pro-latest")
+        router.ask(Action.CHAT, AskInput(message = "hello"))
+        req = lastCall()
+        assertTrue(req.url, req.url.endsWith("/models/gemini-pro-latest:generateContent"))
+        assertFalse(req.body!!.contains("thinkingConfig"))
     }
 
     @Test fun aWriteRequestStaysOnTheSavedGeminiModel() = runTest {

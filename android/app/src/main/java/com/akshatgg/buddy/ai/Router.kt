@@ -21,11 +21,9 @@ data class Answer(val text: String, val model: String, val check: CheckResult? =
 // What the server says when it will not answer for free; the settings are fetched again after each.
 private val FREE_REFUSALS = listOf("free_limit", "free_off", "blocked", "free_no_agent")
 
-// Fast answers (the Mac's ai.js, measured by tools/measure-ai.js): Gemini flash-lite answers a chat in ~0.6 s to the first text and
-// Gemini flash with the least thinking in ~3.2 s, but flash-lite ranks 'weak' for using a computer. So with the person's own Gemini
-// key a chat goes to flash-lite and a job step to their saved Gemini model (default gemini-flash-latest), both with the least thinking.
-internal const val GEMINI_CHAT_MODEL = "gemini-flash-lite-latest"
-
+// Fast answers (the Mac's ai.js, measured by tools/measure-ai.js): on the Mac, flash-lite for a chat and the least thinking are only for
+// the Claude Code brain's quick route. With a person's own key the Mac asks their saved model with no thinking setting, and so does a
+// chat here. A job step on the phone's own Gemini key asks for the least thinking (level low): a step must answer fast.
 /** The model a request goes to and its `thinking` (null: the model's own default). */
 internal data class Pick(val model: String, val thinking: String?)
 
@@ -52,18 +50,6 @@ class Router(
 
     private fun hasOwnKey() = secrets.has(settings.provider)
 
-    /**
-     * The model for a panel action on the person's own key. Gemini is the fast route: a chat goes to [GEMINI_CHAT_MODEL] (a
-     * chat with a picture too, when that model reads pictures), with the least thinking; writing, fixing and checking stay on the saved
-     * model with its own thinking, as on the Mac. Every other provider: the saved model.
-     */
-    internal fun ownPick(providerId: String, action: Action, hasImage: Boolean): Pick {
-        val saved = modelFor(providerId)
-        if (providerId != "gemini" || action != Action.CHAT) return Pick(saved, null)
-        if (hasImage && !providers.get(providerId).isVisionModel(GEMINI_CHAT_MODEL)) return Pick(saved, THINKING_MIN)
-        return Pick(GEMINI_CHAT_MODEL, THINKING_MIN)
-    }
-
     /** The model for one step of a job on the person's own key: the saved one; with Gemini, with the least thinking. */
     internal fun agentPick(providerId: String): Pick = Pick(modelFor(providerId), if (providerId == "gemini") THINKING_MIN else null)
 
@@ -73,11 +59,11 @@ class Router(
         val provider = providers.get(providerId)
         val apiKey = secrets.get(providerId)?.ifEmpty { null } ?: throw BuddyError("no_key", "Add your API key in Settings first.")
         val prompt = prompts.build(action, input)
-        val (model, thinking) = ownPick(providerId, action, prompt.image != null)
+        val model = modelFor(providerId)
         if (prompt.image != null && !provider.isVisionModel(model)) {
             throw BuddyError("no_vision", "This model can't read screenshots. Pick another in Settings.")
         }
-        val out = provider.complete(apiKey, model, prompt, prompts.maxTokens, thinking)
+        val out = provider.complete(apiKey, model, prompt, prompts.maxTokens)
         return Answer(out.text, out.model, if (action == Action.CHECK) Prompts.parseCheck(out.text) else null)
     }
 

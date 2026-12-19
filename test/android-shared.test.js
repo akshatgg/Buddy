@@ -7,7 +7,7 @@ const prompts = require('../shared/prompts');
 const { PROVIDER_IDS } = require('../shared/providers');
 const memoryRules = require('../shared/memory-rules');
 const memorySync = require('../shared/memory-sync');
-const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO } = require('../tools/sync-android-shared');
+const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO, buildQuestionCases, QUESTION_TO } = require('../tools/sync-android-shared');
 const { parseQuick, parseCommands } = require('../shared/quick-parse');
 const { pickChat, pickLine } = require('../shared/message-pick');
 const { contactLine, appLine } = require('../shared/pick-lines');
@@ -234,4 +234,10 @@ test('early-cases.json is up to date, and covers the gate, every way a listening
   assert.ok(runEvents.has('start') && runEvents.has('again'));
   assert.ok(cases.runs.some((r) => r.feeds.every((f) => f.event === null)));
   assert.ok(cases.timing.length >= 15 && cases.timing.some((r) => r.feeds.some((f) => f.end === 'done')) && cases.timing.some((r) => r.feeds.some((f) => f.end === 'too-long')));
+});
+
+test('question-cases.json is up to date, and has both answers', () => {
+  assert.equal(fs.readFileSync(QUESTION_TO, 'utf8'), `${JSON.stringify(buildQuestionCases(), null, 2)}\n`);
+  const { cases } = JSON.parse(fs.readFileSync(QUESTION_TO, 'utf8'));
+  assert.ok(cases.length >= 100 && cases.filter((c) => c.plain).length > 30 && cases.filter((c) => !c.plain).length > 30);
 });

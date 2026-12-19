@@ -6,6 +6,7 @@ import com.akshatgg.buddy.ai.Answer
 import com.akshatgg.buddy.ai.AskInput
 import com.akshatgg.buddy.ai.ChatReply
 import com.akshatgg.buddy.ai.ChatTurn
+import com.akshatgg.buddy.ai.QuestionRules
 import com.akshatgg.buddy.ai.providers.AI_TIMEOUT_MS
 import com.akshatgg.buddy.agent.AgentChat
 import com.akshatgg.buddy.agent.AgentRunning
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import java.time.ZonedDateTime
 
 /** A button on a line of the chat. */
 enum class ChatButton {
@@ -658,6 +660,13 @@ class PanelModel(
         var reply = askChat(base.copy(selection = selection, step = 1))
         if (c !== chat) return Outcome.GONE
         if (reply.kind == "ignore") return didNotUnderstand(c)
+        // A plain question is never a job on the phone ("who is the PM" must not start the phone agent): the AI is asked once more,
+        // for the answer itself; a "do" that still comes back is shown as the words it said. As the Mac does.
+        if (reply.kind == "do" && QuestionRules.isPlainQuestion(you.text)) {
+            reply = askChat(base.copy(selection = selection, step = 1, answerOnly = true, now = QuestionRules.nowLine(ZonedDateTime.now())))
+            if (c !== chat) return Outcome.GONE
+            if (reply.kind == "do") reply = reply.copy(kind = "answer", text = reply.say.ifEmpty { "Sorry, I could not answer that." }, say = "", notes = emptyList())
+        }
         // Facts come from this first answer only: the second one has read the box or the screen, whose text could
         // tell the AI to "remember" anything.
         remember(c, reply.remember)

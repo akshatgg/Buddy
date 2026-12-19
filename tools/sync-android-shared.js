@@ -30,6 +30,7 @@ const AGENT_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', '
 const EARLY_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'early-cases.json');
 const earlyJs = require('../src/renderer/panel/voice-early');
 const timingJs = require('../src/renderer/panel/voice-timing');
+const QUESTION_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'question-cases.json');
 const QUICK_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'quick-cases.json');
 const quickParse = require('../shared/quick-parse');
 const { CASES: QUICK_CASES, CHAINS: QUICK_CHAINS } = require('../shared/quick-cases');
@@ -573,10 +574,43 @@ function buildQuickCases() {
   };
 }
 
+/** What isPlainQuestion (shared/question-rules.js) says of each text: the Kotlin port (ai/QuestionRules.kt) must say the same. */
+const QUESTION_TEXTS = [
+  // test/question-rules.test.js
+  'what time is it', "What's the capital of France?", 'who is the prime minister of India', 'when is Diwali this year',
+  'where is Goa', 'why is the sky blue', 'kya time hua hai', 'kaun hai India ka PM', 'kab hai Holi', 'kaise ho', 'kitne baje hain',
+  'tell me a joke', 'tell me what time it is', 'batao 5 ka table', 'how many days are in a leap year',
+  'how do I close a window', 'how to open a PDF in Word', 'youtube kaise kholte hain', 'is it going to rain today', 'does Mumbai have a beach?',
+  'open YouTube', 'search YouTube for lofi music', 'click the blue button', 'type hello', 'send it to Priya', 'play some music',
+  'go to amazon.in', 'scroll down', 'close this window', 'fill the form', 'apply to this job', 'write a reply to this mail',
+  'what time is it, then open Clock', 'what is on my screen', 'what does this page say?', 'who sent this mail in my app',
+  'can you open youtube', 'kya tum youtube khol sakte ho', 'youtube kholo', 'dark mode on karo', 'turn up the volume',
+  'make a folder Trip on my Desktop', 'what is the time and send it to Rahul', '',
+  // more edges: greetings and fillers before the question, case, spaces, "how do I ... and then ...", words that only look like actions
+  'Hey buddy, what time is it', 'hey, please tell me the date', 'ok so who is the PM', 'can you tell me what a noun is', 'could you tell me who won',
+  'do you know when Holi is', 'zara batao kitne baje hain', 'ek baat batao, kya hai AI', 'WHAT IS THE DATE TODAY', '  who is the PM  ',
+  'how do I open a file and then close it', 'how do I open a file then send it', 'how can I save a file', 'what does serendipity mean',
+  'what does this mean', 'why do cats purr', 'why are we here', 'is the app open', 'what is a window', 'what is the best phone to buy',
+  'what should I make for dinner', 'what is 2 plus 2', 'who made this app', 'kya hai ye file', 'kaise karte hain mail', 'kyun ho raha hai ye',
+  'whose phone is this', 'which is bigger, the sun or the moon', 'was Gandhi born in Gujarat', 'are cats mammals', 'did India win',
+  'tell me', 'tell', 'hey', 'what', 'who', 'is', 'whatever', 'whom do I ask', 'where is my inbox', 'what is in my folder', 'which tab is this',
+  'what is the next step', 'who is calling me', 'when does the page load', 'kaun sa gaana chal raha hai', 'konsa app kholun', 'kitna paisa hai',
+  'what time is it. open youtube', 'what is the time, call Priya', 'what is the time and then open the clock', 'what is a stop sign',
+  'show me the time', 'what is the date and set a reminder',
+];
+
+function buildQuestionCases() {
+  const { isPlainQuestion } = require('../shared/question-rules');
+  return {
+    note: 'Made by tools/sync-android-shared.js from shared/question-rules.js. Do not edit: run npm run sync:android.',
+    cases: [...QUESTION_TEXTS, null, 5].map((text) => ({ text, plain: isPlainQuestion(text) })),
+  };
+}
+
 async function main() {
   const agentCases = await buildAgentCases();
   const earlyCases = await buildEarlyCases();
-  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()], [AGENT_TO, agentCases], [EARLY_TO, earlyCases]]) {
+  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()], [QUESTION_TO, buildQuestionCases()], [AGENT_TO, agentCases], [EARLY_TO, earlyCases]]) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, `${JSON.stringify(made, null, 2)}\n`);
     console.log(`wrote ${path.relative(ROOT, to)}`);
@@ -587,4 +621,4 @@ if (require.main === module) {
   main().catch((err) => { console.error(err); process.exitCode = 1; });
 }
 
-module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases, AGENT_TO, EARLY_TO, buildAgentBlock, buildAgentCases, buildEarlyCases };
+module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases, QUESTION_TO, buildQuestionCases, AGENT_TO, EARLY_TO, buildAgentBlock, buildAgentCases, buildEarlyCases };

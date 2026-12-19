@@ -103,10 +103,22 @@ class HearingFollowTest {
         assertTrue(t.events.isEmpty())
     }
 
+    @Test fun aShortVoiceIsHandedOverFlaggedShortAndALongOneIsNot() = runTest {
+        val s = Setup()
+        run(listener(s, FakeMic(quiet(5) + voice(4) + quiet(30)), follow = open()), s)
+        val up = s.events.single() as WakeEvent.FollowUp
+        assertTrue("400 ms of voice is short", up.short)
+        assertNotNull(up.wav)
+        assertTrue(s.notes.any { it.startsWith("follow: short request heard") })
+        val t = Setup()
+        run(listener(t, FakeMic(quiet(5) + voice(15) + quiet(30)), follow = open()), t)
+        assertFalse((t.events.single() as WakeEvent.FollowUp).short)
+    }
+
     @Test fun aCoughIsDroppedTheSoundIsPutBackAndTheWindowStaysOpen() = runTest {
         val s = Setup()
         val window = open()
-        run(listener(s, FakeMic(quiet(5) + voice(3) + quiet(30)), follow = window), s)
+        run(listener(s, FakeMic(quiet(5) + voice(1) + quiet(30)), follow = window), s)
         assertTrue("no request: ${s.events}", s.events.isEmpty())
         assertEquals(listOf("lower", "restore"), s.log)
         assertTrue(window.on)

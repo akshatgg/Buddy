@@ -109,9 +109,15 @@ class FollowTest {
         assertEquals(FollowRequest.Verdict.LISTEN, r.feed(history(1000, 1500), null))
     }
 
+    @Test fun aShortVoiceIsSentAsShort() {
+        assertEquals("400 ms of voice", FollowRequest.Verdict.SHORT, FollowRequest(0).feed(history(400, 2100), null))
+        assertEquals("580 ms of voice", FollowRequest.Verdict.SHORT, FollowRequest(0).feed(history(580, 2100), null))
+        assertEquals("600 ms or more is a request", FollowRequest.Verdict.SEND, FollowRequest(0).feed(history(700, 2100), null))
+    }
+
     @Test fun aCoughIsDroppedAfterItsQuiet() {
-        val r = FollowRequest(0)
-        assertEquals("under 600 ms of voice is not a request", FollowRequest.Verdict.DROP, r.feed(history(400, 2100), null))
+        assertEquals("under 200 ms of voice is nothing", FollowRequest.Verdict.DROP, FollowRequest(0).feed(history(100, 2100), null))
+        assertEquals(FollowRequest.Verdict.DROP, FollowRequest(0).feed(history(190, 2100), null))
     }
 
     @Test fun aFinishedSentenceWrittenDownEarlyEndsItAfterASecondOfQuiet() {

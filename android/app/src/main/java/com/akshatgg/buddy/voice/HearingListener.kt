@@ -24,7 +24,7 @@ import kotlinx.coroutines.yield
  *
  * Conversation mode: while `follow` is open (an answered turn began it), a voice with no wake phrase is a request too: recorded
  * from a little before it began until quiet (FOLLOW timing; written down early like any request), handed over as FollowUp when
- * it was a voice of 600 ms at least and the owner's, dropped otherwise. A wake phrase in the first 1.8 s of it is a wake instead.
+ * it was a voice of 200 ms at least (flagged `short` under 600 ms) and the owner's, dropped otherwise. A wake phrase in the first 1.8 s of it is a wake instead.
  * Other sound is lowered (`duck`) while a request is listened to, and put back before it is handed over, however it ended.
  */
 class HearingListener(
@@ -129,15 +129,17 @@ class HearingListener(
                 followEarly = writer
                 duck.lower() // a voice began a request in the quiet: other sound goes down for it
             }
-            when (req.feed(turn.history, followEarly?.peekText())) {
+            val verdict = req.feed(turn.history, followEarly?.peekText())
+            when (verdict) {
                 FollowRequest.Verdict.LISTEN -> return
                 FollowRequest.Verdict.DROP -> {
                     note("follow: voice dropped (${(req.speechMs).toLong()}ms of voice), listening on")
                     followFrom = maxOf(followFrom, req.fedUpTo)
                     endFollow()
                 }
-                FollowRequest.Verdict.SEND -> {
-                    note("follow: request heard (${req.speechMs.toLong()}ms of voice, ${(req.fedUpTo - req.from) / HearingRules.SAMPLES_PER_MS}ms long)")
+                FollowRequest.Verdict.SEND, FollowRequest.Verdict.SHORT -> {
+                    val short = verdict == FollowRequest.Verdict.SHORT
+                    note("follow: ${if (short) "short request" else "request"} heard (${req.speechMs.toLong()}ms of voice, ${(req.fedUpTo - req.from) / HearingRules.SAMPLES_PER_MS}ms long)")
                     val clip = kept.range(req.from, req.from + HearingRules.FOLLOW.VOICE_CLIP_MS.toLong() * HearingRules.SAMPLES_PER_MS)
                     val words = followEarly?.take()
                     val wav = if (words == null) Wav.of(kept.from(req.from)) else null
@@ -146,7 +148,7 @@ class HearingListener(
                     // Only my voice: someone else's talk in the quiet is dropped, without a word.
                     if (check != null && !check.invoke(clip)) { note("follow: not the owner's voice"); return }
                     release()
-                    on(WakeEvent.FollowUp(wav, words))
+                    on(WakeEvent.FollowUp(wav, words, short))
                 }
             }
         }

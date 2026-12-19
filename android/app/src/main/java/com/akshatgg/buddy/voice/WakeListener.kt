@@ -19,7 +19,7 @@ sealed interface WakeEvent {
      * Conversation mode: a voice with no wake phrase in the quiet after an answer (HearingListener only), recorded and handed over
      * as a Request is. The words (or the recording) are heard without Buddy's name, so they may be talk that is not for Buddy.
      */
-    class FollowUp(val wav: ByteArray?, val words: String? = null) : WakeEvent
+    class FollowUp(val wav: ByteArray?, val words: String? = null, val short: Boolean = false) : WakeEvent
 }
 
 /**

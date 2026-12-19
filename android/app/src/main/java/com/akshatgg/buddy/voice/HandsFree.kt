@@ -62,9 +62,11 @@ class HandsFree(
      * after them: they are used as they are and nothing is sent to be written down a second time. Else `wav`.
      * `follow`: a voice with no wake phrase in conversation mode: anything that is not clearly for Buddy (noise, "you", the
      * prompt written back, a TV) is dropped without a word, and a goodbye ends the conversation (the Mac's handle()).
+     * `short`: a follow-up of little voice (FOLLOW.SHORT_MIN_MS to MIN_SPEECH_MS): after a goodbye and the hallucination check it goes on
+     * only if it is an instant command (FollowShort.allowed); anything else short is dropped without a word, the window staying.
      * Every request has the wake phrase said again at its start taken off ("Hey Max, open YouTube" is "open YouTube").
      */
-    suspend fun request(wav: ByteArray?, early: String? = null, follow: Boolean = false): TurnEnd {
+    suspend fun request(wav: ByteArray?, early: String? = null, follow: Boolean = false, short: Boolean = false): TurnEnd {
         // A follow-up is not told off for a busy chat: it was never called.
         if (chat.busy) {
             if (follow) return TurnEnd.NOTHING
@@ -99,6 +101,8 @@ class HandsFree(
         if (HearingRules.isStopPhrase(said, name())) return TurnEnd.STOP
         // Whisper's words for near-silence ("you", "Indeed, hi.") in a follow-up: nobody spoke to Buddy.
         if (follow && HearingRules.isHallucination(said)) return TurnEnd.NOTHING
+        // A short follow-up is a goodbye (above) or an instant command, nothing else: a cough that Whisper wrote words for is as short.
+        if (follow && short && !FollowShort.allowed(said, listOf(name()))) return TurnEnd.NOTHING
         if (!chat.onScreen) { // on screen, the words go into the chat the person is looking at
             chat.open()
             chat.hidden()

@@ -67,7 +67,7 @@ class WakeControl(
     private val chatBusy: () -> Boolean = { false }, // the hands-free chat is still answering
     private val canAsk: () -> Boolean = { false }, // a wake with nothing after it may be answered with "Yes?"
     private val ask: suspend () -> Unit = {},
-    private val onRequest: suspend (ByteArray?, String?, Boolean) -> TurnEnd, // the recording, or the words written down early; whether it came with no wake phrase
+    private val onRequest: suspend (ByteArray?, String?, Boolean, Boolean) -> TurnEnd, // the recording, or the words written down early; whether it came with no wake phrase; whether that was a short voice
 ) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private var job: Job? = null
@@ -169,9 +169,9 @@ class WakeControl(
             when (event) {
                 is WakeEvent.Woke -> if (clips) BubbleBus.clip(event.phrase) else if (testOnly) BubbleBus.woke() else { woken = true; wokeAt = SystemClock.elapsedRealtime(); BubbleBus.mood(Mood.LISTENING) }
                 WakeEvent.NotYou -> BubbleBus.notYou()
-                is WakeEvent.Request -> { woken = false; turn(event.wav, event.words, follow = false, wokeAt) }
+                is WakeEvent.Request -> { woken = false; turn(event.wav, event.words, follow = false, short = false, wokeAt) }
                 // A voice with no wake phrase in the quiet after an answer: nobody woke Buddy
-                is WakeEvent.FollowUp -> turn(event.wav, event.words, follow = true, 0L)
+                is WakeEvent.FollowUp -> turn(event.wav, event.words, follow = true, short = event.short, 0L)
             }
         }
         try {
@@ -212,13 +212,13 @@ class WakeControl(
      * A request handed over (after the wake phrase, or with none in conversation mode): answered by the chat, and the window of the
      * conversation follows what came of it. The microphone stays let go of until Buddy has finished speaking.
      */
-    private suspend fun turn(wav: ByteArray?, words: String?, follow: Boolean, since: Long) {
+    private suspend fun turn(wav: ByteArray?, words: String?, follow: Boolean, short: Boolean, since: Long) {
         turnRunning = true
         BubbleBus.mood(Mood.THINKING) // written down, then answered
         val began = SystemClock.elapsedRealtime()
         try {
             if (!follow) timing("wake -> request handed over", since) // a follow-up's own timings are the listener's
-            val end = onRequest(wav, words, follow)
+            val end = onRequest(wav, words, follow, short)
             if (follow) timing("follow-up request -> answered and said", began)
             conversation.turnEnded(end, follow, followOn) // each answered turn starts the window again
             // the chat answers (and speaks) after the request is handed over: the microphone stays

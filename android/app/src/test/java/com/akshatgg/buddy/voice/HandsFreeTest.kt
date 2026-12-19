@@ -212,6 +212,28 @@ class HandsFreeTest {
         assertEquals(emptyList<String>(), said)
     }
 
+    @Test fun aShortFollowUpIsActedOnOnlyIfItIsAGoodbyeOrAnInstantCommand() = runTest {
+        for (words in listOf("pause", "next", "mute", "louder", "Rahul, next")) {
+            log.clear()
+            assertEquals(words, TurnEnd.ANSWERED, handsFree().request(null, words, follow = true, short = true))
+            assertEquals(words, 1, log.count { it.startsWith("send ") })
+        }
+        for (words in listOf("thanks", "Thank you.", "bas", "thanks Rahul")) {
+            assertEquals(words, TurnEnd.STOP, handsFree().request(null, words, follow = true, short = true))
+        }
+        log.clear()
+        for (words in listOf("yeah", "what", "hmm", "you", "what is the weather", "he said so")) {
+            assertEquals(words, TurnEnd.NOTHING, handsFree().request(null, words, follow = true, short = true))
+        }
+        assertEquals("dropped without a word", emptyList<String>(), log)
+        assertEquals(emptyList<String>(), said)
+        assertEquals(emptyList<String>(), shown)
+    }
+
+    @Test fun aLongFollowUpIsNotHeldToTheShortRule() = runTest {
+        assertEquals(TurnEnd.ANSWERED, handsFree().request(null, "what is the weather", follow = true, short = false))
+    }
+
     @Test fun thePromptWrittenBackOnNearSilenceIsNeverActedOn() = runTest {
         val echo = "Buddy, Chrome, YouTube, Spotify, WhatsApp, Arijit Singh, gaane, chalao, kholo, volume, namaste, kal, mujhe, chahiye."
         assertEquals(TurnEnd.NOTHING, handsFree().request(null, echo, follow = true))

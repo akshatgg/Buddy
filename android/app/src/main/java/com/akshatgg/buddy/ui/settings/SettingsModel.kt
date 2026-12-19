@@ -19,6 +19,10 @@ import com.akshatgg.buddy.voice.ModelState
 import com.akshatgg.buddy.voice.MyVoiceRules
 import com.akshatgg.buddy.voice.MyVoiceSettings
 import com.akshatgg.buddy.voice.Setup
+import com.akshatgg.buddy.voice.NaturalLines
+import com.akshatgg.buddy.voice.NaturalSection
+import com.akshatgg.buddy.voice.TtsVoice
+import com.akshatgg.buddy.voice.NaturalVoice
 import com.akshatgg.buddy.voice.SpeakerModelFile
 import com.akshatgg.buddy.voice.VoiceInfo
 import com.akshatgg.buddy.voice.VoiceModel
@@ -152,6 +156,9 @@ data class SettingsState(
     val voices: List<Pair<String, String>> = emptyList(),
     val voiceName: String? = null,
     val playing: Boolean = false,
+    /** The natural voice (voice/NaturalVoice.kt): its switch, what it says under it, and the voice chosen (an id). */
+    val natural: NaturalSection = NaturalSection(on = false, ready = false, line = "", problem = false),
+    val naturalVoice: String = "",
 )
 
 /**
@@ -186,6 +193,10 @@ class SettingsModel(
     /** Speaks the words with the voice now saved. */
     private val speak: suspend (String) -> Unit = {},
     private val speakerModel: SpeakerModelFile? = null,
+    /** The natural voice (Kokoro): null where the app has none (tests). */
+    private val natural: NaturalVoice? = null,
+    /** The model's size in megabytes, for the words under the switch. */
+    private val naturalMb: Int = 0,
     private val myVoice: MyVoiceSettings? = null,
     /**
      * Setup: listens for `phrase` for `ms`, calling the last argument with each phrase's audio (null when too short). The
@@ -205,7 +216,13 @@ class SettingsModel(
     private val fading = mutableMapOf<Line, Job>()
     private var voiceInfos: List<VoiceInfo> = emptyList()
 
-    init { scope.launch { loadVoices() } }
+    init {
+        scope.launch { loadVoices() }
+        natural?.let { n ->
+            current.update { it.copy(natural = n.section(), naturalVoice = n.voice().id) }
+            scope.launch { n.sectionFlow.collect { section -> current.update { it.copy(natural = section, naturalVoice = n.voice().id) } } }
+        }
+    }
 
     // Buddy on was asked for while it could not float: it comes on once "Display over other apps" is allowed.
     private var waitingToFloat = false
@@ -261,6 +278,31 @@ class SettingsModel(
         current.update { it.copy(voiceName = settings.voiceName) }
     }
 
+    /** The natural voice is part of this app (it is not, in tests that do not build it). */
+    val hasNaturalVoice: Boolean get() = natural != null
+
+    /** The voices of the natural voice, in the order Buddy offers them (TTS_VOICES). */
+    val naturalVoices: List<TtsVoice> get() = natural?.voices.orEmpty()
+
+    /** What stands under the switch: its size and that it needs Wi-Fi. */
+    val naturalAbout: String get() = NaturalLines.about(naturalMb)
+
+    /** The Natural voice switch: on gets the model (about 350 MB, on Wi-Fi) and then Buddy speaks with it; off goes back to the phone's voice. */
+    fun setNaturalOn(on: Boolean) {
+        natural?.setOn(on)
+    }
+
+    /** One of Kokoro's voices (an id of TTS_VOICES). */
+    fun setNaturalVoice(id: String) {
+        natural?.setVoice(id)
+        natural?.let { n -> current.update { it.copy(naturalVoice = n.voice().id) } }
+    }
+
+    /** Remove: the natural voice's model is deleted, and its space is free again. */
+    fun removeNatural() {
+        natural?.remove()
+    }
+
     /** Play: "Hi, I'm <name>. This is how I sound." with the voice now chosen. */
     fun playVoice() {
         if (current.value.playing) return
@@ -301,6 +343,7 @@ class SettingsModel(
             // a setup in progress keeps its line; one that went wrong keeps what it said until the next thing the person does
             myVoiceLine = if (it.myVoiceSetting) it.myVoiceLine else keptSetupLine ?: restingMyVoiceLine(),
             voices = it.voices, playing = it.playing,
+            natural = natural?.section() ?: it.natural, naturalVoice = natural?.voice()?.id ?: it.naturalVoice,
         )
     }.also { scope.launch { loadVoices() } } // voices installed meanwhile (Voice settings), or a slow first start
 

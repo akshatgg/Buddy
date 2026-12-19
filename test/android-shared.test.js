@@ -7,7 +7,7 @@ const prompts = require('../shared/prompts');
 const { PROVIDER_IDS } = require('../shared/providers');
 const memoryRules = require('../shared/memory-rules');
 const memorySync = require('../shared/memory-sync');
-const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, buildQuestionCases, QUESTION_TO } = require('../tools/sync-android-shared');
+const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, buildQuestionCases, QUESTION_TO , TTS_TO, buildTtsCases } = require('../tools/sync-android-shared');
 const { buildTokenCases, buildHearingCases, buildEchoCases } = require('../tools/hearing-cases');
 const { parseQuick, parseCommands } = require('../shared/quick-parse');
 const { pickChat, pickLine } = require('../shared/message-pick');
@@ -272,4 +272,28 @@ test('prompt-echo-cases.json is up to date, and holds echoes and real requests',
   assert.equal(fs.readFileSync(ECHO_TO, 'utf8'), `${JSON.stringify(buildEchoCases(), null, 2)}\n`);
   const cases = JSON.parse(fs.readFileSync(ECHO_TO, 'utf8'));
   assert.ok(cases.cases.some((c) => c.answer) && cases.cases.some((c) => !c.answer) && cases.cases.length >= 30);
+});
+
+test('shared.json holds the natural voice: its model, the voices to choose from and the default one', () => {
+  const s = buildShared();
+  const { TTS_MODEL, TTS_VOICES, DEFAULT_TTS_VOICE } = require('../shared/tts-model');
+  assert.deepEqual(s.ttsModel.url.startsWith('https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/'), true);
+  assert.equal(s.ttsModel.sha256.length, 64);
+  assert.ok(s.ttsModel.bytes > 100e6);
+  assert.deepEqual(s.ttsVoices, TTS_VOICES);
+  assert.equal(s.defaultTtsVoice, DEFAULT_TTS_VOICE);
+  assert.ok(s.ttsModel.keep.includes('model.onnx') && s.ttsModel.keep.includes('voices.bin'));
+  assert.ok(TTS_MODEL.name.length > 0);
+});
+
+test('tts-cases.json is up to date, and is what shared/tts-chunks.js answers', () => {
+  assert.equal(fs.readFileSync(TTS_TO, 'utf8'), `${JSON.stringify(buildTtsCases(), null, 2)}\n`);
+  const { speakable, chunkText } = require('../shared/tts-chunks');
+  const cases = JSON.parse(fs.readFileSync(TTS_TO, 'utf8'));
+  assert.ok(cases.cases.length >= 40);
+  for (const c of cases.cases) {
+    assert.equal(speakable(c.text), c.speakable, c.text);
+    assert.deepEqual(chunkText(c.text), c.chunks, c.text);
+  }
+  assert.ok(cases.cases.some((c) => c.chunks.length === 0) && cases.cases.some((c) => c.chunks.length >= 4));
 });

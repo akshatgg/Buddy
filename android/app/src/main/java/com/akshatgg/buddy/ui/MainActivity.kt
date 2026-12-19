@@ -60,7 +60,7 @@ class MainViewModel(saved: SavedStateHandle) : ViewModel() {
         wakeChanged = { BubbleService.listen(graph.appContext); BubbleService.wakeChanged(graph.appContext) },
         micAllowed = { ContextCompat.checkSelfPermission(graph.appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
         modelMissing = { graph.shared.voiceModelMissing },
-        voiceList = graph.speaker::voices,
+        voiceList = graph.phoneSpeaker::voices,
         speak = { text -> MicBus.holding { graph.speaker.say(text) } }, // the wake listener must not hear it
         test = { ms, heard, notYou ->
             coroutineScope {
@@ -73,6 +73,8 @@ class MainViewModel(saved: SavedStateHandle) : ViewModel() {
             }
         },
         speakerModel = graph.speakerModel,
+        natural = graph.naturalVoice,
+        naturalMb = graph.shared.ttsModelMb,
         myVoice = graph.myVoice,
         collectClips = { phrase, ms, onClip ->
             // the listener hears only this phrase for `ms`, with no voice check; each phrase's audio comes here

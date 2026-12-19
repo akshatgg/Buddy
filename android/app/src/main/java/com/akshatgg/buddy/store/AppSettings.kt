@@ -116,6 +116,28 @@ class AppSettings(private val kv: KeyValue) {
         get() = kv.getString("voiceName")?.takeIf { it.isNotBlank() }
         set(v) = kv.putString("voiceName", v)
 
+    /**
+     * The natural voice (voice/NaturalVoice.kt): Kokoro, a model the person chooses to download. Off until they turn it on in
+     * Settings (the Mac's naturalVoiceOn).
+     */
+    var naturalVoiceOn: Boolean
+        get() = flag("naturalVoiceOn", false)
+        set(v) = kv.putString("naturalVoiceOn", v.toString())
+
+    /** Which of Kokoro's voices speaks: an id of shared/tts-model.js (the Mac's naturalVoice); null is the default one. */
+    var naturalVoice: String?
+        get() = kv.getString("naturalVoice")?.takeIf { it.isNotBlank() }
+        set(v) = kv.putString("naturalVoice", v)
+
+    /**
+     * Why the natural voice is not being used, when it was tried and failed: "kind@milliseconds" (the Mac's naturalFailure).
+     * Kinds: "checksum", "unpack", "space", "network" (the download), "load" (the engine would not start: kept until the
+     * person turns the voice off and on) and "generate" (it stopped while speaking). Null when nothing went wrong.
+     */
+    var naturalFailure: String?
+        get() = kv.getString("naturalFailure")?.takeIf { it.isNotBlank() }
+        set(v) = kv.putString("naturalFailure", v)
+
     /** The server's last answer about free mode, null when there is none. */
     var cloud: FreeSettings?
         get() = FreeSettings.fromJson(kv.getString("cloud"))

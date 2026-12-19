@@ -95,6 +95,14 @@ import com.akshatgg.buddy.voice.Lock
 import com.akshatgg.buddy.voice.PhoneTalkBack
 import com.akshatgg.buddy.voice.TalkBack
 import com.akshatgg.buddy.voice.TtsSpeaker
+import com.akshatgg.buddy.voice.AndroidUnmetered
+import com.akshatgg.buddy.voice.AudioTrackSink
+import com.akshatgg.buddy.voice.KokoroSpeaker
+import com.akshatgg.buddy.voice.LineCache
+import com.akshatgg.buddy.voice.RangeDownload
+import com.akshatgg.buddy.voice.NaturalVoice
+import com.akshatgg.buddy.voice.SherpaKokoroEngine
+import com.akshatgg.buddy.voice.TtsModelFile
 import com.akshatgg.buddy.voice.MyVoice
 import com.akshatgg.buddy.voice.SharedEmbedder
 import com.akshatgg.buddy.voice.SharedSpotters
@@ -251,8 +259,26 @@ class AppGraph(
     val spotters: SharedSpotters by lazy {
         SharedSpotters(ready = voiceModel::ready, generation = { voiceModel.generation }, load = { VoskSpotters(voiceModel.folder()) })
     }
-    /** Buddy's voice for every spoken line, and for Settings' Play. */
-    val speaker: TtsSpeaker by lazy { TtsSpeaker(appContext) { settings.voiceName } }
+    /** The phone's own TextToSpeech voice (voice/Speaker.kt): what Buddy speaks with unless the natural voice is on and ready. */
+    val phoneSpeaker: TtsSpeaker by lazy { TtsSpeaker(appContext) { settings.voiceName } }
+
+    /** The natural voice (voice/NaturalVoice.kt): Kokoro, fetched on Wi-Fi when the person turns it on, and where its choices are kept. */
+    val naturalVoice: NaturalVoice by lazy {
+        val spec = shared.ttsModel
+        val model = TtsModelFile(File(appContext.filesDir, "tts-model"), spec, RangeDownload::download, AndroidUnmetered(appContext), scope)
+        NaturalVoice(settings, model, shared.ttsVoices, shared.defaultTtsVoice, shared.ttsModelMb, scope)
+    }
+
+    /** Buddy's voice for every spoken line, and for Settings' Play: natural when it is on and ready, else the phone's own. */
+    val speaker: KokoroSpeaker by lazy {
+        KokoroSpeaker(
+            natural = naturalVoice, fallback = phoneSpeaker, paths = naturalVoice.model::paths,
+            loadEngine = { SherpaKokoroEngine(it) }, newSink = { AudioTrackSink(it) },
+            cache = LineCache(File(appContext.filesDir, "tts-cache"), shared.ttsModel.name), fixedLines = shared.ttsFixedLines,
+            scope = scope, work = Dispatchers.Default, io = Dispatchers.IO,
+            onFirstSound = { Log.i("Buddy", "natural voice: first sound ${it.ms} ms after the line was asked for (${if (it.fromCache) "from the cache" else if (it.cold) "engine cold" else "engine warm"}, ${it.chunks} chunk${if (it.chunks == 1) "" else "s"}, first chunk ${it.madeMs} ms for ${it.audioMs} ms of speech)") },
+        )
+    }
     val talkBack: TalkBack by lazy {
         val ears = Ears(
             mic = { AudioRecordSource() },
@@ -262,7 +288,7 @@ class AppGraph(
             mayEarly = { settings.buddyOn }, // a request is written down early only while Buddy is on
         )
         PhoneTalkBack(speaker, ears, voiceModel, { audio, mime -> cloud.transcribe(audio, mime) },
-            warm = { scope.launch(Dispatchers.Default) { spotters.warm() } })
+            warm = { scope.launch(Dispatchers.Default) { spotters.warm() }; speaker.warm() })
     }
     val lock: Lock by lazy { KeyguardLock(appContext) }
 

@@ -54,6 +54,104 @@
       "vad": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
     }
   },
+  "ttsModel": {
+    "name": "kokoro-multi-lang-v1_0",
+    "file": "kokoro-multi-lang-v1_0.tar.bz2",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2",
+    "sha256": "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4",
+    "bytes": 349886476,
+    "keep": [
+      "model.onnx",
+      "voices.bin",
+      "tokens.txt",
+      "espeak-ng-data",
+      "lexicon-us-en.txt",
+      "lexicon-gb-en.txt",
+      "lexicon-zh.txt",
+      "dict",
+      "LICENSE"
+    ],
+    "keepSuffixes": [
+      ".fst"
+    ],
+    "files": {
+      "model": "model.onnx",
+      "voices": "voices.bin",
+      "tokens": "tokens.txt",
+      "dataDir": "espeak-ng-data",
+      "lexiconUs": "lexicon-us-en.txt",
+      "lexiconZh": "lexicon-zh.txt"
+    },
+    "sampleRate": 24000
+  },
+  "ttsVoices": [
+    {
+      "id": "af_heart",
+      "sid": 3,
+      "name": "Heart",
+      "label": "Heart (US)"
+    },
+    {
+      "id": "af_bella",
+      "sid": 2,
+      "name": "Bella",
+      "label": "Bella (US)"
+    },
+    {
+      "id": "am_michael",
+      "sid": 16,
+      "name": "Michael",
+      "label": "Michael (US)"
+    },
+    {
+      "id": "bf_emma",
+      "sid": 21,
+      "name": "Emma",
+      "label": "Emma (UK)"
+    },
+    {
+      "id": "bm_george",
+      "sid": 26,
+      "name": "George",
+      "label": "George (UK)"
+    },
+    {
+      "id": "hf_alpha",
+      "sid": 31,
+      "name": "Alpha",
+      "label": "Alpha (Indian)"
+    },
+    {
+      "id": "hf_beta",
+      "sid": 32,
+      "name": "Beta",
+      "label": "Beta (Indian)"
+    },
+    {
+      "id": "hm_omega",
+      "sid": 33,
+      "name": "Omega",
+      "label": "Omega (Indian)"
+    },
+    {
+      "id": "hm_psi",
+      "sid": 34,
+      "name": "Psi",
+      "label": "Psi (Indian)"
+    }
+  ],
+  "defaultTtsVoice": "af_heart",
+  "ttsFixedLines": [
+    "Yes?",
+    "I'm still on the last one. Ask me again in a moment.",
+    "I can't reach the internet right now.",
+    "Sent.",
+    "Okay, not sent.",
+    "Okay, not now.",
+    "I didn't catch that.",
+    "I didn't send it.",
+    "I didn't call."
+  ],
   "note": "Made by tools/sync-android-shared.js from shared/. Do not edit: run npm run sync:android.",
   "maxTokens": 1024,
   "limits": {

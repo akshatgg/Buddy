@@ -139,6 +139,8 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.13.0@aar")
     // Buddy's "Only my voice": sherpa-onnx speaker embeddings (see fetchSherpaOnnx above).
     implementation(files(sherpaAar))
+    // Buddy's natural voice: its model comes as a .tar.bz2, which Android cannot read by itself (Apache Commons Compress, Apache 2.0).
+    implementation("org.apache.commons:commons-compress:1.27.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("junit:junit:4.13.2")

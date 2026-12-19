@@ -829,4 +829,47 @@ class SettingsModelTest {
         assertEquals(listOf("Hi, I'm ${settings.buddyName}. This is how I sound."), said)
         assertFalse(m.state.value.playing)
     }
+
+    // ---- the natural voice (voice/NaturalVoice.kt) ----
+
+    @Test fun theNaturalVoiceRowFollowsTheSwitchAndTheVoiceChoiceAndRemove() = runTest(UnconfinedTestDispatcher()) {
+        val spec = com.akshatgg.buddy.voice.TtsModelSpec(
+            "m", "m.tar.bz2", "https://x", "abc", 10, setOf("model.onnx"), emptyList(),
+            model = "model.onnx", voices = "voices.bin", tokens = "tokens.txt", dataDir = "espeak-ng-data", lexiconUs = "us.txt", lexiconZh = "zh.txt", sampleRate = 24000,
+        )
+        val net = object : com.akshatgg.buddy.voice.Unmetered { override fun now() = false; override fun watch(listener: () -> Unit): () -> Unit = { } }
+        val file = com.akshatgg.buddy.voice.TtsModelFile(File(tmp.root, "tts"), spec, { _, _, _ -> }, net, backgroundScope)
+        val voices = TestShared.shared.ttsVoices
+        val natural = com.akshatgg.buddy.voice.NaturalVoice(settings, file, voices, TestShared.shared.defaultTtsVoice, 350, backgroundScope)
+        val m = SettingsModel(account, cloud, settings, memory, backgroundScope, natural = natural, naturalMb = 350)
+        assertTrue(m.hasNaturalVoice)
+        assertEquals(voices, m.naturalVoices)
+        assertFalse(m.state.value.natural.on)
+        assertEquals("af_heart", m.state.value.naturalVoice)
+
+        m.setNaturalOn(true)
+        assertTrue(settings.naturalVoiceOn)
+        assertTrue(m.state.value.natural.on)
+        assertEquals("on a metered network it says it waits for Wi-Fi", com.akshatgg.buddy.voice.NaturalLines.WAITING, m.state.value.natural.line)
+
+        m.setNaturalVoice("bm_george")
+        assertEquals("bm_george", settings.naturalVoice)
+        assertEquals("bm_george", m.state.value.naturalVoice)
+
+        m.setNaturalOn(false)
+        assertFalse(m.state.value.natural.on)
+        assertEquals("", m.state.value.natural.line)
+
+        m.setNaturalOn(true)
+        m.removeNatural()
+        assertFalse(settings.naturalVoiceOn)
+        assertFalse(m.state.value.natural.on)
+        m.reload(); assertTrue(m.state.value.natural.line.isEmpty())
+    }
+
+    @Test fun withoutTheNaturalVoiceThereIsNoRow() = runTest {
+        val m = model()
+        assertFalse(m.hasNaturalVoice)
+        assertTrue(m.naturalVoices.isEmpty())
+    }
 }

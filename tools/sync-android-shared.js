@@ -41,6 +41,10 @@ const QUICK_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', '
 const quickParse = require('../shared/quick-parse');
 const { CASES: QUICK_CASES, CHAINS: QUICK_CHAINS } = require('../shared/quick-cases');
 const myVoice = require('../shared/my-voice');
+const { TTS_MODEL, TTS_VOICES, DEFAULT_TTS_VOICE } = require('../shared/tts-model');
+const ttsChunks = require('../shared/tts-chunks');
+const { FIXED_LINES } = require('../src/main/fixed-lines');
+const TTS_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'tts-cases.json');
 const VoiceEarly = earlyJs;
 const { SYSTEM_AGENT, AGENT_LIMITS, SETTINGS_PAGES, agentMaxTokens } = require('../shared/agent/prompt');
 const { ABILITIES, BATCH_ENDERS, STEP_LIMITS, MAX_BATCH } = require('../shared/agent/actions');
@@ -301,6 +305,11 @@ function buildShared() {
     speakerModel: myVoice.SPEAKER_MODEL,
     // Buddy's sharper ears (shared/hearing-model.js): the one .tar.gz Android downloads when the wake switch is on.
     hearingModel: require('../shared/hearing-model').HEARING_MODEL,
+    // The natural voice (shared/tts-model.js): the model Android downloads when it is switched on, and the voices to choose from.
+    ttsModel: TTS_MODEL,
+    ttsVoices: TTS_VOICES,
+    defaultTtsVoice: DEFAULT_TTS_VOICE,
+    ttsFixedLines: FIXED_LINES,
     note: 'Made by tools/sync-android-shared.js from shared/. Do not edit: run npm run sync:android.',
     maxTokens: prompts.MAX_TOKENS,
     limits: LIMITS,
@@ -615,11 +624,45 @@ function buildQuestionCases() {
   };
 }
 
+const sentence = (n, label) => `${Array.from({ length: n }, (_, i) => `${label}${i}`).join(' ')}.`;
+const longBody = Array.from({ length: 70 }, (_, i) => `w${i}`);
+longBody[19] += ',';
+/** Texts the natural voice may be given: markdown, links, emoji, odd spaces, Hindi, long runs, and the lines Buddy says most. */
+const TTS_TEXTS = [
+  'Yes?', 'Done. Your volume is down to thirty percent.', '**Done!** I opened `Chrome` for you \u{1F389}', 'See [the docs](https://example.com/a) now',
+  'Go to https://example.com/x?y=1 please', 'Also www.example.com/path and HTTP://X.IO', 'Before\n```js\nconst a = 1;\n```\nAfter', 'Before\n```js\nnever closed',
+  '# Title\n- one\n- two', '1. first\n2) second\n   * third', '> quoted line\n> another', '  too   many\t spaces  ', `${SPACES}hi${SPACES}`, '', '   \n ', '\u{1F389}\u{1F389}', '\u{1F389} ***',
+  '... ?!', 'Hi ❤️ there \u{1F468}‍\u{1F469} ok 1️⃣', '~~gone~~ _soft_ __bold__ snake_case a*b*c',
+  "Sure! I've opened YouTube in Chrome for you. Anything else?", 'Well, since you asked me to look at the weather for tomorrow in Pune, it will rain.',
+  'Because you asked me earlier today, I looked at the weather for tomorrow in Pune and it will rain.',
+  'one two three four five six seven eight nine ten eleven twelve.', 'Sure! Opening it now.', 'Okay. Done.', 'Hello.', 'Sure!',
+  [sentence(5, 'a'), sentence(10, 'b'), sentence(9, 'c'), sentence(12, 'd'), sentence(20, 'e'), sentence(6, 'f')].join(' '),
+  `Hello there. ${longBody.join(' ')}.`, `${longBody.join(' ')}`, 'It costs 3.5 dollars. Mr. Rao paid. e.g. cash.', 'He said "stop." Then left.', 'He said (stop.) Then left. “Why?” she asked.',
+  'Theek hai, main kar deta hoon। Ho gaya\nAur kuch?', 'Wait… what? Really?! Yes.', 'Dr. Mehta, Prof. Rao and St. Mary met Mrs. Das vs. Mr. Lal etc. today.',
+  'No. 5 is here. approx. ten. Inc. Ltd. Jr.', 'a;b: c–d — e, f g h i j k l m n o p q r s t u v w x y z, aa bb cc dd.',
+  'First line\nSecond line without a stop\nThird line.', 'It is half past three, and the weather in Pune is warm, with a light breeze from the west.',
+  'The quick brown fox jumps over the lazy dog near the old river bank today.', // a 14-word line
+  Array.from({ length: 400 }, (_, i) => `Sentence number ${i} is here.`).join(' '), 'x'.repeat(2500), `${'word '.repeat(450)}end`,
+  'Hi, I’m Buddy. This is how I sound.', 'Couldn’t reach it. Try again?', 'Okay!', 'One moment', 'Yes? Yes? Yes?',
+];
+
+/** What the Kotlin port of shared/tts-chunks.js is checked against: the text, how it is spoken, and how it is cut. */
+function buildTtsCases() {
+  return {
+    note: 'Made by tools/sync-android-shared.js from shared/tts-chunks.js. Do not edit: run npm run sync:android.',
+    firstMaxWords: ttsChunks.FIRST_MAX_WORDS,
+    limits: ttsChunks.LIMITS,
+    cases: TTS_TEXTS.map((text) => ({ text, speakable: ttsChunks.speakable(text), chunks: ttsChunks.chunkText(text) })),
+    // Not strings: speakable() and chunkText() read them with String(text ?? '').
+    others: [null, 42, undefined].map((value) => ({ kind: String(value), speakable: ttsChunks.speakable(value), chunks: ttsChunks.chunkText(value) })),
+  };
+}
+
 async function main() {
   const agentCases = await buildAgentCases();
   const earlyCases = await buildEarlyCases();
   for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()], [QUESTION_TO, buildQuestionCases()], [AGENT_TO, agentCases], [EARLY_TO, earlyCases],
-    [WAKE_TOKENS_TO, buildTokenCases()], [HEARING_TO, buildHearingCases()], [ECHO_TO, buildEchoCases()]]) {
+    [WAKE_TOKENS_TO, buildTokenCases()], [HEARING_TO, buildHearingCases()], [ECHO_TO, buildEchoCases()], [TTS_TO, buildTtsCases()]]) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, `${JSON.stringify(made, null, 2)}\n`);
     console.log(`wrote ${path.relative(ROOT, to)}`);
@@ -633,4 +676,4 @@ if (require.main === module) {
   main().catch((err) => { console.error(err); process.exitCode = 1; });
 }
 
-module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases, QUESTION_TO, buildQuestionCases, AGENT_TO, EARLY_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, buildAgentBlock, buildAgentCases, buildEarlyCases };
+module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases, QUESTION_TO, buildQuestionCases, AGENT_TO, EARLY_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, TTS_TO, buildTtsCases, buildAgentBlock, buildAgentCases, buildEarlyCases };

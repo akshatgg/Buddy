@@ -296,6 +296,10 @@ function nowAnswer(what, date = new Date()) {
 }
 
 function matchVolume(s) {
+  // The everyday words: "louder", "a bit quieter", "turn it up". Only the whole phrase counts ("the music is louder than before" is not a command).
+  const MORE = '(?:(?:a bit|a little bit|a little|bit|much|even|way|thoda|zara) )?';
+  if (new RegExp(`^(?:${MORE}louder|turn it up(?: a bit| a little)?)$`).test(s)) return { kind: 'volume', change: 'up' };
+  if (new RegExp(`^(?:${MORE}(?:quieter|softer)|turn it down(?: a bit| a little)?)$`).test(s)) return { kind: 'volume', change: 'down' };
   if (/^(?:volume up|turn up (?:the )?volume|turn (?:the )?volume up|(?:increase|raise) (?:the )?volume|(?:volume|awaaz|aawaz|awaz|sound) (?:badhao|badha do|tez karo|zyada karo|up|increase))$/.test(s)) {
     return { kind: 'volume', change: 'up' };
   }

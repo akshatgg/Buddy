@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const { shortFollowAllowed } = require('../shared/follow-short');
 
 test('shortFollowAllowed: a goodbye or an instant command is real, even with little voice', () => {
-  for (const said of ['thanks', 'Thank you.', 'bas', 'stop', 'thanks Max', 'pause', 'next', 'mute', 'volume up', 'open youtube']) {
+  for (const said of ['thanks', 'Thank you.', 'bas', 'stop', 'thanks Max', 'pause', 'next', 'mute', 'volume up', 'louder', 'quieter', 'open youtube']) {
     assert.strictEqual(shortFollowAllowed(said, ['Max']), true, said);
   }
 });

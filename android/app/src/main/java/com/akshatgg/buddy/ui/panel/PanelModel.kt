@@ -657,6 +657,7 @@ class PanelModel(
         var second = false // whether the answer is to a second step
         var reply = askChat(base.copy(selection = selection, step = 1))
         if (c !== chat) return Outcome.GONE
+        if (reply.kind == "ignore") return didNotUnderstand(c)
         // Facts come from this first answer only: the second one has read the box or the screen, whose text could
         // tell the AI to "remember" anything.
         remember(c, reply.remember)
@@ -689,6 +690,7 @@ class PanelModel(
         }
         busy = false // the answer is in: what is left is Buddy's own work
         publish()
+        if (reply.kind == "ignore") return didNotUnderstand(c)
         if (reply.kind == "box" || reply.kind == "screen") return stop(c, "not_found", NOT_FOUND)
         // The selection went with this message: the next one goes without it.
         if (c.selection == sent) c.selection = ""
@@ -705,6 +707,16 @@ class PanelModel(
             return Outcome.ANSWERED
         }
         return finish(c, reply, from, sent)
+    }
+
+    /**
+     * The AI answered "ignore": words that were not for Buddy. It is only ever offered that for words heard without the wake
+     * word (conversation mode, which the phone does not have yet), so here the person did type or say it to Buddy and gets a plain
+     * line, as on the Mac when no conversation is open.
+     */
+    private fun didNotUnderstand(c: Chat): Outcome {
+        add(c) { BuddySaid(it, "", "I didn't understand that.", emptyList(), emptyList()) }
+        return Outcome.ANSWERED
     }
 
     private fun remember(c: Chat, found: List<String>) {

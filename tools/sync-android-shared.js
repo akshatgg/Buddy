@@ -406,12 +406,19 @@ const CHAT_INPUTS = [
   // The Android app can call, open apps, see calls and read notifications too; the Mac calls and opens apps.
   { message: 'call prince', canMessage: true, canCall: true, canOpen: true, canSeeCalls: true, canReadNotifs: true },
   { message: 'open youtube', canOpen: true, canCall: false, canSeeCalls: 'true', canReadNotifs: false },
+  // Words heard without "Hey <name>" (the AI may say "ignore"), and a plain question asked again for its answer.
+  { message: 'thanks for the food', heardWithoutName: true },
+  { message: 'hi', heardWithoutName: 'true' },
+  { message: 'what time is it', answerOnly: true },
+  { message: 'what time is it', answerOnly: true, now: 'Friday 19 December 2026 at 16:35' },
+  { message: 'what time is it', answerOnly: true, now: `  Friday\n${'x'.repeat(100)}  ` },
+  { message: 'hi', answerOnly: false, now: 'Friday', heardWithoutName: false },
 ];
 
 /** Model answers, and what parseChat reads in them. */
 const fields = (f) => JSON.stringify({ kind: 'write', say: '', text: '', notes: [], doIt: false, send: false, remember: [], again: false, ...f });
 const CHAT_REPLIES = [
-  ...['write', 'fix', 'answer', 'box', 'screen', 'send', 'code', 'message', 'call', 'open', 'calls', 'notifs', 'do'].map((kind) => fields({ kind, say: 'Here you go.', text: 'Some text' })),
+  ...['write', 'fix', 'answer', 'box', 'screen', 'send', 'code', 'message', 'call', 'open', 'calls', 'notifs', 'do', 'ignore'].map((kind) => fields({ kind, say: 'Here you go.', text: 'Some text', notes: ['n'], doIt: true, send: true, remember: ['A'], again: true })),
   JSON.stringify({ kind: 'fix', say: 'Theek kar diya!', text: 'I am going.', notes: ['"go" should be "going".'], doIt: true, send: true, remember: ['You work in an office.'], again: true }),
   `\`\`\`json\n${fields({ kind: 'fix', text: 'x', doIt: true })}\n\`\`\``,
   `\`\`\`\n${fields({ kind: 'answer', text: 'y' })}\n\`\`\``,

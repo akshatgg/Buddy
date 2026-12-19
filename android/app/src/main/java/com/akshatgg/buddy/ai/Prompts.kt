@@ -41,6 +41,11 @@ data class AskInput(
     val canReadNotifs: Boolean? = null,
     /** The chat's: this app can use the phone for them (the "do" kind), when "Use my phone for me" is on and Accessibility is on. */
     val canDo: Boolean? = null,
+    /** The chat's: these words were heard without "Hey <name>", so the AI may answer "ignore" for side talk (conversation mode). */
+    val heardWithoutName: Boolean? = null,
+    /** The chat's: the message is a plain question to answer in words, never a "do"; `now` is the date and time it may use. */
+    val answerOnly: Boolean? = null,
+    val now: String? = null,
 )
 
 /** A chat answer as parseChat reads it (shared/prompts.js): never null, whatever the AI wrote. */

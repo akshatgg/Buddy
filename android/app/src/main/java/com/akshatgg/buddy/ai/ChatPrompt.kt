@@ -68,6 +68,15 @@ internal fun chatPrompt(shared: Shared, input: AskInput): Prompt {
     if (selection.isNotEmpty()) parts += "Selected text:\n${quoted(selection)}"
     if (box.isNotEmpty()) parts += "Their text box:\n${quoted(box)}"
     if (image.isNotEmpty()) parts += "A screenshot of the app they are in comes with this message."
+    // Words heard in the quiet after an answer, with no "Hey <name>" (shared/prompts.js): the AI may say they were not for Buddy.
+    if (input.heardWithoutName == true) {
+        parts += "These words were heard without the wake word, so they may be side talk, a call or a TV, not meant for you. If they do not sound like someone talking to you, reply with exactly {\"kind\": \"ignore\", \"say\": \"\", \"text\": \"\", \"notes\": [], \"doIt\": false, \"send\": false, \"remember\": [], \"again\": false} and nothing else."
+    }
+    // A "do" that was a plain question: asked again, for the answer itself.
+    if (input.answerOnly == true) {
+        val now = oneLine(input.now, 80)
+        parts += "Their message is a plain question: answer it yourself with \"answer\". Never \"do\".${if (now.isNotEmpty()) " It is $now on their computer." else ""}"
+    }
     if (input.step == 2) parts += "This is the second step: you already have what you asked for, so do not answer \"box\" or \"screen\"."
     parts += "Their message:\n${quoted(message)}"
     return Prompt(shared.chatSystem, parts.joinToString("\n\n"), image.ifEmpty { null })
@@ -186,6 +195,8 @@ internal fun readChat(shared: Shared, text: String?): ChatReply {
             else -> return plain.copy(what = if (j.string("what").lowercase() == "missed") "missed" else "now")
         }
     }
+    // Words heard without the wake word that were not for Buddy: nothing to say, show or do.
+    if (kind == "ignore") return ChatReply("ignore", "", "", emptyList(), false, false, emptyList(), false)
     // A job on a computer (the desktop's computer agent): never put in an app, sent, or with notes; no job asks what to do.
     if (kind == "do") {
         val plain = out.copy(notes = emptyList(), doIt = false, send = false, again = false)

@@ -424,89 +424,165 @@
       },
       "user": "Buddy can open apps from here.\n\nTheir message:\n\"\"\"\nopen youtube\n\"\"\"",
       "image": null
+    },
+    {
+      "input": {
+        "message": "thanks for the food",
+        "heardWithoutName": true
+      },
+      "user": "These words were heard without the wake word, so they may be side talk, a call or a TV, not meant for you. If they do not sound like someone talking to you, reply with exactly {\"kind\": \"ignore\", \"say\": \"\", \"text\": \"\", \"notes\": [], \"doIt\": false, \"send\": false, \"remember\": [], \"again\": false} and nothing else.\n\nTheir message:\n\"\"\"\nthanks for the food\n\"\"\"",
+      "image": null
+    },
+    {
+      "input": {
+        "message": "hi",
+        "heardWithoutName": "true"
+      },
+      "user": "Their message:\n\"\"\"\nhi\n\"\"\"",
+      "image": null
+    },
+    {
+      "input": {
+        "message": "what time is it",
+        "answerOnly": true
+      },
+      "user": "Their message is a plain question: answer it yourself with \"answer\". Never \"do\".\n\nTheir message:\n\"\"\"\nwhat time is it\n\"\"\"",
+      "image": null
+    },
+    {
+      "input": {
+        "message": "what time is it",
+        "answerOnly": true,
+        "now": "Friday 19 December 2026 at 16:35"
+      },
+      "user": "Their message is a plain question: answer it yourself with \"answer\". Never \"do\". It is Friday 19 December 2026 at 16:35 on their computer.\n\nTheir message:\n\"\"\"\nwhat time is it\n\"\"\"",
+      "image": null
+    },
+    {
+      "input": {
+        "message": "what time is it",
+        "answerOnly": true,
+        "now": "  Friday\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx  "
+      },
+      "user": "Their message is a plain question: answer it yourself with \"answer\". Never \"do\". It is Friday xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx on their computer.\n\nTheir message:\n\"\"\"\nwhat time is it\n\"\"\"",
+      "image": null
+    },
+    {
+      "input": {
+        "message": "hi",
+        "answerOnly": false,
+        "now": "Friday",
+        "heardWithoutName": false
+      },
+      "user": "Their message:\n\"\"\"\nhi\n\"\"\"",
+      "image": null
     }
   ],
   "replies": [
     {
-      "raw": "{\"kind\":\"write\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"write\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "write",
         "say": "Here you go.",
         "text": "Some text",
-        "notes": [],
-        "doIt": false,
-        "send": false,
-        "remember": [],
-        "again": false
+        "notes": [
+          "n"
+        ],
+        "doIt": true,
+        "send": true,
+        "remember": [
+          "A"
+        ],
+        "again": true
       }
     },
     {
-      "raw": "{\"kind\":\"fix\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"fix\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "fix",
         "say": "Here you go.",
         "text": "Some text",
-        "notes": [],
-        "doIt": false,
-        "send": false,
-        "remember": [],
-        "again": false
+        "notes": [
+          "n"
+        ],
+        "doIt": true,
+        "send": true,
+        "remember": [
+          "A"
+        ],
+        "again": true
       }
     },
     {
-      "raw": "{\"kind\":\"answer\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"answer\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "answer",
         "say": "Here you go.",
         "text": "Some text",
-        "notes": [],
-        "doIt": false,
-        "send": false,
-        "remember": [],
+        "notes": [
+          "n"
+        ],
+        "doIt": true,
+        "send": true,
+        "remember": [
+          "A"
+        ],
         "again": false
       }
     },
     {
-      "raw": "{\"kind\":\"box\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"box\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "box",
         "say": "Here you go.",
         "text": "Some text",
-        "notes": [],
-        "doIt": false,
-        "send": false,
-        "remember": [],
+        "notes": [
+          "n"
+        ],
+        "doIt": true,
+        "send": true,
+        "remember": [
+          "A"
+        ],
         "again": false
       }
     },
     {
-      "raw": "{\"kind\":\"screen\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"screen\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "screen",
         "say": "Here you go.",
         "text": "Some text",
-        "notes": [],
-        "doIt": false,
-        "send": false,
-        "remember": [],
+        "notes": [
+          "n"
+        ],
+        "doIt": true,
+        "send": true,
+        "remember": [
+          "A"
+        ],
         "again": false
       }
     },
     {
-      "raw": "{\"kind\":\"send\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"send\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "send",
         "say": "Here you go.",
         "text": "Some text",
-        "notes": [],
-        "doIt": false,
-        "send": false,
-        "remember": [],
+        "notes": [
+          "n"
+        ],
+        "doIt": true,
+        "send": true,
+        "remember": [
+          "A"
+        ],
         "again": false
       }
     },
     {
-      "raw": "{\"kind\":\"code\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"code\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "code",
         "say": "Here you go.",
@@ -514,12 +590,14 @@
         "notes": [],
         "doIt": false,
         "send": false,
-        "remember": [],
+        "remember": [
+          "A"
+        ],
         "again": false
       }
     },
     {
-      "raw": "{\"kind\":\"message\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"message\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "answer",
         "say": "",
@@ -527,12 +605,14 @@
         "notes": [],
         "doIt": false,
         "send": false,
-        "remember": [],
+        "remember": [
+          "A"
+        ],
         "again": false
       }
     },
     {
-      "raw": "{\"kind\":\"call\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"call\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "answer",
         "say": "",
@@ -540,12 +620,14 @@
         "notes": [],
         "doIt": false,
         "send": false,
-        "remember": [],
+        "remember": [
+          "A"
+        ],
         "again": false
       }
     },
     {
-      "raw": "{\"kind\":\"open\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"open\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "answer",
         "say": "",
@@ -553,12 +635,14 @@
         "notes": [],
         "doIt": false,
         "send": false,
-        "remember": [],
+        "remember": [
+          "A"
+        ],
         "again": false
       }
     },
     {
-      "raw": "{\"kind\":\"calls\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"calls\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "calls",
         "say": "Here you go.",
@@ -566,13 +650,15 @@
         "notes": [],
         "doIt": false,
         "send": false,
-        "remember": [],
+        "remember": [
+          "A"
+        ],
         "again": false,
         "what": "now"
       }
     },
     {
-      "raw": "{\"kind\":\"notifs\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"notifs\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "notifs",
         "say": "Here you go.",
@@ -580,17 +666,34 @@
         "notes": [],
         "doIt": false,
         "send": false,
-        "remember": [],
+        "remember": [
+          "A"
+        ],
         "again": false,
         "app": ""
       }
     },
     {
-      "raw": "{\"kind\":\"do\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[],\"doIt\":false,\"send\":false,\"remember\":[],\"again\":false}",
+      "raw": "{\"kind\":\"do\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
       "reply": {
         "kind": "do",
         "say": "Here you go.",
         "text": "Some text",
+        "notes": [],
+        "doIt": false,
+        "send": false,
+        "remember": [
+          "A"
+        ],
+        "again": false
+      }
+    },
+    {
+      "raw": "{\"kind\":\"ignore\",\"say\":\"Here you go.\",\"text\":\"Some text\",\"notes\":[\"n\"],\"doIt\":true,\"send\":true,\"remember\":[\"A\"],\"again\":true}",
+      "reply": {
+        "kind": "ignore",
+        "say": "",
+        "text": "",
         "notes": [],
         "doIt": false,
         "send": false,

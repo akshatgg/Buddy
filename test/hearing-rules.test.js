@@ -197,6 +197,16 @@ test('stripWake: what is left of the name when the recording began inside it ("X
   for (const keep of ['Open, volume down', 'Yes, please', 'Play, pause', 'No, stop', 'Well, hello', 'Mom, call me']) assert.strictEqual(stripWake(keep, 'Max'), keep, keep);
 });
 
+test('stripWake: "Hey Max" as Whisper misheard it in a live test ("Emax,", "B-Mex,", "Heymax.", "Hemax,") goes too', () => {
+  const { stripWake } = rules;
+  assert.strictEqual(stripWake('Emax, volume down.', 'Max'), 'volume down.');
+  assert.strictEqual(stripWake('B-Mex, Aaj Kya Dhe Thay.', 'Max'), 'Aaj Kya Dhe Thay.');
+  assert.strictEqual(stripWake('Heymax. Open YouTube.', 'Max'), 'Open YouTube.');
+  assert.strictEqual(stripWake('Hemax, what time is it?', 'Max'), 'what time is it?');
+  assert.strictEqual(stripWake('Hey Buddie, open chrome', 'Max'), 'open chrome');
+  for (const keep of ['Make a note', 'Mix it', 'Maybe, later', 'Hello, world', 'Remix, please', 'Mom, call dad']) assert.strictEqual(stripWake(keep, 'Max'), keep, keep);
+});
+
 test('hasLetters: text with no letter in it (".", "...", "-") is nothing', () => {
   assert.strictEqual(rules.hasLetters('.'), false);
   assert.strictEqual(rules.hasLetters(' ... '), false);

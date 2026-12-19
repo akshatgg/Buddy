@@ -89,13 +89,20 @@ const editDistance = (a, b) => {
 /**
  * What is left of the name when the writing down began inside it ("X, volume down" for "Hey Max, volume down"): a first word of one to
  * four letters that is the end or the start of the name (or "buddy"), or one letter off it, with a comma or a stop after it, is dropped.
+ * So is "Hey <name>" as Whisper sometimes writes it in one word or two joined by a hyphen ("Heymax.", "Hemax,", "B-Mex,"): the
+ * whole is at most two letters off "hey<name>", or its last piece one letter off the name.
  */
 function dropNameRemnant(text, name = '') {
-  const m = /^\s*([A-Za-z]{1,4})\s*[,.:;!?-]+\s*/.exec(String(text ?? ''));
+  const m = /^\s*([A-Za-z]{1,4}-[A-Za-z]{1,4}|[A-Za-z]{1,8})\s*[,.:;!?-]+\s*/.exec(String(text ?? ''));
   if (!m) return String(text ?? '').trim();
-  const token = m[1].toLowerCase();
+  const pieces = m[1].toLowerCase().split('-');
+  const token = pieces.join('');
+  const last = pieces[pieces.length - 1];
   const names = [lettersOf(String(name).trim().split(/\s+/)[0]), 'buddy'].filter(Boolean);
-  const remnant = names.some((n) => n.endsWith(token) || (token.length >= 2 && n.startsWith(token)) || (token.length >= 2 && n.length >= 3 && editDistance(token, n) <= 1));
+  const remnant = names.some((n) => (token.length <= 4 && (n.endsWith(token) || (token.length >= 2 && n.startsWith(token))
+    || (token.length >= 2 && n.length >= 3 && editDistance(token, n) <= 1)))
+    || (token.length >= 4 && editDistance(token, `hey${n}`) <= 2)
+    || (pieces.length === 2 && last.length >= 2 && n.length >= 3 && editDistance(last, n) <= 1));
   return remnant ? String(text).slice(m[0].length).trim() : String(text).trim();
 }
 
@@ -111,7 +118,12 @@ function stripWake(text, name = '') {
   const t = String(text ?? '');
   if (/^\s*(hey|hi|hello|ok|okay)[\s.,!?]*$/i.test(t)) return '';
   const m = re.exec(t);
-  if (!m) return dropNameRemnant(t, name);
+  if (!m) {
+    // "Hey Buddie, …", "Hey Mex, …": after a greeting, a word one letter off the name (or "buddy") is the name as Whisper spelt it.
+    const g = /^\s*(?:hey|hi|ok|okay|hello)[\s,]+([A-Za-z]{3,8})(?:[\s,.!?:;-]+|$)/i.exec(t);
+    if (g && names.some((n) => n.length >= 3 && editDistance(g[1].toLowerCase(), n) <= (n.length >= 5 ? 2 : 1))) return dropNameRemnant(t.slice(g[0].length), name);
+    return dropNameRemnant(t, name);
+  }
   const rest = t.slice(m[0].length).trim();
   const greeted = Boolean(m[1]);
   const punctuated = /[,.!?:;-]/.test(m[2] || '') || rest === '';

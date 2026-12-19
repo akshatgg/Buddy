@@ -136,7 +136,7 @@ test('wakeSpotPhrases: "hey <name>" and the bare name, "hey buddy" and "buddy"; 
 
 test('the follow-up numbers: 2 minutes, 2 s of quiet mid-sentence, the first 1.5 s checked for Only my voice', () => {
   assert.deepStrictEqual(rules.FOLLOW, {
-    windowMs: 120000, quietMs: 2000, nothingMs: 1500, maxMs: 30000, voiceClipMs: 1500, preRollMs: 300, wakeWithinMs: 1800, settleMs: 1200, completeQuietMs: 1000,
+    windowMs: 120000, quietMs: 2000, nothingMs: 1500, maxMs: 30000, voiceClipMs: 1500, preRollMs: 300, wakeWithinMs: 1800, settleMs: 1200, completeQuietMs: 1000, minSpeechMs: 600, startPadMs: 150,
   });
 });
 
@@ -182,4 +182,31 @@ test('follow: for a name the recognizer heard the tail of the word is given 500 
   for (let t = from + 400 * MS; t < from + 900 * MS; t += 512) h.add({ from: t, to: t + 512, speech: false });
   assert.strictEqual(followDecision(h, from, from + 900 * MS), 'follows', 'with the 300 ms of a spotted phrase');
   assert.strictEqual(followDecision(h, from, from + 900 * MS, rules.FOLLOW_AFTER_ASR_MS), 'asks');
+});
+
+test('stripWake: what is left of the name when the recording began inside it ("X,", "ax,", "uddy,") goes too', () => {
+  const { stripWake } = rules;
+  assert.strictEqual(stripWake('X, volume down.', 'Max'), 'volume down.');
+  assert.strictEqual(stripWake('Ax, volume down', 'Max'), 'volume down');
+  assert.strictEqual(stripWake('Mex, open chrome.', 'Max'), 'open chrome.');
+  assert.strictEqual(stripWake('uddy, what is the time', 'Max'), 'what is the time');
+  assert.strictEqual(stripWake('Hey Max, volume down.', 'Max'), 'volume down.');
+  assert.strictEqual(stripWake('X.', 'Max'), '', 'only what was left of the name: name-only');
+  assert.strictEqual(stripWake('Y,', 'Max'), '');
+  assert.strictEqual(stripWake('X volume down', 'Max'), 'X volume down', 'no stop after it: it may be a word');
+  for (const keep of ['Open, volume down', 'Yes, please', 'Play, pause', 'No, stop', 'Well, hello', 'Mom, call me']) assert.strictEqual(stripWake(keep, 'Max'), keep, keep);
+});
+
+test('hasLetters: text with no letter in it (".", "...", "-") is nothing', () => {
+  assert.strictEqual(rules.hasLetters('.'), false);
+  assert.strictEqual(rules.hasLetters(' ... '), false);
+  assert.strictEqual(rules.hasLetters('12'), false);
+  assert.strictEqual(rules.hasLetters('Hi.'), true);
+  assert.strictEqual(rules.hasLetters('नमस्ते'), true);
+});
+
+test('isHallucination: what Whisper writes for near-silence, for follow-ups only', () => {
+  const { isHallucination } = rules;
+  for (const said of ['you', 'You.', 'Thank you for watching', 'Thanks for watching!', 'Bye.', 'Indeed.', 'Indeed, hi.', 'Hmm...', 'uh', 'Um,', 'Okay.', 'ok']) assert.strictEqual(isHallucination(said), true, said);
+  for (const said of ['open youtube', 'what is the time', 'okay open youtube', 'you are right', 'call mom', 'hi max how are you', 'bye bye max see you']) assert.strictEqual(isHallucination(said), false, said);
 });

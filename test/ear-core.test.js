@@ -426,3 +426,13 @@ test('the same phrase heard by the spotter and the recognizer is one wake', () =
   t.voice(1700, 9000, false);
   assert.strictEqual(t.turn.spot({ keyword: 'max', startSample: 9500 * MS, endSample: 9800 * MS, via: 'asr' }), true, 'a new call, seconds later');
 });
+
+test('a decision for a wake that follows tells where the phrase began, so the request can be taken from there', () => {
+  const t = spotTurn(['hey max']);
+  t.voice(0, 1500, true);
+  assert.strictEqual(t.turn.spot({ keyword: 'hey_max', startSample: 100 * MS, endSample: 500 * MS }), true);
+  const d = t.turn.decide();
+  assert.strictEqual(d.follows, true);
+  assert.strictEqual(d.phraseFrom, 100 * MS);
+  assert.strictEqual(d.fromSample, 500 * MS);
+});

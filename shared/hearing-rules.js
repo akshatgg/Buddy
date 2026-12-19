@@ -58,9 +58,9 @@ function wakeSpotPhrases(name) {
 // is dropped after this long, unsent. `voiceClipMs`: how much of the request's start "Only my voice" checks. `preRollMs`: the
 // request's recording begins this long before the voice did. `wakeWithinMs`: a wake phrase spoken in the first this-long of a
 // follow-up request is a wake (its request starts after it). `completeQuietMs`: a request whose early words are a finished sentence
-// ends after this much quiet instead of quietMs (a pause mid-sentence has no full stop). `settleMs`: quiet after an answer that said nothing before
+// ends after this much quiet instead of quietMs (a pause mid-sentence has no full stop). `minSpeechMs`: a follow-up request needs this much voice before it is sent (Whisper writes words for a cough). `startPadMs`: a wake that is followed in the same breath is recorded from this long before the phrase began, so the name is whole in it. `settleMs`: quiet after an answer that said nothing before
 // the window opens (an answer that was spoken has its own wait, wake.turn).
-const FOLLOW = { windowMs: 120000, quietMs: 2000, nothingMs: 1500, maxMs: 30000, voiceClipMs: 1500, preRollMs: 300, wakeWithinMs: 1800, settleMs: 1200, completeQuietMs: 1000 };
+const FOLLOW = { windowMs: 120000, quietMs: 2000, nothingMs: 1500, maxMs: 30000, voiceClipMs: 1500, preRollMs: 300, wakeWithinMs: 1800, settleMs: 1200, completeQuietMs: 1000, minSpeechMs: 600, startPadMs: 150 };
 // A whole utterance that is only one of these (with the name, "ok", "so much" ... around it) ends the conversation, and Buddy says nothing:
 // after "Yes?", in a follow-up and after "Hey <name>" with words. The one list (src/main/wake.js is the only place that asks).
 const STOP_PHRASES = ['bas', 'bas karo', 'bas ho gaya', 'stop', 'thats all', 'that is all', 'thank you', 'thanks', 'bye', 'bye bye', 'rehne do', 'rehne de', 'nothing', 'never mind', 'nevermind', 'kuch nahi', 'kuch nahin'];
@@ -78,6 +78,27 @@ function isStopPhrase(text, name = '') {
   return STOP_PHRASES.includes(rest.join(' '));
 }
 
+const lettersOf = (word) => String(word).toLowerCase().replace(/[^a-z]/g, '');
+const editDistance = (a, b) => {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+};
+
+/**
+ * What is left of the name when the writing down began inside it ("X, volume down" for "Hey Max, volume down"): a first word of one to
+ * four letters that is the end or the start of the name (or "buddy"), or one letter off it, with a comma or a stop after it, is dropped.
+ */
+function dropNameRemnant(text, name = '') {
+  const m = /^\s*([A-Za-z]{1,4})\s*[,.:;!?-]+\s*/.exec(String(text ?? ''));
+  if (!m) return String(text ?? '').trim();
+  const token = m[1].toLowerCase();
+  const names = [lettersOf(String(name).trim().split(/\s+/)[0]), 'buddy'].filter(Boolean);
+  const remnant = names.some((n) => n.endsWith(token) || (token.length >= 2 && n.startsWith(token)) || (token.length >= 2 && n.length >= 3 && editDistance(token, n) <= 1));
+  return remnant ? String(text).slice(m[0].length).trim() : String(text).trim();
+}
+
 /**
  * The request without a wake phrase said again at its start: "Hey Max, open YouTube" is "open YouTube", and "Hey Max" alone is
  * "". The name counts only after a "hey", "ok", "hi" or "hello", or when a comma, a stop or the end follows it ("max speed of a
@@ -90,12 +111,25 @@ function stripWake(text, name = '') {
   const t = String(text ?? '');
   if (/^\s*(hey|hi|hello|ok|okay)[\s.,!?]*$/i.test(t)) return '';
   const m = re.exec(t);
-  if (!m) return t.trim();
+  if (!m) return dropNameRemnant(t, name);
   const rest = t.slice(m[0].length).trim();
   const greeted = Boolean(m[1]);
   const punctuated = /[,.!?:;-]/.test(m[2] || '') || rest === '';
   if (!greeted && !punctuated) return t.trim();
-  return rest;
+  return dropNameRemnant(rest, name);
+}
+
+/** Whether `text` has a letter in it: "." and "..." are what Whisper writes for a silence, and are nothing. */
+const hasLetters = (text) => /\p{L}/u.test(String(text ?? ''));
+
+// What Whisper writes for near-silence ("you", "Thank you for watching", "Indeed, hi."): ignored when it is a follow-up. "thanks" and
+// "thank you" are goodbyes (STOP_PHRASES) and end the conversation instead.
+const HALLUCINATION_PHRASES = ['thank you for watching', 'thanks for watching'];
+const HALLUCINATION_WORDS = new Set(['you', 'indeed', 'hmm', 'hm', 'uh', 'um', 'huh', 'hi', 'okay', 'ok', 'bye']);
+function isHallucination(text) {
+  const words = String(text ?? '').toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+  if (!words.length) return false;
+  return HALLUCINATION_PHRASES.includes(words.join(' ')) || words.every((w) => HALLUCINATION_WORDS.has(w));
 }
 
 /** The phrase a label stands for, or null when it is none of `phrases`. */
@@ -160,6 +194,6 @@ function spotSpan(fedSample, timestamps) {
 }
 
 module.exports = {
-  WAKE_KWS, WAKE_QUIET_BEFORE_MS, NAME_CONFIRM_MS, FOLLOW, isStopPhrase, stripWake, FOLLOW_WINDOW_MS, FOLLOW_AFTER_MS, FOLLOW_AFTER_ASR_MS, VAD, SAMPLES_PER_MS, SPOT_LAG_MS, SPOT_LEAD_MS,
+  WAKE_KWS, WAKE_QUIET_BEFORE_MS, NAME_CONFIRM_MS, FOLLOW, isStopPhrase, stripWake, dropNameRemnant, hasLetters, isHallucination, FOLLOW_WINDOW_MS, FOLLOW_AFTER_MS, FOLLOW_AFTER_ASR_MS, VAD, SAMPLES_PER_MS, SPOT_LAG_MS, SPOT_LEAD_MS,
   labelOf, phraseOfLabel, wakeSpotPhrases, wakeFromSpot, createVadHistory, followDecision, spotSpan,
 };

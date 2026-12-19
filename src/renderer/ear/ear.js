@@ -211,8 +211,9 @@ function hear({ grammar, needsServer, decisive }) {
  * quiet came after them (voice-early.js). The recording is PCM here, wrapped as WAV, so what is written down early is
  * exactly the start of what would be sent at the end.
  */
-function earlyOf(keeper, fromSample, phrase) {
+function earlyOf(keeper, fromSample, phrase, options = {}) {
   return VoiceEarly.createEarly({
+    ...options,
     snapshot: async () => ({ audio: Wav.base64(keeper.from(fromSample)), mime: 'audio/wav' }),
     transcribe: (audio) => window.ear.early(audio, typeof phrase === 'function' ? phrase() : phrase),
   });
@@ -288,7 +289,7 @@ function stopWake({ finishRequest = false } = {}) {
   if (run.request) run.request.early.cancel(); // the recording itself is sent, or dropped, as it always was
   run.stop();
   if (finishRequest && run.request && run.request.follow) { // a follow-up request cut off: sent as it is when a voice was heard, else dropped
-    if (audio) window.ear.request(audio, requestPhrase(run.request, run.keeper), undefined, true);
+    if (audio && run.request.speechMs >= run.request.cfg.minSpeechMs) window.ear.request(audio, requestPhrase(run.request, run.keeper), undefined, true);
     return;
   }
   if (finishRequest && run.request) window.ear.request(audio, run.request.phrase); // null audio is "heard the name, nothing after"
@@ -484,7 +485,7 @@ async function hearingWake(args, run) {
     if (req.follow) {
       // Voice that never reached 300 ms is a click, a cough or a word to someone else: nothing is sent, and it listens on.
       // After a request the loop waits for main to say the quiet has come again (the answer comes first).
-      if (!heard) { req.early.cancel(); return; }
+      if (!heard || req.speechMs < req.cfg.minSpeechMs) { req.early.cancel(); return; }
       run.follow = false;
     }
     (heard ? req.early.take() : Promise.resolve(null)).then((e) => {
@@ -504,6 +505,8 @@ async function hearingWake(args, run) {
     };
     const fed = EarCore.vadFeeds(spots.history, request.fedTo);
     for (const item of fed.items) {
+      if (item.level > 0) request.speechMs += (item.to - request.seenTo) / 16; // how much voice there was: a follow-up needs more than a cough
+      request.seenTo = item.to;
       request.end.level(item.level > 0, (item.to - request.fromSample) / 16);
       if (!feed(item.level, item.to)) { sendRequest(); return; }
     }
@@ -520,10 +523,10 @@ async function hearingWake(args, run) {
     const fromSample = Math.max(followFrom, onset - cfg.preRollMs * 16);
     request = {
       fromSample, timing: VoiceTiming.createVoiceTiming({ quietMs: cfg.quietMs, nothingMs: cfg.nothingMs, maxMs: cfg.maxMs }),
-      follow: true, cfg, phrase: null, clip: null, fedTo: fromSample, early: null, end: EarCore.createQuietEnd({ quietMs: cfg.completeQuietMs }),
+      follow: true, cfg, phrase: null, clip: null, fedTo: fromSample, seenTo: fromSample, speechMs: 0, early: null, end: EarCore.createQuietEnd({ quietMs: cfg.completeQuietMs }),
     };
     const mine = request;
-    mine.early = earlyOf(keeper, fromSample, () => requestPhrase(mine, keeper));
+    mine.early = earlyOf(keeper, fromSample, () => requestPhrase(mine, keeper), { minSpeechMs: cfg.minSpeechMs });
     run.request = request;
     feedRequest();
   };
@@ -538,7 +541,10 @@ async function hearingWake(args, run) {
     const asks = !args.testOnly && !d.follows;
     window.ear.woke({ phrase, asks, engine: 'kws' });
     if (args.testOnly || asks) return;
-    request = { fromSample: d.fromSample, timing: VoiceTiming.createVoiceTiming(args.request), phrase, early: earlyOf(keeper, d.fromSample, phrase), fedTo: d.fromSample, end: EarCore.createQuietEnd({ quietMs: args.request.completeQuietMs || 0 }) };
+    // The recording begins a little before the phrase: the recognizer's end of the name is a guess, and a request cut inside the name
+    // ("X, volume down") cannot be told from a request. The name is taken off the words afterwards (hearing-rules stripWake).
+    const from = Math.max(0, d.phraseFrom - ((args.followCfg && args.followCfg.startPadMs) || 150) * 16);
+    request = { fromSample: from, timing: VoiceTiming.createVoiceTiming(args.request), phrase, early: earlyOf(keeper, from, phrase), fedTo: from, seenTo: from, speechMs: 0, end: EarCore.createQuietEnd({ quietMs: args.request.completeQuietMs || 0 }) };
     run.request = request;
     feedRequest();
   };

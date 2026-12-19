@@ -237,7 +237,7 @@ const EarCore = (() => {
         const wake = pending;
         pending = null;
         const span = phraseSpan(wake.phraseFrom / 16000, wake.phraseTo / 16000);
-        return { follows: verdict === 'follows', phrase: wake.phrase, fromSample: wake.fromSample, span };
+        return { follows: verdict === 'follows', phrase: wake.phrase, fromSample: wake.fromSample, phraseFrom: wake.phraseFrom, span };
       },
       cancel() { pending = null; },
     };

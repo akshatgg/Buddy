@@ -1,6 +1,5 @@
 package com.akshatgg.buddy.voice
 
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive

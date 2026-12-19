@@ -58,6 +58,7 @@ function createWake({
   feel = null, // the face and the speech bubble (main.js): { listening(on), mood(name), bubble(text) }
   hearing = null, // "Hey Buddy" heard by a keyword spotter (hearing.js), in a process of its own; Vosk listens when it cannot
   hearingModel = null, // its model (hearing-model.js): fetched in the background when it is not there
+  duck = null, // lowers the Mac's other sound while a request is listened to (duck.js): { lower(), restore() }
 }) {
   let panel = false; // the panel's 🎤 records
   let turns = 0; // spoken turns running (a say, hear or listen of Buddy's own)
@@ -83,6 +84,10 @@ function createWake({
   let percent = 0; // the model download, while it runs
   const listeners = onChange ? [onChange] : [];
   const changed = () => { for (const fn of listeners) fn(stateOf()); }; // Settings follows the download and the switch live
+
+  // Other sound (music, a video) is lowered while a request is listened to and put back before anything is said or answered.
+  const lowerSound = () => Promise.resolve(duck?.lower?.()).catch(() => {});
+  const raiseSound = () => Promise.resolve(duck?.restore?.()).catch(() => {});
 
   const name = () => String(store.get('buddyName') ?? '').trim();
   const followEnabled = () => store.get('wakeFollowOn') !== false; // Settings: "Keep listening after I answer", on unless turned off
@@ -195,6 +200,7 @@ function createWake({
     const key = want ? `${spotter ? 'kws' : 'vosk'}:${want.join('|')}` : null;
     if (key === sent) return;
     sent = key;
+    if (!key) raiseSound(); // the loop stopped (Buddy speaking or answering, off, locked, asleep): the sound is back before anything is said
     if (want && myVoice?.on()) myVoice.warm?.(); // the first check should not wait for the engine to load
     const testOnly = testing !== null || clipping !== null;
     ear.wake(want ? { phrases: want, floor: WAKE_FLOOR, request: MAC_REQUEST, ...(spotter && followEnabled() && !testOnly ? { followCfg: FOLLOW } : {}), testOnly } : null);
@@ -221,6 +227,7 @@ function createWake({
   /** A line of the loop's own: in the speech bubble, and said. Never rejects. */
   async function tell(line) {
     feel?.bubble(line);
+    await raiseSound(); // Buddy's own voice needs the speakers
     await Promise.resolve(talkBack?.say(line)).catch(() => {});
   }
 
@@ -304,6 +311,7 @@ function createWake({
   }
 
   async function onRequest(msg) {
+    await raiseSound(); // the request is recorded: the sound is back before it is answered (and before "volume down" runs)
     requestAt = Date.now();
     if (asking) return;
     if (msg?.follow) return onFollowRequest(msg);
@@ -360,11 +368,13 @@ function createWake({
         const said = await talkBack.say(WAKE_LINES.yes);
         if (said?.gone || !mayListen()) return null;
       } else if (!mayListen()) return null;
+      lowerSound(); // Buddy has finished speaking: the music goes down while the person answers
       const r = await ear.call('listen', { ...MAC_REQUEST, settleMs: YES_SETTLE_MS, early: true });
       requestAt = Date.now();
       return mayListen() ? r || {} : null;
     } finally {
       feel?.listening(false);
+      await raiseSound(); // however it ended
     }
   }
 
@@ -444,6 +454,8 @@ function createWake({
     }
     const t = testing;
     if (!t) {
+      // "Hey <name>, ..." with the request in the same breath: the sound goes down now, and back when the request comes in.
+      if (!msg?.asks && store.get('wakeOn') === true && !agent?.running() && turns === 0 && !busy()) lowerSound();
       if (msg?.asks && store.get('wakeOn') === true && talkBack) await onAsk(msg);
       return;
     }
@@ -456,6 +468,10 @@ function createWake({
     t.onHeard?.(t.count);
   });
   ear.on('request', onRequest);
+  // A voice began a request in the quiet after an answer (no phrase): the sound goes down for it.
+  ear.on('started', () => {
+    if (conv && windowOpen && !agent?.running() && turns === 0 && !busy()) lowerSound();
+  });
   // A request still being spoken, written down early (the ear page: voice-early.js). The words go back to the page, never
   // anywhere else: only the request itself, once it ends, sends them on.
   ear.on('early', async (msg) => {
@@ -469,6 +485,7 @@ function createWake({
   });
   // The ear's page crashed or was closed under the loop: ask for it again a little later (not at once: a page that will not load would loop).
   ear.on('gone', () => {
+    raiseSound();
     sent = null;
     setTimeout(apply, 5000);
   });

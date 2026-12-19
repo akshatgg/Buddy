@@ -22,7 +22,7 @@ test('shouldListen: only when every rule holds', () => {
   assert.strictEqual(shouldListen({ ...ALL, mic: 'not-determined' }), false);
 });
 
-function setup(t, { name = 'Rahul', wakeOn = true, mic = 'granted', modelReady = true, missing = [], locked = false, signedIn = true, ensure = () => Promise.resolve(), voiceResult = {}, myVoice = null, listenResult = { audio: 'AAAA' }, agent = null, hearing = null, hearingModel = null, extraData = {} } = {}) {
+function setup(t, { name = 'Rahul', wakeOn = true, mic = 'granted', modelReady = true, missing = [], locked = false, signedIn = true, ensure = () => Promise.resolve(), voiceResult = {}, myVoice = null, listenResult = { audio: 'AAAA' }, agent = null, hearing = null, hearingModel = null, extraData = {}, duck = true } = {}) {
   if (!t.mock.timers._on) { t.mock.timers.enable({ apis: ['setTimeout'] }); t.mock.timers._on = true; }
   const data = { buddyName: name, wakeOn, ...extraData };
   const store = { get: (k) => data[k], set: (p) => Object.assign(data, p) };
@@ -56,6 +56,7 @@ function setup(t, { name = 'Rahul', wakeOn = true, mic = 'granted', modelReady =
     powerMonitor, actions, talkBack: { say: async (line) => { said.push(line); log.push(['say', line]); await talk.hold; talk.onSay?.(); return talk.sayResult; } },
     busy: () => state.busy,
     agent, hearing, hearingModel,
+    duck: duck ? { lower: async () => { log.push(['duck', 'lower']); }, restore: async () => { log.push(['duck', 'restore']); } } : null,
     feel: { listening: (on) => log.push(['listening', on]), mood: (name) => log.push(['mood', name]), bubble: (text) => log.push(['bubble', text]) },
     onChange: (st) => changes.push(st),
     testMs: 10000,
@@ -1271,4 +1272,88 @@ test('the same words after "Hey <name>" are a request as ever (only a follow-up 
   s.actions.transcribe = async () => ({ text: 'Indeed.' });
   await s.handlers.request({ audio: 'AAAA', phrase: 'AAAA' });
   assert.deepStrictEqual(voices(s), ['Indeed.']);
+});
+
+// ---- lowering other sound while Buddy listens (duck.js) ----
+
+const ducks = (s) => s.log.filter((l) => l[0] === 'duck').map((l) => l[1]);
+const seq = (s) => s.log.filter((l) => ['duck', 'say', 'call', 'voice'].includes(l[0])).map((l) => (l[0] === 'duck' ? `duck ${l[1]}` : l[0] === 'say' ? `say ${l[1]}` : l[0] === 'call' ? `call ${l[1]}` : l[0]));
+
+test('duck: "Hey <name>" then the request in one go lowers the sound at the wake and puts it back when the request is in, before it is answered', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await s.handlers.woke({ phrase: 'AAAA', asks: false });
+  assert.deepStrictEqual(ducks(s), ['lower']);
+  await s.handlers.request({ audio: 'AAAA', phrase: 'AAAA' });
+  assert.deepStrictEqual(seq(s), ['duck lower', 'duck restore', 'voice']);
+});
+
+test('duck: after "Yes?" (never while Buddy speaks): Buddy says it at the old volume, the sound is lowered for the listening and back before the answer', async (t) => {
+  const s = setup(t);
+  s.wake.refresh();
+  await s.handlers.woke(ASK);
+  assert.deepStrictEqual(seq(s), ['say Yes?', 'duck lower', 'call listen', 'duck restore', 'voice']);
+});
+
+test('duck: a listening that fails or comes to nothing still puts the sound back', async (t) => {
+  const s = setup(t, { listenResult: () => { throw new Error('the page went'); } });
+  s.wake.refresh();
+  await s.handlers.woke(ASK);
+  assert.deepStrictEqual(ducks(s), ['lower', 'restore']);
+  const empty = setup(t, { listenResult: {} });
+  empty.wake.refresh();
+  await empty.handlers.woke(ASK);
+  assert.deepStrictEqual(ducks(empty), ['lower', 'restore']);
+});
+
+test('duck: a follow-up request lowers the sound when a voice begins it, and puts it back when it ends', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await answered(s);
+  t.mock.timers.tick(FOLLOW.settleMs);
+  s.log.length = 0;
+  await s.handlers.started();
+  assert.deepStrictEqual(ducks(s), ['lower']);
+  await s.handlers.request(FOLLOW_REQ);
+  assert.deepStrictEqual(seq(s), ['duck lower', 'duck restore', 'voice']);
+});
+
+test('duck: a started with no conversation window open (a stray event) lowers nothing', async (t) => {
+  const s = setup(t, { hearing: fakeHearing() });
+  s.wake.refresh();
+  await s.handlers.started();
+  assert.deepStrictEqual(ducks(s), []);
+});
+
+test('duck: the sound comes back whenever listening ends: Buddy turned off, a stop phrase, the ear page gone, a line Buddy says', async (t) => {
+  const s = setup(t);
+  s.wake.refresh();
+  await s.handlers.woke({ phrase: 'AAAA', asks: false });
+  await s.handlers.gone();
+  assert.deepStrictEqual(ducks(s), ['lower', 'restore'], 'the page went');
+  const off = setup(t);
+  off.wake.refresh();
+  await off.handlers.woke({ phrase: 'AAAA', asks: false });
+  off.data.wakeOn = false;
+  off.wake.refresh();
+  assert.deepStrictEqual(ducks(off), ['lower', 'restore'], 'switched off');
+  const busy = setup(t);
+  busy.wake.refresh();
+  busy.state.busy = true;
+  await busy.handlers.woke(ASK);
+  assert.ok(ducks(busy).every((d) => d !== 'lower') || ducks(busy).at(-1) === 'restore', 'a busy line is not said over lowered sound');
+});
+
+test('duck: a test of Hey <name> and the Only my voice setup never lower anything; with no duck the loop is as before', async (t) => {
+  const s = setup(t);
+  s.wake.refresh();
+  const p = s.wake.test();
+  await s.handlers.woke({ phrase: 'AAAA', asks: false });
+  t.mock.timers.tick(10000);
+  await p;
+  assert.deepStrictEqual(ducks(s), []);
+  const plain = setup(t, { duck: false });
+  plain.wake.refresh();
+  await plain.handlers.woke(ASK);
+  assert.deepStrictEqual(order(plain), ['say Yes?', 'call listen', 'voice']);
 });

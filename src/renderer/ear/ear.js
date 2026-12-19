@@ -528,6 +528,7 @@ async function hearingWake(args, run) {
     const mine = request;
     mine.early = earlyOf(keeper, fromSample, () => requestPhrase(mine, keeper), { minSpeechMs: cfg.minSpeechMs });
     run.request = request;
+    window.ear.started(); // main lowers other sound while the request is listened to
     feedRequest();
   };
 

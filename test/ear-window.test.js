@@ -282,6 +282,17 @@ test('the page\'s woke and request reach main\'s listeners, only from the ear\'s
   assert.strictEqual(seen.at(-1)[1].phrase.length, 128000, 'the longest clip is kept');
 });
 
+test("the page's started (a voice began a follow-up request) reaches main's listeners, only from the ear's own page", async (t) => {
+  const { ear, made, ipcMain, tick } = setup(t);
+  await ear.wake({ phrases: ['hey rahul', 'hey buddy'], floor: 0.6 });
+  await tick();
+  let started = 0;
+  ear.on('started', () => { started += 1; });
+  ipcMain.emit('ear:started', { sender: made[0].webContents });
+  ipcMain.emit('ear:started', { sender: {} });
+  assert.strictEqual(started, 1);
+});
+
 test('the idle close does not take the window while the loop is kept', async (t) => {
   const { ear, made, tick } = setup(t);
   await ear.wake({ phrases: ['hey rahul', 'hey buddy'], floor: 0.6 });

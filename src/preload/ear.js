@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('ear', {
   // `phrase`: the wake phrase's own audio (base64 PCM16) for "Only my voice", or null. `asks`: nothing followed the phrase, so main says "Yes?" and then asks for the request (listen).
   // `engine`: 'kws' (the hearing worker's keyword spotter) or 'vosk', which heard it: main logs that, nothing of the words.
   woke: (msg) => ipcRenderer.send('ear:woke', { phrase: typeof msg?.phrase === 'string' ? msg.phrase : null, asks: msg?.asks === true, engine: msg?.engine === 'kws' ? 'kws' : 'vosk' }),
+  // A voice began a request in conversation mode (no phrase came before it): main lowers other sound while it listens.
+  started: () => ipcRenderer.send('ear:started'),
   // `text`: the request was already written down early (voice-early.js), so no `audio` follows it.
   // `follow`: heard in conversation mode, with no wake phrase before it (`phrase` is then the start of the request itself, for "Only my voice").
   request: (audio, phrase, text, follow) => ipcRenderer.send('ear:request', { audio, phrase, text: typeof text === 'string' ? text : null, ...(follow === true ? { follow: true } : {}) }),

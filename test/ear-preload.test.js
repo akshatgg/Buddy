@@ -49,6 +49,12 @@ test('a wake without a port, and the end of the loop (null), come the same way w
   ]);
 });
 
+test('the page can say a voice began a follow-up request', (t) => {
+  const { exposed, sent } = loadPreload(t);
+  exposed.ear.started();
+  assert.deepStrictEqual(sent, [['ear:started']]);
+});
+
 test('the page can say its port went quiet, and hand woke the engine that heard it', (t) => {
   const { exposed, sent } = loadPreload(t);
   exposed.ear.hearingDead();

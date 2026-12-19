@@ -31,7 +31,7 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
   let kept = false;
   let nextId = 1;
   const pending = new Map(); // id -> { resolve, timer }
-  const listeners = { woke: [], request: [], early: [], gone: [] }; // main's ears on the wake loop (wake.js)
+  const listeners = { woke: [], started: [], request: [], early: [], gone: [] }; // main's ears on the wake loop (wake.js)
   let wakeArgs = null; // what the page was last told to listen for, sent again to a page made after a crash
   let followOn = false; // conversation mode (wake.js): a voice with no wake phrase is a request; goes with the wake args to a new loop
   let quitting = false; // Buddy quits: no new window, and the loop is not told the window went
@@ -148,6 +148,10 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
   ipcMain.on('ear:woke', (event, msg) => {
     if (mine(event?.sender)) for (const fn of listeners.woke) fn({ phrase: phraseOf(msg?.phrase), asks: msg?.asks === true, engine: msg?.engine === 'kws' ? 'kws' : 'vosk' });
   });
+  // A voice began a follow-up request (conversation mode): main lowers other sound while it listens.
+  ipcMain.on('ear:started', (event) => {
+    if (mine(event?.sender)) for (const fn of listeners.started) fn();
+  });
   // The page heard nothing from the hearing worker though sound went in: the worker is treated as crashed (restarted, or given up).
   ipcMain.on('ear:hearing-dead', (event) => {
     if (mine(event?.sender)) hearing?.broken?.();
@@ -230,7 +234,7 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
       clearTimeout(idleTimer);
       idleTimer = null;
     },
-    /** Listens for events from the wake loop: 'woke' ({ phrase, asks, engine: 'kws' | 'vosk' }), 'request' ({ audio, phrase, text, follow? }; audio may be null, text is the words when they were written down early; phrase is base64 PCM16 of the wake phrase or null), 'early' (async ({ audio, phrase }) => { ok, text }: the first listener answers) and 'gone' (the window went while the loop ran). */
+    /** Listens for events from the wake loop: 'woke' ({ phrase, asks, engine: 'kws' | 'vosk' }), 'started' (a voice began a follow-up request), 'request' ({ audio, phrase, text, follow? }; audio may be null, text is the words when they were written down early; phrase is base64 PCM16 of the wake phrase or null), 'early' (async ({ audio, phrase }) => { ok, text }: the first listener answers) and 'gone' (the window went while the loop ran). */
     on(event, fn) {
       if (listeners[event]) listeners[event].push(fn);
     },

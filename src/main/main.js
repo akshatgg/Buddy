@@ -7,7 +7,7 @@
  */
 
 const path = require('node:path');
-const { execFile, spawn } = require('node:child_process');
+const { execFile, execFileSync, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
 const {
   app, BrowserWindow, clipboard, dialog, globalShortcut: systemShortcut, ipcMain, powerMonitor, safeStorage, screen, shell, systemPreferences,
@@ -59,6 +59,7 @@ const { createMacHands } = require('./agent/mac-hands');
 const { createWindowsHands } = require('./agent/windows-hands');
 const { createWindowsApps } = require('./windows-apps');
 const { createWindowsSystem } = require('./windows-system');
+const { createDuck, systemAudioPlaying } = require('./duck');
 const { createShield } = require('./shield');
 const { createAgentRunner } = require('./agent/runner');
 const { sendKeyFor, undoKey } = require('./send-keys');
@@ -255,9 +256,21 @@ async function start(options = {}) {
     })
     : null;
   let agentRunner = null; // the computer agent (agent/runner.js), made once ui exists; Mac and Windows
+  // Other sound is lowered while Buddy listens to a request (Settings → General), and put back exactly: the Mac's volume only.
+  // A volume that a crash left lowered is put back now, and quitting puts it back at once.
+  const duck = process.platform === 'darwin'
+    ? createDuck({
+      osascript: (args) => promisify(options.execFile || execFile)('osascript', args, { timeout: 5000 }),
+      osascriptSync: options.execFile ? null : (args) => execFileSync('osascript', args, { encoding: 'utf8', timeout: 3000 }),
+      playing: systemAudioPlaying(promisify(options.execFile || execFile)),
+      store,
+    })
+    : null;
+  duck?.recover();
+  quit.onQuit(() => duck?.restoreSync());
   const wake = wakeWanted
     ? createWake({
-      store, ear, model: voiceModel, hearing, hearingModel, lock, microphone, power: { isOn: () => power.isOn() }, account, cloud, powerMonitor, myVoice,
+      store, ear, model: voiceModel, hearing, hearingModel, lock, microphone, power: { isOn: () => power.isOn() }, account, cloud, powerMonitor, myVoice, duck,
       agent: { running: () => agentRunner?.running() === true, stop: (reason) => agentRunner?.stop(reason) },
       actions: { transcribe: (...a) => actions.transcribe(...a), voice: (words, options) => actions.voice(words, options) }, talkBack: rawTalkBack,
       // Buddy's face for a wake (feelings.js) and its own lines in the speech bubble (bubble-window.js speak).

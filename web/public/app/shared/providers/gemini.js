@@ -15,13 +15,24 @@ const LABEL = 'Gemini';
 // without this room a short cap can come back with no answer at all.
 const THINKING_ROOM = 4;
 
-function generateBody({ system, user, image, maxTokens }) {
+/**
+ * The least thinking a model takes, for a request that must answer fast (`thinking: 'min'`): Gemini 2.x counts tokens
+ * (0, but 2.5 Pro cannot go under 128), Gemini 3 and the "-latest" names take a level ("minimal" is refused by some, "low"
+ * by all); the lite models do not think by default. Nothing asked for: the model's own default.
+ */
+function thinkingFor(model, thinking) {
+  if (thinking !== 'min' || /lite/i.test(model)) return undefined;
+  if (/gemini-2\./i.test(model)) return { thinkingBudget: /pro/i.test(model) ? 128 : 0 };
+  return { thinkingLevel: 'low' };
+}
+
+function generateBody({ system, user, image, maxTokens, model, thinking }) {
   const parts = [{ text: user }];
   if (image) parts.push({ inline_data: { mime_type: 'image/jpeg', data: image } });
   return {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts }],
-    generationConfig: { maxOutputTokens: maxTokens * THINKING_ROOM },
+    generationConfig: { maxOutputTokens: maxTokens * THINKING_ROOM, ...(thinkingFor(model, thinking) && { thinkingConfig: thinkingFor(model, thinking) }) },
   };
 }
 
@@ -35,7 +46,7 @@ function usageOf(meta = {}) {
   };
 }
 
-async function complete({ apiKey, model, system, user, image, maxTokens, fetchImpl, signal }) {
+async function completeOnce({ apiKey, model, system, user, image, maxTokens, fetchImpl, signal, thinking }) {
   const j = await requestJson({
     fetchImpl,
     signal,
@@ -43,7 +54,7 @@ async function complete({ apiKey, model, system, user, image, maxTokens, fetchIm
     method: 'POST',
     url: `${BASE}/models/${encodeURIComponent(model)}:generateContent`,
     headers: { 'x-goog-api-key': apiKey },
-    body: generateBody({ system, user, image, maxTokens }),
+    body: generateBody({ system, user, image, maxTokens, model, thinking }),
   });
   if (j.promptFeedback?.blockReason) throw new BuddyError('empty', `${LABEL} blocked this request.`);
   const text = answerParts(j).map((p) => p.text || '').join('').trim();
@@ -51,8 +62,21 @@ async function complete({ apiKey, model, system, user, image, maxTokens, fetchIm
   return { text, model: j.modelVersion || model, usage: usageOf(j.usageMetadata) };
 }
 
-/** complete(), but read as it is written (streamGenerateContent): `onText(chunk)` gets each piece in order. */
-async function stream({ apiKey, model, system, user, image, maxTokens, fetchImpl, signal, onText }) {
+/**
+ * A model that refuses the thinking setting (a 400) is asked again without it, as long as nothing has been written yet.
+ */
+async function unlessRefused(run, args, wrote = () => false) {
+  try {
+    return await run(args);
+  } catch (err) {
+    if (args.thinking !== 'min' || err?.code !== 'upstream' || wrote()) throw err;
+    return run({ ...args, thinking: undefined });
+  }
+}
+
+const complete = (args) => unlessRefused(completeOnce, args);
+
+async function streamOnce({ apiKey, model, system, user, image, maxTokens, fetchImpl, signal, onText, thinking }) {
   let text = '';
   let usedModel = model;
   let meta;
@@ -63,7 +87,7 @@ async function stream({ apiKey, model, system, user, image, maxTokens, fetchImpl
     label: LABEL,
     url: `${BASE}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
     headers: { 'x-goog-api-key': apiKey },
-    body: generateBody({ system, user, image, maxTokens }),
+    body: generateBody({ system, user, image, maxTokens, model, thinking }),
     onEvent({ data }) {
       const ev = parseJsonOrNull(data);
       if (!ev || typeof ev !== 'object') return false;
@@ -99,6 +123,13 @@ async function listModels({ apiKey, fetchImpl, signal }) {
     .map((m) => String(m.name).replace(/^models\//, ''))
     .filter((m) => /^gemini/.test(m) && !/(embedding|aqa|image|tts|live|audio|robotics|computer-use)/.test(m))
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+}
+
+/** complete(), but read as it is written (streamGenerateContent): `onText(chunk)` gets each piece in order. */
+function stream(args) {
+  let wrote = false;
+  const onText = (chunk) => { wrote = true; args.onText?.(chunk); };
+  return unlessRefused((a) => streamOnce({ ...a, onText }), args, () => wrote);
 }
 
 module.exports = {

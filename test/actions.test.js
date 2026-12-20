@@ -1590,6 +1590,14 @@ test("what was said goes to Buddy's server and comes back as { text }, with a de
   assert.deepStrictEqual(entries(s.log, 'transcribe'), [['transcribe', { audio: 'QUJD', mime: 'audio/webm;codecs=opus' }, { signal: 'the 45 s signal' }]]);
 });
 
+test("Whisper's own prompt written back (garbled too) is no words, even from a server that sends it", async () => {
+  for (const heard of ['Buddy, Cri-Tube, Sotify, WhatsApp, Arijit Singh, gaane, chahiye.', 'Buddy, Chrome, YouTube, Spotify, WhatsApp.']) {
+    const s = setup({ heard });
+    assert.deepStrictEqual(await s.actions.transcribe('QUJD', 'audio/webm'), { text: '' }, heard);
+  }
+  assert.deepStrictEqual(await setup({ heard: 'Arijit Singh ke gaane chalao' }).actions.transcribe('QUJD', 'audio/webm'), { text: 'Arijit Singh ke gaane chalao' });
+});
+
 test('no words heard is an empty text, which the page answers itself', async () => {
   const s = setup({ heard: '' });
   assert.deepStrictEqual(await s.actions.transcribe('QUJD', 'audio/webm'), { text: '' });
@@ -3376,4 +3384,114 @@ test('canOpen: yes, unless Buddy is stepping aside in the person\'s app or a job
   assert.strictEqual(s.actions.canOpen(), true);
   const job = setup({ agent: { running: () => true } });
   assert.strictEqual(job.actions.canOpen(), false, 'a job is running');
+});
+
+test('quick: "what time is it" is answered in the chat and said aloud by voice, without calling the AI', async () => {
+  const { createQuick } = require('../src/main/quick');
+  const at = new Date(2026, 11, 18, 16, 35).getTime();
+  const quick = createQuick({ apps: null, openUrl: async () => {}, osascript: async () => {}, system: 'darwin', now: () => at });
+  const s = setup({ quick, talk: {} });
+  await s.actions.open();
+  await s.actions.voice('what time is it');
+  await settle();
+  assert.deepStrictEqual(asked(s.log), []);
+  assert.deepStrictEqual(lastItem(s), { id: 2, type: 'buddy', say: '', text: "It's 4:35 PM.", notes: [], buttons: ['copy'] });
+  assert.ok(s.log.some((l) => l[0] === 'say' && l[1] === "It's 4:35 PM."), 'said aloud');
+  assert.strictEqual(moods(s.log).at(-1), 'happy');
+});
+
+// ---- conversation mode: words heard without the wake word ----
+
+test('a follow-up (no wake word) tells the AI so; a request after the wake word does not', async () => {
+  const inputs = [];
+  const ask = async (action, given) => { inputs.push(given); return { chat: reply({ kind: 'answer', text: 'ok' }), text: '' }; };
+  const s = setup({ ask, talk: {} });
+  await s.actions.voice('what about tomorrow', { follow: true });
+  await settle();
+  await s.actions.voice('hello');
+  await settle();
+  assert.deepStrictEqual(inputs.map((i) => i.heardWithoutName === true), [true, false]);
+});
+
+test('a follow-up the AI ignores: nothing is said or shown, the words are not kept, and the caller is told', async () => {
+  const s = setup({ talk: {}, answers: [reply({ kind: 'ignore' }), reply({ kind: 'answer', text: 'Hello!' })] });
+  const out = await s.actions.voice('and then he said no way', { follow: true });
+  await settle();
+  assert.deepStrictEqual(out, { ignored: true });
+  assert.deepStrictEqual(s.log.filter((l) => l[0] === 'say'), []);
+  assert.deepStrictEqual(chatOf(s).map((i) => i.type), []);
+  assert.ok(!moods(s.log).includes('sad'));
+  assert.strictEqual(moods(s.log).at(-1), 'idle');
+  // The next words are an ordinary request: the ignored ones are not in its history.
+  await s.actions.voice('hello');
+  await settle();
+  assert.deepStrictEqual(chatOf(s).map((i) => i.text || i.say), ['hello', 'Hello!']);
+});
+
+test('an "ignore" for words said after the wake word is not obeyed: it is an answer that says so', async () => {
+  const s = setup({ talk: {}, answers: [reply({ kind: 'ignore' })] });
+  const out = await s.actions.voice('hello');
+  await settle();
+  assert.notDeepStrictEqual(out, { ignored: true });
+  assert.ok(chatOf(s).length >= 2);
+});
+
+test('a follow-up that becomes a screen job asks aloud first, and starts only on a spoken yes', async () => {
+  for (const [heard, starts] of [['yes', true], ['no', false], ['nothing-heard', false]]) {
+    const log = [];
+    const s = setup({ agent: fakeAgent(log), talk: { answers: heard === 'nothing-heard' ? [] : [heard] }, answers: [reply({ kind: 'do', say: 'Theek hai!', text: 'Open Notes and write a list.' })] });
+    await s.actions.voice('open notes and write a list', { follow: true });
+    await settle();
+    const said = s.log.filter((l) => l[0] === 'say').map((l) => l[1]);
+    assert.strictEqual(said[0], 'Should I do that on the screen?', heard);
+    assert.ok(s.log.some((l) => l[0] === 'hear'), heard);
+    assert.strictEqual(log.some((l) => l[0] === 'agentStart'), starts, heard);
+    if (!starts) assert.ok(!said.includes('Theek hai!'), 'no first line for a job that was not started');
+  }
+});
+
+test('a request after the wake word that becomes a screen job starts at once, as before', async () => {
+  const log = [];
+  const s = setup({ agent: fakeAgent(log), talk: {}, answers: [reply({ kind: 'do', text: 'Turn on dark mode.' })] });
+  await s.actions.voice('dark mode on karo');
+  await settle();
+  assert.ok(log.some((l) => l[0] === 'agentStart'));
+  assert.ok(!s.log.some((l) => l[0] === 'hear'));
+});
+
+test('a follow-up screen job with nothing to ask aloud with never starts', async () => {
+  const log = [];
+  const s = setup({ agent: fakeAgent(log), answers: [reply({ kind: 'do', text: 'x' })] });
+  await s.actions.open();
+  await s.actions.send('open notes', { follow: true });
+  assert.ok(!log.some((l) => l[0] === 'agentStart'));
+});
+
+test('instant commands (an app, a site, the volume, media, a search) still run at once from a follow-up', async () => {
+  const { createQuick } = require('../src/main/quick');
+  const urls = [];
+  const quick = createQuick({ apps: null, openUrl: async (u) => { urls.push(u); }, osascript: async () => {}, system: 'darwin' });
+  const s = setup({ quick, talk: {} });
+  await s.actions.voice('open insta', { follow: true });
+  await settle();
+  assert.deepStrictEqual(urls, ['https://www.instagram.com']);
+  assert.deepStrictEqual(asked(s.log), []);
+  assert.ok(!s.log.some((l) => l[0] === 'hear'));
+});
+
+test('a follow-up screen read asks aloud first, and looks only on a spoken yes; after the wake word it looks at once', async () => {
+  for (const [heard, looks] of [['yes', true], ['no', false]]) {
+    const looked = [];
+    const s = setup({ eyes: { look: async () => { looked.push(1); return { image: '', screenText: 'a mail' }; } }, talk: { answers: [heard] }, answers: [reply({ kind: 'screen' }), reply({ kind: 'answer', text: 'It says hello.' })] });
+    await s.actions.voice('what does this say', { follow: true });
+    await settle();
+    assert.strictEqual(s.log.filter((l) => l[0] === 'say')[0][1], 'Should I look at your screen?', heard);
+    assert.strictEqual(looked.length === 1, looks, heard);
+  }
+  const looked = [];
+  const s = setup({ eyes: { look: async () => { looked.push(1); return { image: '', screenText: 'a mail' }; } }, talk: {}, answers: [reply({ kind: 'screen' }), reply({ kind: 'answer', text: 'It says hello.' })] });
+  await s.actions.voice('what does this say');
+  await settle();
+  assert.strictEqual(looked.length, 1);
+  assert.ok(!s.log.some((l) => l[0] === 'hear'));
 });

@@ -2482,16 +2482,30 @@ func settle(_ args: [String: Any]) throws -> [String: Any] {
 
 var stopTap: CFMachPort?
 
-func ownWindowAt(_ point: CGPoint) -> Bool {
-    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return false }
+/// The front window under `point`: whether it is one of Buddy's, and its app's name (for the log). nil: no window there.
+func windowAt(_ point: CGPoint) -> (own: Bool, app: String)? {
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
     for info in list {
         guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
               let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.contains(point),
               (info[kCGWindowAlpha as String] as? Double ?? 1) > 0 else { continue }
         let owner = info[kCGWindowOwnerPID as String] as? Int ?? 0
-        return owner == Int(ownerPid) || owner == Int(getpid())
+        return (owner == Int(ownerPid) || owner == Int(getpid()), info[kCGWindowOwnerName as String] as? String ?? "")
     }
-    return false
+    return nil
+}
+
+/// Where an input event came from, for the log, never which key: the event source's state (1: the keyboard or mouse
+/// itself) and the process that posted it.
+func inputSource(_ event: CGEvent) -> String {
+    let state = event.getIntegerValueField(.eventSourceStateID)
+    let pid = pid_t(truncatingIfNeeded: event.getIntegerValueField(.eventSourceUnixProcessID))
+    var name = pid > 0 ? NSRunningApplication(processIdentifier: pid)?.localizedName ?? "" : ""
+    if pid > 0 && name.isEmpty {
+        var buf = [CChar](repeating: 0, count: 256)
+        if proc_name(pid, &buf, UInt32(buf.count)) > 0 { name = String(cString: buf) }
+    }
+    return "state \(state), pid \(pid)\(name.isEmpty ? "" : " \(name)")"
 }
 
 func onStopEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
@@ -2501,11 +2515,16 @@ func onStopEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, refc
     }
     if event.getIntegerValueField(.eventSourceUserData) == buddyEventMark { return Unmanaged.passUnretained(event) }
     if type == .keyDown {
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let front = NSWorkspace.shared.frontmostApplication
         if event.getIntegerValueField(.keyboardEventKeycode) == 0x35 { send(["event": "esc"]) }
-        else if front != ownerPid && front != getpid() { send(["event": "took_over"]) }
-    } else if (type == .leftMouseDown || type == .rightMouseDown) && !ownWindowAt(event.location) {
-        send(["event": "took_over"])
+        else if front?.processIdentifier != ownerPid && front?.processIdentifier != getpid() {
+            send(["event": "took_over", "kind": "key", "from": inputSource(event), "app": front?.localizedName ?? ""])
+        }
+    } else if type == .leftMouseDown || type == .rightMouseDown {
+        let under = windowAt(event.location)
+        if under?.own != true {
+            send(["event": "took_over", "kind": "click", "from": inputSource(event), "app": under?.app ?? "none"])
+        }
     }
     return Unmanaged.passUnretained(event)
 }

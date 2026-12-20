@@ -334,3 +334,16 @@ test('resolveWords: they spoke again while the early run was out: only the whole
   slow.resolve({ ok: true, text: 'only the first half' });
   assert.deepStrictEqual(await words, { ok: true, text: 'whole' });
 });
+
+test('peekText: the early words when they are back and still good, else null; nothing is taken', async () => {
+  const { early } = make({ answers: [{ ok: true, text: ' Open Chrome. ' }] });
+  assert.strictEqual(early.peekText(), null, 'nothing yet');
+  speak(early, 1500, 600);
+  hush(early, 1600, 2400);
+  await later();
+  await later();
+  assert.strictEqual(early.peekText(), 'Open Chrome.');
+  assert.strictEqual(early.peekText(), 'Open Chrome.');
+  early.feed(LOUD, 2500);
+  assert.strictEqual(early.peekText(), null, 'they went on');
+});

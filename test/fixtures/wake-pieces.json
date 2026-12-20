@@ -1,0 +1,2377 @@
+{
+"note": "What the official sentencepiece (python) makes of each phrase with the gigaspeech KWS bpe.model.",
+"cases": {
+"BUDDY": [
+"▁BU",
+"D",
+"D",
+"Y"
+],
+"HEY BUDDY": [
+"▁HE",
+"Y",
+"▁BU",
+"D",
+"D",
+"Y"
+],
+"MAX": [
+"▁MA",
+"X"
+],
+"HEY MAX": [
+"▁HE",
+"Y",
+"▁MA",
+"X"
+],
+"RAJU": [
+"▁RA",
+"J",
+"U"
+],
+"HEY RAJU": [
+"▁HE",
+"Y",
+"▁RA",
+"J",
+"U"
+],
+"PRIYA": [
+"▁P",
+"RI",
+"Y",
+"A"
+],
+"HEY PRIYA": [
+"▁HE",
+"Y",
+"▁P",
+"RI",
+"Y",
+"A"
+],
+"JARVIS": [
+"▁JA",
+"R",
+"VI",
+"S"
+],
+"HEY JARVIS": [
+"▁HE",
+"Y",
+"▁JA",
+"R",
+"VI",
+"S"
+],
+"AKSHAT": [
+"▁A",
+"K",
+"SH",
+"AT"
+],
+"HEY AKSHAT": [
+"▁HE",
+"Y",
+"▁A",
+"K",
+"SH",
+"AT"
+],
+"ALEXA": [
+"▁A",
+"LE",
+"X",
+"A"
+],
+"HEY ALEXA": [
+"▁HE",
+"Y",
+"▁A",
+"LE",
+"X",
+"A"
+],
+"SIRI": [
+"▁S",
+"I",
+"RI"
+],
+"HEY SIRI": [
+"▁HE",
+"Y",
+"▁S",
+"I",
+"RI"
+],
+"FRIDAY": [
+"▁F",
+"RI",
+"DAY"
+],
+"HEY FRIDAY": [
+"▁HE",
+"Y",
+"▁F",
+"RI",
+"DAY"
+],
+"ROCKY": [
+"▁RO",
+"CK",
+"Y"
+],
+"HEY ROCKY": [
+"▁HE",
+"Y",
+"▁RO",
+"CK",
+"Y"
+],
+"DANISH": [
+"▁DA",
+"N",
+"ISH"
+],
+"HEY DANISH": [
+"▁HE",
+"Y",
+"▁DA",
+"N",
+"ISH"
+],
+"RAHUL": [
+"▁RA",
+"H",
+"UL"
+],
+"HEY RAHUL": [
+"▁HE",
+"Y",
+"▁RA",
+"H",
+"UL"
+],
+"ANJALI": [
+"▁AN",
+"J",
+"AL",
+"I"
+],
+"HEY ANJALI": [
+"▁HE",
+"Y",
+"▁AN",
+"J",
+"AL",
+"I"
+],
+"NEHA": [
+"▁NE",
+"HA"
+],
+"HEY NEHA": [
+"▁HE",
+"Y",
+"▁NE",
+"HA"
+],
+"ARJUN": [
+"▁A",
+"R",
+"J",
+"UN"
+],
+"HEY ARJUN": [
+"▁HE",
+"Y",
+"▁A",
+"R",
+"J",
+"UN"
+],
+"KARAN": [
+"▁K",
+"AR",
+"AN"
+],
+"HEY KARAN": [
+"▁HE",
+"Y",
+"▁K",
+"AR",
+"AN"
+],
+"SIMRAN": [
+"▁S",
+"IM",
+"RA",
+"N"
+],
+"HEY SIMRAN": [
+"▁HE",
+"Y",
+"▁S",
+"IM",
+"RA",
+"N"
+],
+"POOJA": [
+"▁PO",
+"O",
+"J",
+"A"
+],
+"HEY POOJA": [
+"▁HE",
+"Y",
+"▁PO",
+"O",
+"J",
+"A"
+],
+"VIKRAM": [
+"▁VI",
+"K",
+"RA",
+"M"
+],
+"HEY VIKRAM": [
+"▁HE",
+"Y",
+"▁VI",
+"K",
+"RA",
+"M"
+],
+"ADITYA": [
+"▁A",
+"D",
+"ITY",
+"A"
+],
+"HEY ADITYA": [
+"▁HE",
+"Y",
+"▁A",
+"D",
+"ITY",
+"A"
+],
+"ROHAN": [
+"▁RO",
+"HA",
+"N"
+],
+"HEY ROHAN": [
+"▁HE",
+"Y",
+"▁RO",
+"HA",
+"N"
+],
+"SNEHA": [
+"▁S",
+"NE",
+"HA"
+],
+"HEY SNEHA": [
+"▁HE",
+"Y",
+"▁S",
+"NE",
+"HA"
+],
+"KAVYA": [
+"▁K",
+"A",
+"V",
+"Y",
+"A"
+],
+"HEY KAVYA": [
+"▁HE",
+"Y",
+"▁K",
+"A",
+"V",
+"Y",
+"A"
+],
+"ISHAAN": [
+"▁IS",
+"HA",
+"AN"
+],
+"HEY ISHAAN": [
+"▁HE",
+"Y",
+"▁IS",
+"HA",
+"AN"
+],
+"MEERA": [
+"▁ME",
+"ER",
+"A"
+],
+"HEY MEERA": [
+"▁HE",
+"Y",
+"▁ME",
+"ER",
+"A"
+],
+"TARA": [
+"▁TA",
+"RA"
+],
+"HEY TARA": [
+"▁HE",
+"Y",
+"▁TA",
+"RA"
+],
+"ZARA": [
+"▁",
+"Z",
+"AR",
+"A"
+],
+"HEY ZARA": [
+"▁HE",
+"Y",
+"▁",
+"Z",
+"AR",
+"A"
+],
+"LEO": [
+"▁LE",
+"O"
+],
+"HEY LEO": [
+"▁HE",
+"Y",
+"▁LE",
+"O"
+],
+"LUNA": [
+"▁",
+"LU",
+"N",
+"A"
+],
+"HEY LUNA": [
+"▁HE",
+"Y",
+"▁",
+"LU",
+"N",
+"A"
+],
+"MILO": [
+"▁MI",
+"LO"
+],
+"HEY MILO": [
+"▁HE",
+"Y",
+"▁MI",
+"LO"
+],
+"NOVA": [
+"▁NO",
+"V",
+"A"
+],
+"HEY NOVA": [
+"▁HE",
+"Y",
+"▁NO",
+"V",
+"A"
+],
+"KAI": [
+"▁K",
+"A",
+"I"
+],
+"HEY KAI": [
+"▁HE",
+"Y",
+"▁K",
+"A",
+"I"
+],
+"ARIA": [
+"▁A",
+"RI",
+"A"
+],
+"HEY ARIA": [
+"▁HE",
+"Y",
+"▁A",
+"RI",
+"A"
+],
+"EZRA": [
+"▁E",
+"Z",
+"RA"
+],
+"HEY EZRA": [
+"▁HE",
+"Y",
+"▁E",
+"Z",
+"RA"
+],
+"JACK": [
+"▁JA",
+"CK"
+],
+"HEY JACK": [
+"▁HE",
+"Y",
+"▁JA",
+"CK"
+],
+"EMMA": [
+"▁E",
+"M",
+"MA"
+],
+"HEY EMMA": [
+"▁HE",
+"Y",
+"▁E",
+"M",
+"MA"
+],
+"OLIVIA": [
+"▁O",
+"LI",
+"VI",
+"A"
+],
+"HEY OLIVIA": [
+"▁HE",
+"Y",
+"▁O",
+"LI",
+"VI",
+"A"
+],
+"NOAH": [
+"▁NO",
+"A",
+"H"
+],
+"HEY NOAH": [
+"▁HE",
+"Y",
+"▁NO",
+"A",
+"H"
+],
+"LIAM": [
+"▁LI",
+"A",
+"M"
+],
+"HEY LIAM": [
+"▁HE",
+"Y",
+"▁LI",
+"A",
+"M"
+],
+"SOPHIA": [
+"▁SO",
+"PH",
+"IA"
+],
+"HEY SOPHIA": [
+"▁HE",
+"Y",
+"▁SO",
+"PH",
+"IA"
+],
+"AVA": [
+"▁A",
+"V",
+"A"
+],
+"HEY AVA": [
+"▁HE",
+"Y",
+"▁A",
+"V",
+"A"
+],
+"MIA": [
+"▁MI",
+"A"
+],
+"HEY MIA": [
+"▁HE",
+"Y",
+"▁MI",
+"A"
+],
+"AMELIA": [
+"▁A",
+"ME",
+"LI",
+"A"
+],
+"HEY AMELIA": [
+"▁HE",
+"Y",
+"▁A",
+"ME",
+"LI",
+"A"
+],
+"HARPER": [
+"▁HA",
+"R",
+"PER"
+],
+"HEY HARPER": [
+"▁HE",
+"Y",
+"▁HA",
+"R",
+"PER"
+],
+"EVELYN": [
+"▁E",
+"VE",
+"LY",
+"N"
+],
+"HEY EVELYN": [
+"▁HE",
+"Y",
+"▁E",
+"VE",
+"LY",
+"N"
+],
+"ABIGAIL": [
+"▁A",
+"B",
+"IG",
+"A",
+"IL"
+],
+"HEY ABIGAIL": [
+"▁HE",
+"Y",
+"▁A",
+"B",
+"IG",
+"A",
+"IL"
+],
+"ELLA": [
+"▁E",
+"LL",
+"A"
+],
+"HEY ELLA": [
+"▁HE",
+"Y",
+"▁E",
+"LL",
+"A"
+],
+"SCARLETT": [
+"▁S",
+"C",
+"AR",
+"LE",
+"T",
+"T"
+],
+"HEY SCARLETT": [
+"▁HE",
+"Y",
+"▁S",
+"C",
+"AR",
+"LE",
+"T",
+"T"
+],
+"GRACE": [
+"▁GRA",
+"CE"
+],
+"HEY GRACE": [
+"▁HE",
+"Y",
+"▁GRA",
+"CE"
+],
+"CHLOE": [
+"▁",
+"CH",
+"LO",
+"E"
+],
+"HEY CHLOE": [
+"▁HE",
+"Y",
+"▁",
+"CH",
+"LO",
+"E"
+],
+"LILY": [
+"▁LI",
+"LY"
+],
+"HEY LILY": [
+"▁HE",
+"Y",
+"▁LI",
+"LY"
+],
+"HANNAH": [
+"▁HA",
+"N",
+"N",
+"A",
+"H"
+],
+"HEY HANNAH": [
+"▁HE",
+"Y",
+"▁HA",
+"N",
+"N",
+"A",
+"H"
+],
+"NORA": [
+"▁NO",
+"RA"
+],
+"HEY NORA": [
+"▁HE",
+"Y",
+"▁NO",
+"RA"
+],
+"RILEY": [
+"▁RI",
+"LE",
+"Y"
+],
+"HEY RILEY": [
+"▁HE",
+"Y",
+"▁RI",
+"LE",
+"Y"
+],
+"ZOEY": [
+"▁",
+"Z",
+"O",
+"E",
+"Y"
+],
+"HEY ZOEY": [
+"▁HE",
+"Y",
+"▁",
+"Z",
+"O",
+"E",
+"Y"
+],
+"STELLA": [
+"▁ST",
+"EL",
+"LA"
+],
+"HEY STELLA": [
+"▁HE",
+"Y",
+"▁ST",
+"EL",
+"LA"
+],
+"HAZEL": [
+"▁HA",
+"Z",
+"EL"
+],
+"HEY HAZEL": [
+"▁HE",
+"Y",
+"▁HA",
+"Z",
+"EL"
+],
+"ELLIE": [
+"▁E",
+"LL",
+"I",
+"E"
+],
+"HEY ELLIE": [
+"▁HE",
+"Y",
+"▁E",
+"LL",
+"I",
+"E"
+],
+"PAISLEY": [
+"▁PA",
+"IS",
+"LE",
+"Y"
+],
+"HEY PAISLEY": [
+"▁HE",
+"Y",
+"▁PA",
+"IS",
+"LE",
+"Y"
+],
+"AUDREY": [
+"▁A",
+"U",
+"D",
+"RE",
+"Y"
+],
+"HEY AUDREY": [
+"▁HE",
+"Y",
+"▁A",
+"U",
+"D",
+"RE",
+"Y"
+],
+"SKYLAR": [
+"▁S",
+"K",
+"Y",
+"L",
+"AR"
+],
+"HEY SKYLAR": [
+"▁HE",
+"Y",
+"▁S",
+"K",
+"Y",
+"L",
+"AR"
+],
+"VIOLET": [
+"▁VI",
+"OL",
+"ET"
+],
+"HEY VIOLET": [
+"▁HE",
+"Y",
+"▁VI",
+"OL",
+"ET"
+],
+"CLAIRE": [
+"▁C",
+"LA",
+"I",
+"RE"
+],
+"HEY CLAIRE": [
+"▁HE",
+"Y",
+"▁C",
+"LA",
+"I",
+"RE"
+],
+"BELLA": [
+"▁BE",
+"LL",
+"A"
+],
+"HEY BELLA": [
+"▁HE",
+"Y",
+"▁BE",
+"LL",
+"A"
+],
+"AURORA": [
+"▁A",
+"UR",
+"OR",
+"A"
+],
+"HEY AURORA": [
+"▁HE",
+"Y",
+"▁A",
+"UR",
+"OR",
+"A"
+],
+"LUCY": [
+"▁",
+"LU",
+"C",
+"Y"
+],
+"HEY LUCY": [
+"▁HE",
+"Y",
+"▁",
+"LU",
+"C",
+"Y"
+],
+"ANNA": [
+"▁AN",
+"N",
+"A"
+],
+"HEY ANNA": [
+"▁HE",
+"Y",
+"▁AN",
+"N",
+"A"
+],
+"SAMANTHA": [
+"▁SA",
+"MAN",
+"TH",
+"A"
+],
+"HEY SAMANTHA": [
+"▁HE",
+"Y",
+"▁SA",
+"MAN",
+"TH",
+"A"
+],
+"CAROLINE": [
+"▁CA",
+"RO",
+"LINE"
+],
+"HEY CAROLINE": [
+"▁HE",
+"Y",
+"▁CA",
+"RO",
+"LINE"
+],
+"GENESIS": [
+"▁G",
+"EN",
+"ES",
+"IS"
+],
+"HEY GENESIS": [
+"▁HE",
+"Y",
+"▁G",
+"EN",
+"ES",
+"IS"
+],
+"AALIYAH": [
+"▁A",
+"AL",
+"I",
+"Y",
+"A",
+"H"
+],
+"HEY AALIYAH": [
+"▁HE",
+"Y",
+"▁A",
+"AL",
+"I",
+"Y",
+"A",
+"H"
+],
+"KENNEDY": [
+"▁K",
+"EN",
+"N",
+"ED",
+"Y"
+],
+"HEY KENNEDY": [
+"▁HE",
+"Y",
+"▁K",
+"EN",
+"N",
+"ED",
+"Y"
+],
+"KINSLEY": [
+"▁K",
+"IN",
+"S",
+"LE",
+"Y"
+],
+"HEY KINSLEY": [
+"▁HE",
+"Y",
+"▁K",
+"IN",
+"S",
+"LE",
+"Y"
+],
+"ALLISON": [
+"▁ALL",
+"IS",
+"ON"
+],
+"HEY ALLISON": [
+"▁HE",
+"Y",
+"▁ALL",
+"IS",
+"ON"
+],
+"MAYA": [
+"▁MA",
+"Y",
+"A"
+],
+"HEY MAYA": [
+"▁HE",
+"Y",
+"▁MA",
+"Y",
+"A"
+],
+"SARAH": [
+"▁SA",
+"RA",
+"H"
+],
+"HEY SARAH": [
+"▁HE",
+"Y",
+"▁SA",
+"RA",
+"H"
+],
+"MADELYN": [
+"▁MADE",
+"LY",
+"N"
+],
+"HEY MADELYN": [
+"▁HE",
+"Y",
+"▁MADE",
+"LY",
+"N"
+],
+"ADELINE": [
+"▁A",
+"DE",
+"LINE"
+],
+"HEY ADELINE": [
+"▁HE",
+"Y",
+"▁A",
+"DE",
+"LINE"
+],
+"ARIANA": [
+"▁A",
+"RI",
+"AN",
+"A"
+],
+"HEY ARIANA": [
+"▁HE",
+"Y",
+"▁A",
+"RI",
+"AN",
+"A"
+],
+"ELENA": [
+"▁E",
+"LE",
+"N",
+"A"
+],
+"HEY ELENA": [
+"▁HE",
+"Y",
+"▁E",
+"LE",
+"N",
+"A"
+],
+"GABRIELLA": [
+"▁GA",
+"B",
+"RI",
+"EL",
+"LA"
+],
+"HEY GABRIELLA": [
+"▁HE",
+"Y",
+"▁GA",
+"B",
+"RI",
+"EL",
+"LA"
+],
+"NAOMI": [
+"▁NA",
+"OM",
+"I"
+],
+"HEY NAOMI": [
+"▁HE",
+"Y",
+"▁NA",
+"OM",
+"I"
+],
+"ALICE": [
+"▁A",
+"LI",
+"CE"
+],
+"HEY ALICE": [
+"▁HE",
+"Y",
+"▁A",
+"LI",
+"CE"
+],
+"SADIE": [
+"▁SA",
+"DI",
+"E"
+],
+"HEY SADIE": [
+"▁HE",
+"Y",
+"▁SA",
+"DI",
+"E"
+],
+"HAILEY": [
+"▁HA",
+"IL",
+"E",
+"Y"
+],
+"HEY HAILEY": [
+"▁HE",
+"Y",
+"▁HA",
+"IL",
+"E",
+"Y"
+],
+"EVA": [
+"▁E",
+"V",
+"A"
+],
+"HEY EVA": [
+"▁HE",
+"Y",
+"▁E",
+"V",
+"A"
+],
+"EMILIA": [
+"▁E",
+"M",
+"IL",
+"IA"
+],
+"HEY EMILIA": [
+"▁HE",
+"Y",
+"▁E",
+"M",
+"IL",
+"IA"
+],
+"AUTUMN": [
+"▁A",
+"U",
+"T",
+"UM",
+"N"
+],
+"HEY AUTUMN": [
+"▁HE",
+"Y",
+"▁A",
+"U",
+"T",
+"UM",
+"N"
+],
+"QUINN": [
+"▁QU",
+"IN",
+"N"
+],
+"HEY QUINN": [
+"▁HE",
+"Y",
+"▁QU",
+"IN",
+"N"
+],
+"NEVAEH": [
+"▁NE",
+"V",
+"A",
+"E",
+"H"
+],
+"HEY NEVAEH": [
+"▁HE",
+"Y",
+"▁NE",
+"V",
+"A",
+"E",
+"H"
+],
+"PIPER": [
+"▁PI",
+"PER"
+],
+"HEY PIPER": [
+"▁HE",
+"Y",
+"▁PI",
+"PER"
+],
+"RUBY": [
+"▁RU",
+"B",
+"Y"
+],
+"HEY RUBY": [
+"▁HE",
+"Y",
+"▁RU",
+"B",
+"Y"
+],
+"SERENITY": [
+"▁SE",
+"RE",
+"N",
+"ITY"
+],
+"HEY SERENITY": [
+"▁HE",
+"Y",
+"▁SE",
+"RE",
+"N",
+"ITY"
+],
+"WILLOW": [
+"▁WILL",
+"OW"
+],
+"HEY WILLOW": [
+"▁HE",
+"Y",
+"▁WILL",
+"OW"
+],
+"EVERLY": [
+"▁E",
+"VER",
+"LY"
+],
+"HEY EVERLY": [
+"▁HE",
+"Y",
+"▁E",
+"VER",
+"LY"
+],
+"CORA": [
+"▁CO",
+"RA"
+],
+"HEY CORA": [
+"▁HE",
+"Y",
+"▁CO",
+"RA"
+],
+"KAYLEE": [
+"▁K",
+"A",
+"Y",
+"LE",
+"E"
+],
+"HEY KAYLEE": [
+"▁HE",
+"Y",
+"▁K",
+"A",
+"Y",
+"LE",
+"E"
+],
+"LYDIA": [
+"▁",
+"LY",
+"D",
+"IA"
+],
+"HEY LYDIA": [
+"▁HE",
+"Y",
+"▁",
+"LY",
+"D",
+"IA"
+],
+"AUBREE": [
+"▁A",
+"U",
+"B",
+"RE",
+"E"
+],
+"HEY AUBREE": [
+"▁HE",
+"Y",
+"▁A",
+"U",
+"B",
+"RE",
+"E"
+],
+"ARIANNA": [
+"▁A",
+"RI",
+"AN",
+"N",
+"A"
+],
+"HEY ARIANNA": [
+"▁HE",
+"Y",
+"▁A",
+"RI",
+"AN",
+"N",
+"A"
+],
+"ELIANA": [
+"▁E",
+"LI",
+"AN",
+"A"
+],
+"HEY ELIANA": [
+"▁HE",
+"Y",
+"▁E",
+"LI",
+"AN",
+"A"
+],
+"PEYTON": [
+"▁P",
+"E",
+"Y",
+"T",
+"ON"
+],
+"HEY PEYTON": [
+"▁HE",
+"Y",
+"▁P",
+"E",
+"Y",
+"T",
+"ON"
+],
+"MELANIE": [
+"▁ME",
+"LA",
+"N",
+"I",
+"E"
+],
+"HEY MELANIE": [
+"▁HE",
+"Y",
+"▁ME",
+"LA",
+"N",
+"I",
+"E"
+],
+"GIANNA": [
+"▁G",
+"IAN",
+"N",
+"A"
+],
+"HEY GIANNA": [
+"▁HE",
+"Y",
+"▁G",
+"IAN",
+"N",
+"A"
+],
+"ISABELLE": [
+"▁IS",
+"A",
+"B",
+"EL",
+"LE"
+],
+"HEY ISABELLE": [
+"▁HE",
+"Y",
+"▁IS",
+"A",
+"B",
+"EL",
+"LE"
+],
+"JULIA": [
+"▁JU",
+"LI",
+"A"
+],
+"HEY JULIA": [
+"▁HE",
+"Y",
+"▁JU",
+"LI",
+"A"
+],
+"VALENTINA": [
+"▁VA",
+"L",
+"ENT",
+"IN",
+"A"
+],
+"HEY VALENTINA": [
+"▁HE",
+"Y",
+"▁VA",
+"L",
+"ENT",
+"IN",
+"A"
+],
+"CLARA": [
+"▁C",
+"LA",
+"RA"
+],
+"HEY CLARA": [
+"▁HE",
+"Y",
+"▁C",
+"LA",
+"RA"
+],
+"VIVIAN": [
+"▁VI",
+"VI",
+"AN"
+],
+"HEY VIVIAN": [
+"▁HE",
+"Y",
+"▁VI",
+"VI",
+"AN"
+],
+"REAGAN": [
+"▁RE",
+"A",
+"G",
+"AN"
+],
+"HEY REAGAN": [
+"▁HE",
+"Y",
+"▁RE",
+"A",
+"G",
+"AN"
+],
+"MACKENZIE": [
+"▁MA",
+"CK",
+"EN",
+"Z",
+"I",
+"E"
+],
+"HEY MACKENZIE": [
+"▁HE",
+"Y",
+"▁MA",
+"CK",
+"EN",
+"Z",
+"I",
+"E"
+],
+"MADELINE": [
+"▁MADE",
+"LINE"
+],
+"HEY MADELINE": [
+"▁HE",
+"Y",
+"▁MADE",
+"LINE"
+],
+"BRIELLE": [
+"▁B",
+"RI",
+"EL",
+"LE"
+],
+"HEY BRIELLE": [
+"▁HE",
+"Y",
+"▁B",
+"RI",
+"EL",
+"LE"
+],
+"DELILAH": [
+"▁DE",
+"LI",
+"LA",
+"H"
+],
+"HEY DELILAH": [
+"▁HE",
+"Y",
+"▁DE",
+"LI",
+"LA",
+"H"
+],
+"ISLA": [
+"▁IS",
+"LA"
+],
+"HEY ISLA": [
+"▁HE",
+"Y",
+"▁IS",
+"LA"
+],
+"RYLEE": [
+"▁",
+"RY",
+"LE",
+"E"
+],
+"HEY RYLEE": [
+"▁HE",
+"Y",
+"▁",
+"RY",
+"LE",
+"E"
+],
+"KATHERINE": [
+"▁K",
+"A",
+"THER",
+"IN",
+"E"
+],
+"HEY KATHERINE": [
+"▁HE",
+"Y",
+"▁K",
+"A",
+"THER",
+"IN",
+"E"
+],
+"SOPHIE": [
+"▁SO",
+"PH",
+"I",
+"E"
+],
+"HEY SOPHIE": [
+"▁HE",
+"Y",
+"▁SO",
+"PH",
+"I",
+"E"
+],
+"JOSEPHINE": [
+"▁JO",
+"SE",
+"PH",
+"IN",
+"E"
+],
+"HEY JOSEPHINE": [
+"▁HE",
+"Y",
+"▁JO",
+"SE",
+"PH",
+"IN",
+"E"
+],
+"IVY": [
+"▁I",
+"V",
+"Y"
+],
+"HEY IVY": [
+"▁HE",
+"Y",
+"▁I",
+"V",
+"Y"
+],
+"LILIANA": [
+"▁LI",
+"LI",
+"AN",
+"A"
+],
+"HEY LILIANA": [
+"▁HE",
+"Y",
+"▁LI",
+"LI",
+"AN",
+"A"
+],
+"JADE": [
+"▁JA",
+"DE"
+],
+"HEY JADE": [
+"▁HE",
+"Y",
+"▁JA",
+"DE"
+],
+"MARIA": [
+"▁MAR",
+"IA"
+],
+"HEY MARIA": [
+"▁HE",
+"Y",
+"▁MAR",
+"IA"
+],
+"TAYLOR": [
+"▁TA",
+"Y",
+"L",
+"OR"
+],
+"HEY TAYLOR": [
+"▁HE",
+"Y",
+"▁TA",
+"Y",
+"L",
+"OR"
+],
+"HADLEY": [
+"▁HAD",
+"LE",
+"Y"
+],
+"HEY HADLEY": [
+"▁HE",
+"Y",
+"▁HAD",
+"LE",
+"Y"
+],
+"KYLIE": [
+"▁K",
+"Y",
+"LI",
+"E"
+],
+"HEY KYLIE": [
+"▁HE",
+"Y",
+"▁K",
+"Y",
+"LI",
+"E"
+],
+"EMERY": [
+"▁E",
+"ME",
+"RY"
+],
+"HEY EMERY": [
+"▁HE",
+"Y",
+"▁E",
+"ME",
+"RY"
+],
+"ADALYNN": [
+"▁A",
+"D",
+"AL",
+"Y",
+"N",
+"N"
+],
+"HEY ADALYNN": [
+"▁HE",
+"Y",
+"▁A",
+"D",
+"AL",
+"Y",
+"N",
+"N"
+],
+"NATALIE": [
+"▁NA",
+"TA",
+"LI",
+"E"
+],
+"HEY NATALIE": [
+"▁HE",
+"Y",
+"▁NA",
+"TA",
+"LI",
+"E"
+],
+"ANNABELLE": [
+"▁AN",
+"N",
+"A",
+"B",
+"EL",
+"LE"
+],
+"HEY ANNABELLE": [
+"▁HE",
+"Y",
+"▁AN",
+"N",
+"A",
+"B",
+"EL",
+"LE"
+],
+"FAITH": [
+"▁FA",
+"I",
+"TH"
+],
+"HEY FAITH": [
+"▁HE",
+"Y",
+"▁FA",
+"I",
+"TH"
+],
+"ALEXANDRA": [
+"▁A",
+"LE",
+"X",
+"AN",
+"D",
+"RA"
+],
+"HEY ALEXANDRA": [
+"▁HE",
+"Y",
+"▁A",
+"LE",
+"X",
+"AN",
+"D",
+"RA"
+],
+"XIMENA": [
+"▁",
+"X",
+"IM",
+"EN",
+"A"
+],
+"HEY XIMENA": [
+"▁HE",
+"Y",
+"▁",
+"X",
+"IM",
+"EN",
+"A"
+],
+"ASHLEY": [
+"▁A",
+"SH",
+"LE",
+"Y"
+],
+"HEY ASHLEY": [
+"▁HE",
+"Y",
+"▁A",
+"SH",
+"LE",
+"Y"
+],
+"BRIANNA": [
+"▁B",
+"RI",
+"AN",
+"N",
+"A"
+],
+"HEY BRIANNA": [
+"▁HE",
+"Y",
+"▁B",
+"RI",
+"AN",
+"N",
+"A"
+],
+"RAELYNN": [
+"▁RA",
+"E",
+"LY",
+"N",
+"N"
+],
+"HEY RAELYNN": [
+"▁HE",
+"Y",
+"▁RA",
+"E",
+"LY",
+"N",
+"N"
+],
+"BAILEY": [
+"▁BA",
+"IL",
+"E",
+"Y"
+],
+"HEY BAILEY": [
+"▁HE",
+"Y",
+"▁BA",
+"IL",
+"E",
+"Y"
+],
+"MARY": [
+"▁MAR",
+"Y"
+],
+"HEY MARY": [
+"▁HE",
+"Y",
+"▁MAR",
+"Y"
+],
+"ATHENA": [
+"▁A",
+"TH",
+"EN",
+"A"
+],
+"HEY ATHENA": [
+"▁HE",
+"Y",
+"▁A",
+"TH",
+"EN",
+"A"
+],
+"ANDREA": [
+"▁AND",
+"RE",
+"A"
+],
+"HEY ANDREA": [
+"▁HE",
+"Y",
+"▁AND",
+"RE",
+"A"
+],
+"LEILANI": [
+"▁LE",
+"IL",
+"AN",
+"I"
+],
+"HEY LEILANI": [
+"▁HE",
+"Y",
+"▁LE",
+"IL",
+"AN",
+"I"
+],
+"JASMINE": [
+"▁JA",
+"S",
+"M",
+"IN",
+"E"
+],
+"HEY JASMINE": [
+"▁HE",
+"Y",
+"▁JA",
+"S",
+"M",
+"IN",
+"E"
+],
+"LYLA": [
+"▁",
+"LY",
+"LA"
+],
+"HEY LYLA": [
+"▁HE",
+"Y",
+"▁",
+"LY",
+"LA"
+],
+"MARGARET": [
+"▁MAR",
+"G",
+"AR",
+"ET"
+],
+"HEY MARGARET": [
+"▁HE",
+"Y",
+"▁MAR",
+"G",
+"AR",
+"ET"
+],
+"ALYSSA": [
+"▁A",
+"LY",
+"S",
+"S",
+"A"
+],
+"HEY ALYSSA": [
+"▁HE",
+"Y",
+"▁A",
+"LY",
+"S",
+"S",
+"A"
+],
+"ADALYN": [
+"▁A",
+"D",
+"AL",
+"Y",
+"N"
+],
+"HEY ADALYN": [
+"▁HE",
+"Y",
+"▁A",
+"D",
+"AL",
+"Y",
+"N"
+],
+"ARYA": [
+"▁A",
+"RY",
+"A"
+],
+"HEY ARYA": [
+"▁HE",
+"Y",
+"▁A",
+"RY",
+"A"
+],
+"NORAH": [
+"▁NO",
+"RA",
+"H"
+],
+"HEY NORAH": [
+"▁HE",
+"Y",
+"▁NO",
+"RA",
+"H"
+],
+"KHLOE": [
+"▁K",
+"H",
+"LO",
+"E"
+],
+"HEY KHLOE": [
+"▁HE",
+"Y",
+"▁K",
+"H",
+"LO",
+"E"
+],
+"KAYLA": [
+"▁K",
+"A",
+"Y",
+"LA"
+],
+"HEY KAYLA": [
+"▁HE",
+"Y",
+"▁K",
+"A",
+"Y",
+"LA"
+],
+"EDEN": [
+"▁",
+"ED",
+"EN"
+],
+"HEY EDEN": [
+"▁HE",
+"Y",
+"▁",
+"ED",
+"EN"
+],
+"ELIZA": [
+"▁E",
+"LI",
+"Z",
+"A"
+],
+"HEY ELIZA": [
+"▁HE",
+"Y",
+"▁E",
+"LI",
+"Z",
+"A"
+],
+"ROSE": [
+"▁RO",
+"SE"
+],
+"HEY ROSE": [
+"▁HE",
+"Y",
+"▁RO",
+"SE"
+],
+"ARIEL": [
+"▁A",
+"RI",
+"EL"
+],
+"HEY ARIEL": [
+"▁HE",
+"Y",
+"▁A",
+"RI",
+"EL"
+],
+"MELODY": [
+"▁ME",
+"LO",
+"D",
+"Y"
+],
+"HEY MELODY": [
+"▁HE",
+"Y",
+"▁ME",
+"LO",
+"D",
+"Y"
+],
+"ALEXIS": [
+"▁A",
+"LE",
+"X",
+"IS"
+],
+"HEY ALEXIS": [
+"▁HE",
+"Y",
+"▁A",
+"LE",
+"X",
+"IS"
+],
+"ISABEL": [
+"▁IS",
+"A",
+"B",
+"EL"
+],
+"HEY ISABEL": [
+"▁HE",
+"Y",
+"▁IS",
+"A",
+"B",
+"EL"
+],
+"SYDNEY": [
+"▁S",
+"Y",
+"D",
+"NE",
+"Y"
+],
+"HEY SYDNEY": [
+"▁HE",
+"Y",
+"▁S",
+"Y",
+"D",
+"NE",
+"Y"
+],
+"JULIANA": [
+"▁JU",
+"LI",
+"AN",
+"A"
+],
+"HEY JULIANA": [
+"▁HE",
+"Y",
+"▁JU",
+"LI",
+"AN",
+"A"
+],
+"LAUREN": [
+"▁LA",
+"URE",
+"N"
+],
+"HEY LAUREN": [
+"▁HE",
+"Y",
+"▁LA",
+"URE",
+"N"
+],
+"HEY": [
+"▁HE",
+"Y"
+],
+"HEY HEY": [
+"▁HE",
+"Y",
+"▁HE",
+"Y"
+],
+"OK": [
+"▁O",
+"K"
+],
+"HEY OK": [
+"▁HE",
+"Y",
+"▁O",
+"K"
+],
+"OKAY": [
+"▁OKAY"
+],
+"HEY OKAY": [
+"▁HE",
+"Y",
+"▁OKAY"
+],
+"HI": [
+"▁HI"
+],
+"HEY HI": [
+"▁HE",
+"Y",
+"▁HI"
+],
+"HELLO": [
+"▁HE",
+"LL",
+"O"
+],
+"HEY HELLO": [
+"▁HE",
+"Y",
+"▁HE",
+"LL",
+"O"
+],
+"COMPUTER": [
+"▁COMP",
+"U",
+"TER"
+],
+"HEY COMPUTER": [
+"▁HE",
+"Y",
+"▁COMP",
+"U",
+"TER"
+],
+"ASSISTANT": [
+"▁AS",
+"S",
+"IST",
+"ANT"
+],
+"HEY ASSISTANT": [
+"▁HE",
+"Y",
+"▁AS",
+"S",
+"IST",
+"ANT"
+],
+"BHAI": [
+"▁B",
+"HA",
+"I"
+],
+"HEY BHAI": [
+"▁HE",
+"Y",
+"▁B",
+"HA",
+"I"
+],
+"DOST": [
+"▁DO",
+"S",
+"T"
+],
+"HEY DOST": [
+"▁HE",
+"Y",
+"▁DO",
+"S",
+"T"
+],
+"YAAR": [
+"▁",
+"Y",
+"A",
+"AR"
+],
+"HEY YAAR": [
+"▁HE",
+"Y",
+"▁",
+"Y",
+"A",
+"AR"
+],
+"CHOTU": [
+"▁C",
+"HO",
+"T",
+"U"
+],
+"HEY CHOTU": [
+"▁HE",
+"Y",
+"▁C",
+"HO",
+"T",
+"U"
+],
+"GOLU": [
+"▁GO",
+"LU"
+],
+"HEY GOLU": [
+"▁HE",
+"Y",
+"▁GO",
+"LU"
+],
+"MUNNA": [
+"▁MU",
+"N",
+"N",
+"A"
+],
+"HEY MUNNA": [
+"▁HE",
+"Y",
+"▁MU",
+"N",
+"N",
+"A"
+],
+"BABU": [
+"▁BA",
+"B",
+"U"
+],
+"HEY BABU": [
+"▁HE",
+"Y",
+"▁BA",
+"B",
+"U"
+],
+"SONU": [
+"▁SO",
+"N",
+"U"
+],
+"HEY SONU": [
+"▁HE",
+"Y",
+"▁SO",
+"N",
+"U"
+],
+"MONU": [
+"▁MO",
+"N",
+"U"
+],
+"HEY MONU": [
+"▁HE",
+"Y",
+"▁MO",
+"N",
+"U"
+],
+"PINKY": [
+"▁P",
+"IN",
+"K",
+"Y"
+],
+"HEY PINKY": [
+"▁HE",
+"Y",
+"▁P",
+"IN",
+"K",
+"Y"
+],
+"BUNTY": [
+"▁BU",
+"N",
+"TY"
+],
+"HEY BUNTY": [
+"▁HE",
+"Y",
+"▁BU",
+"N",
+"TY"
+],
+"TINKU": [
+"▁T",
+"IN",
+"K",
+"U"
+],
+"HEY TINKU": [
+"▁HE",
+"Y",
+"▁T",
+"IN",
+"K",
+"U"
+],
+"GUDDU": [
+"▁GU",
+"D",
+"D",
+"U"
+],
+"HEY GUDDU": [
+"▁HE",
+"Y",
+"▁GU",
+"D",
+"D",
+"U"
+]
+}
+}

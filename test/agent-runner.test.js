@@ -179,18 +179,55 @@ test('took over: ignored while Buddy asks something', async () => {
   assert.ok(!s.log.some((l) => l[0] === 'speech' && /You took over/.test(l[1])));
 });
 
-test('took over: the job waits RUNNER_WAITS.tookOver (30 s) for "go on", then stops', async () => {
-  assert.strictEqual(RUNNER_WAITS.tookOver, 30_000);
+test('took over: the job waits while the person uses the computer, and carries on by itself once they are still for 3 s', async () => {
+  assert.strictEqual(RUNNER_WAITS.stillFor, 3000);
+  assert.strictEqual(RUNNER_WAITS.tookOver, 120_000);
   assert.strictEqual(RUNNER_WAITS.handover, 120_000);
   const s = setup({
-    waits: { tookOver: 5 },
+    waits: { stillFor: 5 },
     onAsk: (input) => { if (input.step === 1) s.runner.tookOver(); },
     replies: [{ say: 'A…', action: { type: 'scroll', dir: 'down' } }, DONE],
   });
+  const r = await s.runner.start({ goal: 'x', spoken: true });
+  assert.strictEqual(r.end, 'done');
+  assert.ok(s.log.some((l) => l[0] === 'speech' && l[1] === "You're using your Mac, so I'm waiting. I'll carry on when you stop." && l[2].join() === 'go-on,stop'));
+  assert.ok(!s.log.some((l) => l[0] === 'speech' && /You took over/.test(l[1])), 'nobody is asked to say "go on"');
+  assert.ok(!s.log.some((l) => l[0] === 'say' && /using your Mac/.test(l[1])), 'the wait is only shown, never said out loud');
+  assert.strictEqual(s.log.filter((l) => l[0] === 'ask').length, 2, 'the next step ran after the person was still');
+});
+
+test('took over: each new key or click while it waits starts the 3 s again; still at it after 2 minutes, the job stops', async () => {
+  const s = setup({
+    waits: { stillFor: 20, tookOver: 60 },
+    onAsk: (input) => { if (input.step === 1) s.runner.tookOver(); },
+    replies: [{ say: 'A…', action: { type: 'scroll', dir: 'down' } }, DONE],
+  });
+  const typing = setInterval(() => s.runner.tookOver(), 5); // the person keeps typing
   const r = await s.runner.start({ goal: 'x', spoken: false });
+  clearInterval(typing);
   assert.strictEqual(r.end, 'stopped');
-  assert.ok(s.log.some((l) => l[0] === 'speech' && /^You took over\./.test(l[1]) && l[2].join() === 'go-on,stop'));
-  assert.strictEqual(s.log.filter((l) => l[0] === 'ask').length, 1, 'no step ran after the wait ran out');
+  assert.strictEqual(s.log.filter((l) => l[0] === 'ask').length, 1, 'no step ran while they kept using it');
+});
+
+test('took over: Go on carries on at once, Stop ends the job', async () => {
+  const go = setup({
+    waits: { stillFor: 60_000 },
+    onAsk: (input) => { if (input.step === 1) go.runner.tookOver(); },
+    replies: [{ say: 'A…', action: { type: 'scroll', dir: 'down' } }, DONE],
+  });
+  const running = go.runner.start({ goal: 'x', spoken: false });
+  for (let i = 0; i < 20 && !go.log.some((l) => l[0] === 'speech' && /using your Mac/.test(l[1])); i += 1) await settle();
+  go.runner.button('go-on', lastToken(go));
+  assert.strictEqual((await running).end, 'done');
+  const st = setup({
+    waits: { stillFor: 60_000 },
+    onAsk: (input) => { if (input.step === 1) st.runner.tookOver(); },
+    replies: [{ say: 'A…', action: { type: 'scroll', dir: 'down' } }, DONE],
+  });
+  const stopping = st.runner.start({ goal: 'x', spoken: false });
+  for (let i = 0; i < 20 && !st.log.some((l) => l[0] === 'speech' && /using your Mac/.test(l[1])); i += 1) await settle();
+  st.runner.button('stop', lastToken(st));
+  assert.strictEqual((await stopping).end, 'stopped');
 });
 
 test('no AI route: a plain line for each reason, no job starts', async () => {
@@ -445,7 +482,7 @@ test('a job ends with one timing line: route, rank, counts and times, nothing fr
   const s = setup({ replies: [{ say: 'Secret goal words', action: { type: 'scroll', dir: 'down' } }, DONE], extra: { log: (l) => lines.push(l) } });
   await s.runner.start({ goal: 'Pay Priya 5000 for the SECRET thing' });
   assert.strictEqual(lines.length, 1);
-  assert.match(lines[0], /^\[buddy\] agent job: route=own rank=best end=done turns=2 acts=1 dropped=0 totalMs=\d+ firstLineMs=\[\d+,\d+\] replyMs=\[\d+,\d+\] actMs=\d+ settleMs=\d+$/);
+  assert.match(lines[0], /^\[buddy\] agent job: route=own provider=\S+ rank=best end=done turns=2 acts=1 dropped=0 totalMs=\d+ firstLineMs=\[\d+,\d+\] replyMs=\[\d+,\d+\] actMs=\d+ settleMs=\d+$/);
   assert.ok(!/SECRET|Priya|Secret|a\.pdf|Finder/.test(lines[0]));
 });
 

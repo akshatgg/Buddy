@@ -5,13 +5,13 @@ const { stopHeard } = require('../../shared/agent/loop');
 const { answerGrammar, heardAnswer, heardWords, YES_WORDS, NO_WORDS } = require('../../shared/voice-words');
 
 /**
- * Buddy's voice on the Mac, as the rest of the app uses it: say a line, hear a yes or no, listen for one more
+ * Buddy's voice on the Mac and Windows, as the rest of the app uses it: say a line, hear a yes or no, listen for one more
  * request. The ear window does the speaking and the microphone; this decides what was meant. Anything unclear, an
  * error included, is a no.
  */
 const VOICES_KEEP_MS = 30000; // the device's voices change only when the person downloads one
 
-function createTalkBack({ ear, model, transcribe, voiceName = () => null, now = Date.now }) {
+function createTalkBack({ ear, model, transcribe, voiceName = () => null, natural = null, now = Date.now }) {
   let known = null; // { list, at }
   // The voices macOS has, as [{ name, lang }]; [] when the ear cannot say (then Buddy speaks with the default voice).
   async function voices() {
@@ -41,6 +41,12 @@ function createTalkBack({ ear, model, transcribe, voiceName = () => null, now = 
     voices,
     /** `chosen`: a voice to try instead of the saved one (Settings → Play); null is Automatic. */
     say: async (text, chosen) => {
+      // The natural voice (natural-voice.js) first, when it is on and ready; a line it did not speak at all is spoken by the system voice, as ever.
+      if (natural && natural.usable()) {
+        let r = { used: false };
+        try { r = await natural.say(text, chosen); } catch { /* the system voice */ }
+        if (r.used) return r.gone ? { gone: true } : undefined;
+      }
       let pick = { name: null, fallback: null };
       try { pick = await pickVoice(chosen); } catch { /* the default voice */ }
       const r = await ear.call('say', { text, voiceName: pick.name, fallbackName: pick.fallback });
@@ -77,7 +83,10 @@ function createTalkBack({ ear, model, transcribe, voiceName = () => null, now = 
         return null;
       }
     },
-    stop: () => ear.stop(),
+    stop: () => {
+      natural?.stop();
+      ear.stop();
+    },
   };
 }
 

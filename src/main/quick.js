@@ -7,7 +7,7 @@
 
 const { riskOf, isPasswordApp } = require('../../shared/agent/safety');
 const {
-  parseQuick, parseCommands, siteFor, searchUrl, clampVolume, SITES, AGAIN_MS,
+  parseQuick, parseCommands, siteFor, searchUrl, clampVolume, nowAnswer, SITES, AGAIN_MS,
 } = require('../../shared/quick-parse');
 const { windowsKeyRule } = require('../../shared/agent/platform-rules');
 const { ROLE_NAMES } = require('./agent/mac-hands');
@@ -35,6 +35,35 @@ function volumeScript(cmd) {
   const level = clampVolume(cmd.level);
   return { script: `set volume output volume ${level}`, event: `✅ Volume set to ${level}`, level };
 }
+
+// The system media keys (NX_KEYTYPE_PLAY, _NEXT, _PREVIOUS): they reach whatever is playing (YouTube in Chrome, a podcast, a
+// player), not only Spotify and Music. Posted as a system-defined event; the posting process needs Accessibility, which Buddy
+// has (its osascript child inherits it). The key goes in as an argument, never into the script's text.
+const MEDIA_KEYS = { pause: 16, play: 16, next: 17, previous: 18 };
+const MEDIA_KEY_SCRIPT = [
+  "ObjC.import('AppKit'); ObjC.import('CoreGraphics');",
+  'function run(argv) {',
+  '  const key = Number(argv[0]);',
+  '  const post = (down) => {',
+  '    const data1 = (key << 16) | ((down ? 0xa : 0xb) << 8);',
+  '    const ev = $.NSEvent.otherEventWithTypeLocationModifierFlagsTimestampWindowNumberContextSubtypeData1Data2(14, $.NSMakePoint(0, 0), down ? 0xa00 : 0xb00, 0, 0, $(), 8, data1, -1);',
+  '    $.CGEventPost(0, ev.CGEvent);',
+  '  };',
+  '  post(true); post(false);',
+  '}',
+].join('\n');
+const mediaKeyArgs = (change) => ['-l', 'JavaScript', '-e', MEDIA_KEY_SCRIPT, String(MEDIA_KEYS[change])];
+// "yes" when Spotify or Music is playing now: "pause" then pauses it for certain, where the key would only toggle.
+const PLAYING_ARGS = [
+  '-e', 'set out to "no"',
+  '-e', 'if application "Spotify" is running then',
+  '-e', 'tell application "Spotify" to if player state is playing then set out to "yes"',
+  '-e', 'end if',
+  '-e', 'if application "Music" is running then',
+  '-e', 'tell application "Music" to if player state is playing then set out to "yes"',
+  '-e', 'end if',
+  '-e', 'return out',
+];
 
 function mediaArgs(change) {
   const { verb } = MEDIA_SPEC[change];
@@ -206,6 +235,35 @@ function createQuick({
     };
   }
 
+  /**
+   * Pause, play, next, previous on the Mac: Spotify's or Music's own pause when one of them is playing (a media key would
+   * toggle), else the system media key, which drives anything playing; their AppleScript is the way back when the key fails.
+   */
+  function runMedia(change) {
+    const { event } = MEDIA_SPEC[change];
+    return async () => {
+      try {
+        let explicit = false;
+        if (change === 'pause') {
+          try {
+            explicit = /yes/.test(String((await osascript(PLAYING_ARGS))?.stdout ?? ''));
+          } catch {
+            explicit = false; // not known: the key
+          }
+        }
+        await osascript(explicit ? mediaArgs(change) : mediaKeyArgs(change));
+        return { ok: true, event };
+      } catch {
+        try {
+          await osascript(mediaArgs(change));
+          return { ok: true, event };
+        } catch {
+          return { ok: false, line: "I couldn't do that." };
+        }
+      }
+    };
+  }
+
   function trySearch(cmd) {
     if (cmd.where === 'youtube') {
       const resultsUrl = searchUrl('youtube', cmd.query);
@@ -368,6 +426,8 @@ function createQuick({
   function resolveOne(cmd) {
     if (!cmd) return null;
     if (cmd.kind === 'again') return tryAgain(cmd);
+    // The time and the date: an answer to say and show (not an act), from this computer's clock.
+    if (cmd.kind === 'now') return async () => ({ ok: true, answer: nowAnswer(cmd.what, new Date(now())) });
     if (cmd.kind === 'ui') return tryUi(cmd);
     if (cmd.kind === 'search') return trySearch(cmd);
     if (cmd.kind === 'open') {
@@ -393,7 +453,7 @@ function createQuick({
     }
     if (cmd.kind === 'media') {
       if (system === 'win32') return windows ? runWindows(() => windows.media(cmd.change), MEDIA_SPEC[cmd.change].event) : null;
-      return runOsascript(mediaArgs(cmd.change), MEDIA_SPEC[cmd.change].event);
+      return runMedia(cmd.change);
     }
     if (cmd.kind === 'quit') return tryQuit(cmd.target);
     return null;
@@ -446,4 +506,4 @@ function createQuick({
   }
 }
 
-module.exports = { createQuick, parseQuick, siteFor, searchUrl, SITES };
+module.exports = { createQuick, parseQuick, siteFor, searchUrl, SITES, MEDIA_KEY_SCRIPT };

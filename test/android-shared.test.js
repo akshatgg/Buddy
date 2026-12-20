@@ -35,7 +35,7 @@ test('shared.json holds what the parser reads, for the Kotlin port: the sites, t
   assert.deepEqual(quick.keys.modifiers, require('../shared/keys').KEY_MODIFIERS);
   const split = new RegExp(quick.multiSplit.source, quick.multiSplit.flags);
   assert.deepEqual('open a and b, then c'.split(split), 'open a and b, then c'.split(require('../shared/quick-parse').MULTI_SPLIT_RE));
-  assert.deepEqual(quick.notInAChain, ['ui', 'again']);
+  assert.deepEqual(quick.notInAChain, ['ui', 'again', 'now']);
   assert.equal(quick.maxChain, 4);
   assert.equal(quick.againMs, 15000);
 });

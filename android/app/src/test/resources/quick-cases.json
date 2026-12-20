@@ -1614,6 +1614,123 @@
     },
     {
       "family": "volume",
+      "text": "louder",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "a bit louder",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "a little louder please",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "turn it up",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "turn up the volume",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "awaaz tez karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "up"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "quieter",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "a bit softer",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "softer",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "turn it down",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "lower the volume",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "awaaz kam karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
+      "text": "awaaz dheere karo",
+      "names": [],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "volume",
       "text": "mute",
       "names": [],
       "expected": {
@@ -1658,7 +1775,49 @@
     },
     {
       "family": "volume",
-      "text": "turn it up",
+      "text": "the music is louder than before",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "turn it up to eleven in the story",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "louder than words",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "make it louder than the neighbours",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "she was quieter today",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "turn it down and play music",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "thoda kam",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "volume",
+      "text": "turn it on",
       "names": [],
       "expected": null
     },
@@ -2804,6 +2963,363 @@
     {
       "family": "find",
       "text": "find the file on the page and open it",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "what time is it",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "What time is it?",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "what's the time",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "what is the time right now",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "what time is it now",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "tell me the time",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "current time please",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "time kya hua",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "time kya hua hai",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "abhi time kya ho raha hai",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "kitne baje hain",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "kitne baje hai?",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "abhi kitne baje hain",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "time batao",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "time bata do",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "what's the date",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "date"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "what's today's date",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "date"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "what is the date today",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "date"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "today's date",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "date"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "aaj kya date hai",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "date"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "aaj ki date kya hai",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "date"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "aaj kitni tareekh hai",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "date"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "date batao",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "date"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "what day is it",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "day"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "what day is it today?",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "day"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "which day is it",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "day"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "what's the day today",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "day"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "aaj kaun sa din hai",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "day"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "aaj kaunsa din hai",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "day"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "aaj kya din hai",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "day"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "din batao",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "day"
+      }
+    },
+    {
+      "family": "time and date",
+      "text": "what time is it in Tokyo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "what time does the meeting start",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "what time is my flight",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "what is the time complexity of quicksort",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "what day is the exam",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "what's the date of birth of Gandhi",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "aaj ka mausam kaisa hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "kitne baje meeting hai",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "time kya hua tha jab maine mail bheja",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "set a timer for 5 minutes",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "what time should I leave",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "date karo",
+      "names": [],
+      "expected": null
+    },
+    {
+      "family": "time and date",
+      "text": "time",
       "names": [],
       "expected": null
     },
@@ -4852,6 +5368,272 @@
       "expected": null
     },
     {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey Max, volume down.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey, Max. Volume down.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey, Max, volume down",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Max! Open YouTube on Chrome.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "youtube",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "OK Max, mute.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Okay, Max. Mute.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hello Max: scroll down",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "ui",
+        "act": "scroll",
+        "dir": "down",
+        "amount": 2
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey Buddy. What time is it?",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey Buddy, what time is it?",
+      "names": [],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "hey max what time is it",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey Max. Open github.com.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "github.com"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "open github.com",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "github.com"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Emax, volume down.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "B-Mex, aaj kya date hai",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "now",
+        "what": "date"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Heymax. Open YouTube.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "open",
+        "target": "youtube"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hemax, mute",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey Macs, mute.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "mute"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey, B-Mex. Volume down.",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "volume",
+        "change": "down"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Eybuddy, what time is it?",
+      "names": [
+        "Max"
+      ],
+      "expected": {
+        "kind": "now",
+        "what": "time"
+      }
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Maxwell, volume down",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "hey max.com",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Hey, Max. How are you?",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Make a note, volume down",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Mom, volume down",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Mute, volume down",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
+      "family": "the buddy name, punctuated by the speech writer",
+      "text": "Emax volume down is what I said",
+      "names": [
+        "Max"
+      ],
+      "expected": null
+    },
+    {
       "family": "searches that are questions or about something said before",
       "text": "search for lofi",
       "names": [],
@@ -5862,7 +6644,8 @@
   },
   "notInAChain": [
     "ui",
-    "again"
+    "again",
+    "now"
   ],
   "maxChain": 4,
   "againMs": 15000

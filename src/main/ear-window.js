@@ -5,6 +5,8 @@
  * runs) and recognises yes or no on the device (vosk). Made on first use, closed `idleMs` after the last call (unless
  * kept), made again after a crash. Main sends the page `ear:do` { id, cmd, args } and `ear:stop`; the page answers
  * `ear:done` { id, result }, accepted only from this window's own page. Commands: say, hear, listen, voices (ear.js).
+ * `pcm()` sends the natural voice's sound to the page (`ear:pcm`, natural-play.js).
+ * With the hearing worker running (hearing.js) `ear:wake` carries a MessagePort to it (and `ear:hearing-dead` is the page saying the port went quiet).
  * Once Buddy quits (quit()) no window is made any more: one made while Electron closes the windows would keep Buddy open.
  */
 
@@ -22,16 +24,36 @@ const TEXT_MAX = 4000; // words of a request that were already written down
 
 const phraseOf = (v) => (typeof v === 'string' && v.length <= MAX_PHRASE_CHARS ? v : null);
 
-function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null }) {
+function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null, hearing = null }) {
   let win = null;
   let ready = null;
   let idleTimer = null;
   let kept = false;
   let nextId = 1;
   const pending = new Map(); // id -> { resolve, timer }
-  const listeners = { woke: [], request: [], early: [], gone: [] }; // main's ears on the wake loop (wake.js)
+  const listeners = { woke: [], started: [], request: [], early: [], gone: [] }; // main's ears on the wake loop (wake.js)
   let wakeArgs = null; // what the page was last told to listen for, sent again to a page made after a crash
+  let followOn = false; // conversation mode (wake.js): a voice with no wake phrase is a request; goes with the wake args to a new loop
   let quitting = false; // Buddy quits: no new window, and the loop is not told the window went
+
+  // The wake loop's message to the page. With the hearing worker running (hearing.js) a port to it travels IN the same message, so
+  // the page can never pair a port with the wrong wake: the page listens with the worker's keyword spotter when it has the port,
+  // and with Vosk when it does not.
+  function sendWake(w, args0) {
+    const args = args0 && followOn ? { ...args0, follow: true } : args0;
+    const port = args && hearing && hearing.running() ? hearing.portForPage() : null;
+    if (port) w.webContents.postMessage('ear:wake', args, [port]);
+    else w.webContents.send('ear:wake', args);
+  }
+  // A worker that crashed and began again has no channel to the page: the loop is told again, with a new port, once the page has loaded.
+  hearing?.onRestart?.(() => {
+    const w = win;
+    if (!w || w.isDestroyed() || !wakeArgs) return;
+    Promise.resolve(ready).then(() => {
+      if (w !== win || w.isDestroyed() || !wakeArgs) return;
+      try { sendWake(w, wakeArgs); } catch { /* the page is gone */ }
+    });
+  });
 
   const mine = (sender) => Boolean(win) && !win.isDestroyed() && sender === win.webContents;
 
@@ -124,7 +146,15 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
 
   // The always-on wake loop (ear.js): the page says it heard the phrase, and sends the request that followed.
   ipcMain.on('ear:woke', (event, msg) => {
-    if (mine(event?.sender)) for (const fn of listeners.woke) fn({ phrase: phraseOf(msg?.phrase), asks: msg?.asks === true });
+    if (mine(event?.sender)) for (const fn of listeners.woke) fn({ phrase: phraseOf(msg?.phrase), asks: msg?.asks === true, engine: msg?.engine === 'kws' ? 'kws' : 'vosk' });
+  });
+  // A voice began a follow-up request (conversation mode): main lowers other sound while it listens.
+  ipcMain.on('ear:started', (event) => {
+    if (mine(event?.sender)) for (const fn of listeners.started) fn();
+  });
+  // The page heard nothing from the hearing worker though sound went in: the worker is treated as crashed (restarted, or given up).
+  ipcMain.on('ear:hearing-dead', (event) => {
+    if (mine(event?.sender)) hearing?.broken?.();
   });
   ipcMain.on('ear:request', (event, msg) => {
     if (!mine(event?.sender)) return;
@@ -132,7 +162,10 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
     const phrase = phraseOf(msg?.phrase);
     // `text`: the words, when the page had them written down early (then there is no audio). Never longer than a request can be.
     const text = msg && typeof msg.text === 'string' && msg.text.trim() && msg.text.length <= TEXT_MAX ? msg.text.trim() : null;
-    for (const fn of listeners.request) fn({ audio, phrase, text });
+    const request = { audio, phrase, text };
+    if (msg?.follow === true) request.follow = true; // heard in conversation mode: no wake phrase came before it
+    if (msg?.follow === true && msg.short === true) request.short = true; // ...with little voice: only a goodbye or an instant command is acted on
+    for (const fn of listeners.request) fn(request);
   });
   // The page has a request so far and asks for it to be written down before the person has finished (early writing down):
   // main's listener decides whether that may be done at all (the checks a request gets) and answers { ok, text }.
@@ -176,6 +209,22 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
     },
     stop: stopPage,
     /**
+     * The natural voice's sound for the page (natural-play.js): a chunk { job, seq, samples, rate }, or { job, end: true } or
+     * { job, fail: true }. It waits for the page to load, and chunks keep their order. False when there is no page to hear it.
+     */
+    async pcm(msg) {
+      const w = win;
+      if (!w || w.isDestroyed()) return false;
+      try {
+        await ready;
+        if (w !== win || w.isDestroyed()) return false;
+        w.webContents.send('ear:pcm', msg);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    /**
      * Buddy is quitting. Electron closes every window and quits only when none is left, so a window made meanwhile (the
      * wake loop asking again for the page that went, a spoken line) would keep Buddy open, and every later quit with it.
      * From now on wake() does nothing and call() answers { gone: true }.
@@ -186,7 +235,7 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
       clearTimeout(idleTimer);
       idleTimer = null;
     },
-    /** Listens for events from the wake loop: 'woke' ({ phrase, asks }), 'request' ({ audio, phrase, text }; audio may be null, text is the words when they were written down early; phrase is base64 PCM16 of the wake phrase or null), 'early' (async ({ audio, phrase }) => { ok, text }: the first listener answers) and 'gone' (the window went while the loop ran). */
+    /** Listens for events from the wake loop: 'woke' ({ phrase, asks, engine: 'kws' | 'vosk' }), 'started' (a voice began a follow-up request), 'request' ({ audio, phrase, text, follow? }; audio may be null, text is the words when they were written down early; phrase is base64 PCM16 of the wake phrase or null), 'early' (async ({ audio, phrase }) => { ok, text }: the first listener answers) and 'gone' (the window went while the loop ran). */
     on(event, fn) {
       if (listeners[event]) listeners[event].push(fn);
     },
@@ -206,10 +255,19 @@ function createEarWindow({ BrowserWindow, ipcMain, idleMs = 120000, model = null
         const w = win;
         await ready;
         if (w !== win || wakeArgs !== args) return;
-        w.webContents.send('ear:wake', args);
+        sendWake(w, args);
       } catch (err) {
         console.error('[buddy] the ear:', err.message);
       }
+    },
+    /**
+     * Conversation mode (wake.js) on or off: told to the loop live, without restarting it. A page made later gets it in its wake
+     * args. No window is made for it.
+     */
+    follow(on) {
+      followOn = Boolean(on);
+      if (!win || win.isDestroyed()) return;
+      try { win.webContents.send('ear:follow', followOn); } catch { /* the page is gone */ }
     },
     /** Never rejects: a page that is gone answers { gone: true }. `voices` is not queued (ear.js) and needs `quiet` only to avoid the model. */
     async call(cmd, args, { quiet = false } = {}) {

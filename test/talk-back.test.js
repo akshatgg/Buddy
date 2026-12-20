@@ -170,3 +170,61 @@ test('hear with silence: true tells nothing heard or a failure (null) from a hea
   assert.strictEqual(await setup({ answers: [{ text: 'no' }] }).tb.hear('send', quiet), 'no');
   assert.strictEqual(await setup({ answers: [{ text: 'yes' }] }).tb.hear('send', quiet), 'yes');
 });
+
+// ---- the natural voice ----
+
+function withNatural({ usable = true, results = [{ used: true }], voices = [] } = {}) {
+  const base = setup({ voices, answers: [{}, {}] });
+  const said = [];
+  let stops = 0;
+  const natural = {
+    usable: () => usable,
+    say: async (text, chosen) => { said.push([text, chosen]); const r = results.shift(); if (r instanceof Error) throw r; return r; },
+    stop: () => { stops += 1; },
+  };
+  const ear = {
+    call: async (cmd, args) => { base.log.push([cmd, args]); return cmd === 'voices' ? { voices } : {}; },
+    stop: () => base.log.push(['stop']),
+  };
+  const tb = createTalkBack({ ear, model: { ready: () => true, words: () => null, missing: () => new Set(), ensure: async () => {} }, natural, voiceName: () => null, transcribe: async () => 'yes' });
+  return { tb, said, log: base.log, stops: () => stops };
+}
+
+test('a line the natural voice spoke is not spoken again by the system voice', async () => {
+  const { tb, said, log } = withNatural();
+  assert.strictEqual(await tb.say('Hello', 'am_michael'), undefined);
+  assert.deepStrictEqual(said, [['Hello', 'am_michael']]);
+  assert.deepStrictEqual(log, []);
+});
+
+test('a line the natural voice did not speak at all is spoken by the system voice, as before', async () => {
+  const { tb, said, log } = withNatural({ results: [{ used: false }], voices: [{ name: 'Rishi', lang: 'en-IN' }] });
+  assert.strictEqual(await tb.say('Hello'), undefined);
+  assert.strictEqual(said.length, 1);
+  assert.deepStrictEqual(log.filter(([c]) => c === 'say'), [['say', { text: 'Hello', voiceName: 'Rishi', fallbackName: 'Rishi' }]]);
+});
+
+test('a natural voice that throws is no failure of the line: the system voice speaks', async () => {
+  const { tb, log } = withNatural({ results: [new Error('boom')] });
+  await tb.say('Hello');
+  assert.strictEqual(log.filter(([c]) => c === 'say').length, 1);
+});
+
+test('the natural voice is not asked when it is not usable (off, no model, given up)', async () => {
+  const { tb, said, log } = withNatural({ usable: false });
+  await tb.say('Hello');
+  assert.deepStrictEqual(said, []);
+  assert.strictEqual(log.filter(([c]) => c === 'say').length, 1);
+});
+
+test('a page that went is told, as with the system voice', async () => {
+  const { tb } = withNatural({ results: [{ used: true, gone: true }] });
+  assert.deepStrictEqual(await tb.say('Hello'), { gone: true });
+});
+
+test('stop stops the natural voice\'s making and the ear page\'s sound', async () => {
+  const { tb, log, stops } = withNatural();
+  tb.stop();
+  assert.strictEqual(stops(), 1);
+  assert.deepStrictEqual(log, [['stop']]);
+});

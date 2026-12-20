@@ -91,6 +91,16 @@
       <h1>AI</h1>
       <p id="ai-note" class="note" hidden></p>
       <div id="ai"></div>
+      <div id="fast-row" class="group" hidden>
+       <div class="group-row">
+        <div class="grow">
+          <p class="row-title">Fast answers</p>
+          <p class="muted small">Use Gemini Flash for voice, chat and screen jobs. Claude Code stays for Claude mode and coding. Works when a Gemini key is saved.</p>
+        </div>
+        <input id="fast-on" class="switch" type="checkbox" role="switch" aria-label="Fast answers">
+       </div>
+      </div>
+      <p id="fast-status" class="status small" aria-live="polite"></p>
     </section>
     <section id="section-claude" class="section" hidden>
       <h1>Claude Code</h1>
@@ -233,6 +243,24 @@
           </div>
           <input id="wake-on" class="switch" type="checkbox" role="switch" aria-label="Listen for Hey Buddy">
         </div>
+        <!-- Conversation mode (src/main/wake.js): under the wake row, shown while that listens. -->
+        <div id="follow-row" class="group-row" hidden>
+          <div class="grow">
+            <p class="row-title">Keep listening after I answer</p>
+            <p class="muted small">After "Hey Buddy" and an answer, Buddy listens for 2 minutes and you can just keep talking. Say "thanks" or "bas karo" to end it.</p>
+            <p id="follow-status" class="status muted small" aria-live="polite"></p>
+          </div>
+          <input id="follow-on" class="switch" type="checkbox" role="switch" aria-label="Keep listening after I answer">
+        </div>
+        <!-- Lower other sound while Buddy listens (src/main/duck.js): the Mac only, shown while the wake row listens. -->
+        <div id="duck-row" class="group-row" hidden>
+          <div class="grow">
+            <p class="row-title">Lower other sound while I listen</p>
+            <p class="muted small">When music or a video is playing, Buddy turns it down while you speak, then puts it back exactly as it was.</p>
+            <p id="duck-status" class="status muted small" aria-live="polite"></p>
+          </div>
+          <input id="duck-on" class="switch" type="checkbox" role="switch" aria-label="Lower other sound while I listen">
+        </div>
         <!-- Only my voice (src/main/my-voice.js): under the wake row, shown while that listens. The words come from main. -->
         <div id="myvoice-row" class="group-row" hidden>
           <div class="grow">
@@ -243,10 +271,19 @@
           </div>
           <input id="myvoice-on" class="switch" type="checkbox" role="switch" aria-label="Only my voice">
         </div>
+        <!-- Natural voice (src/main/natural-voice.js): Buddy speaks with a voice that sounds like a person. Its words and download come from main. -->
+        <div id="natural-row" class="group-row" hidden>
+          <div class="grow">
+            <p class="row-title">Natural voice</p>
+            <p class="muted small">Free, works offline, one download of about 330 MB. Until it is ready, Buddy uses your system voice.</p>
+            <p id="natural-status" class="status muted small" aria-live="polite"></p>
+          </div>
+          <input id="natural-on" class="switch" type="checkbox" role="switch" aria-label="Natural voice">
+        </div>
         <div id="voice-row" class="group-row" hidden>
           <div class="grow">
             <p class="row-title">Buddy's voice</p>
-            <p class="muted small">For a more natural voice, download one: System Settings → Accessibility → Spoken Content → System voice → Manage Voices. Premium voices sound best.</p>
+            <p id="voice-hint" class="muted small">For a more natural voice, download one: System Settings → Accessibility → Spoken Content → System voice → Manage Voices. Premium voices sound best.</p>
             <p id="voice-status" class="status muted small" aria-live="polite"></p>
           </div>
           <select id="voice" aria-label="Buddy's voice"></select>

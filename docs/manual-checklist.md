@@ -46,6 +46,15 @@ terminal.
 - [ ] Microphone refused in System Settings → 🎤 → "Allow the microphone in Settings." with Open Settings → Settings → Permissions shows the Microphone row.
 - [ ] Without GROQ_API_KEY on the server → 🎤 → "Voice isn't set up yet."; the Admin window says "Voice needs GROQ_API_KEY in Vercel."
 
+
+### Natural voice (Settings → General)
+- [ ] New install: "Natural voice" is on. Settings shows "Getting the natural voice… N%" about 15 s after launch; until it is ready Buddy speaks with the system voice; when it is ready the line goes away and Buddy sounds like a person.
+- [ ] Switch it off: Buddy speaks with the system voice at once, and the voice list shows the Mac's voices. Switch it on again: no new download, the list shows Heart, Bella, Michael, Emma, George, Alpha, Beta, Omega, Psi.
+- [ ] Pick a voice and press Play: you hear that voice. Say "Hey Buddy": "Yes?" comes at once and Buddy does not hear itself.
+- [ ] Say "stop" (or press Stop) while Buddy is speaking a long answer: it goes quiet at once and does not start again.
+- [ ] Disconnect from the internet before the first download: Settings says it could not get the natural voice and the system voice keeps working; switch it off and on to try again.
+- [ ] Activity Monitor: "Buddy voice" is there (about 400 MB) while Buddy is on, and gone about 10 minutes after the last thing Buddy said.
+
 ## Claude Code does the job
 Run with the real Claude Code signed in (Max), on a small throwaway project with git and `npm test`.
 - [ ] Settings → Claude Code → Add a folder → the folder is listed with its name and path; ✕ removes it; a folder renamed on disk shows "(not found)".

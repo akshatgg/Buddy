@@ -160,6 +160,95 @@ const EarCore = (() => {
     };
   }
 
+  // ---- "Hey Buddy" heard by the keyword spotter (hearing-worker.js) ----
+  // Copies of shared/hearing-rules.js (the page cannot load shared/; a test checks that they agree): what a spot means, and
+  // whether the request follows in the same breath or Buddy asks "Yes?".
+  const HEARING_COPY = { followWindowMs: 700, followAfterMs: 300, followAfterAsrMs: 500 };
+  const PER_MS = 16; // samples per millisecond at 16 kHz
+  const labelOf = (phrase) => String(phrase).trim().toLowerCase().replace(/\s+/g, '_');
+
+  function wakeFromSpot(spot, phrases) {
+    const phrase = spot && spot.keyword ? phrases.find((p) => labelOf(p) === spot.keyword) || null : null;
+    if (!phrase) return null;
+    if (phrase.trim().split(/\s+/).length === 1 && spot.via !== 'asr') return null; // a bare name is the recognizer's
+    return { phrase, fromSample: spot.endSample, phraseFrom: spot.startSample, phraseTo: spot.endSample, afterMs: spot.via === 'asr' ? HEARING_COPY.followAfterAsrMs : HEARING_COPY.followAfterMs };
+  }
+
+  function createVadHistory(maxSamples) {
+    let windows = [];
+    let end = 0;
+    return {
+      add(window) {
+        windows.push({ from: window.from, to: window.to, speech: !!window.speech });
+        end = Math.max(end, window.to);
+        if (windows.length > 1 && windows[0].to < end - maxSamples) windows = windows.filter((w) => w.to >= end - maxSamples);
+      },
+      speechIn: (from, to) => windows.some((w) => w.speech && w.to > from && w.from < to),
+      speechSince: (sample) => windows.some((w) => w.speech && w.to > sample),
+      speechOnsetSince(sample) {
+        const w = windows.find((x) => x.speech && x.to > sample);
+        return w ? Math.max(sample, w.from) : null;
+      },
+      windowsSince: (sample) => windows.filter((w) => w.to > sample).map((w) => ({ ...w })),
+      end: () => end,
+      size: () => windows.length,
+    };
+  }
+
+  function followDecision(history, fromSample, nowSample, afterMs = HEARING_COPY.followAfterMs) {
+    const windowEnd = fromSample + HEARING_COPY.followWindowMs * PER_MS;
+    if (history.speechIn(fromSample + afterMs * PER_MS, windowEnd)) return 'follows';
+    return nowSample >= windowEnd ? 'asks' : 'wait';
+  }
+
+  /**
+   * The wake loop's turn with the keyword spotter: the worker's `vad` messages ({ from, window, flags }) fill a history of
+   * where a voice was, and a `spot` ({ keyword, startSample, endSample }) that counts (wakeFromSpot) waits for the voice
+   * history to say what follows. `decide()` is null (nothing waits), 'wait', or { follows, fromSample, phrase } once decided:
+   * `phrase` is where the phrase's own audio is, as { from, to } in the sample numbers of the page's keeper (null when too
+   * short to check). `decide(true)` does not wait any longer for the voice history (it stopped coming): no voice, so "Yes?".
+   */
+  function createSpotTurn({ phrases, keepSamples = 25 * 16000 }) {
+    const history = createVadHistory(keepSamples);
+    let pending = null;
+    let lastEnd = null; // where the last wake's phrase ended: the spotter and the recognizer can both hear the same "hey max"
+    return {
+      history,
+      vad(msg) {
+        if (!msg || !Array.isArray(msg.flags) || !Number.isFinite(msg.from)) return;
+        const size = msg.window > 0 ? msg.window : 512;
+        msg.flags.forEach((flag, i) => history.add({ from: msg.from + i * size, to: msg.from + (i + 1) * size, speech: flag === 1 || flag === true }));
+      },
+      /** Whether this spot is a wake that now waits for the decision. A second one while one waits is not. */
+      spot(msg) {
+        if (pending || !msg || !Number.isFinite(msg.startSample) || !Number.isFinite(msg.endSample)) return false;
+        const wake = wakeFromSpot(msg, phrases);
+        if (!wake) return false;
+        if (lastEnd !== null && Math.abs(wake.fromSample - lastEnd) < 24000) return false; // the same phrase, heard by both
+        lastEnd = wake.fromSample;
+        pending = wake;
+        return true;
+      },
+      waiting: () => pending !== null,
+      decide(force = false) {
+        if (!pending) return null;
+        const verdict = followDecision(history, pending.fromSample, force ? Infinity : history.end(), pending.afterMs);
+        if (verdict === 'wait') return 'wait';
+        const wake = pending;
+        pending = null;
+        const span = phraseSpan(wake.phraseFrom / 16000, wake.phraseTo / 16000);
+        return { follows: verdict === 'follows', phrase: wake.phrase, fromSample: wake.fromSample, phraseFrom: wake.phraseFrom, span };
+      },
+      cancel() { pending = null; },
+    };
+  }
+
+  /** The voice history after `fedTo` as levels for VoiceTiming and the early writing down: 1 where a voice was, 0 where not. */
+  function vadFeeds(history, fedTo) {
+    const items = history.windowsSince(fedTo).map((w) => ({ to: w.to, level: w.speech ? 1 : 0 }));
+    return { items, fedTo: items.length ? items[items.length - 1].to : fedTo };
+  }
+
   /** RMS levels (0 to 1) of Int16 samples for each full window, plus a last part window of at least 160 samples. */
   function levelsOf(pcm16, windowSamples = 1600) {
     if (!pcm16 || !pcm16.length || windowSamples <= 0) return [];
@@ -235,14 +324,24 @@ const EarCore = (() => {
     return {
       async acquire() {
         let handle = null;
-        const raw = await open((chunk) => { if (handle && handle.onChunk) handle.onChunk(chunk); });
+        let lostEarly = false; // the microphone went away before acquire() answered
+        const lost = () => {
+          if (!handle) { lostEarly = true; return; }
+          if (handle.closed || handle.lost) return;
+          handle.lost = true;
+          if (handle.onLost) handle.onLost();
+        };
+        const raw = await open((chunk) => { if (handle && handle.onChunk) handle.onChunk(chunk); }, lost);
         handle = {
           onChunk: null,
+          onLost: null, // set it to hear that the microphone went away (unplugged, AirPods gone): no more sound comes
+          lost: lostEarly,
           closed: false,
           close() {
             if (handle.closed) return;
             handle.closed = true;
             handle.onChunk = null;
+            handle.onLost = null;
             live.delete(handle);
             raw.release();
           },
@@ -254,12 +353,41 @@ const EarCore = (() => {
     };
   }
 
+  /** How long to wait before the wake loop tries the microphone again after its n-th failure in a row (0 is the first). */
+  function retryDelay(n) {
+    const tries = Math.max(0, Math.floor(Number(n) || 0));
+    return Math.min(15000, 1000 * 2 ** Math.min(tries, 4));
+  }
+
   /** The recording of a wake request that a command cut off: sent when a voice was heard in it, else there is nothing to send. */
   function finishRequest(request, audioOf) {
     return request && request.timing.heardVoice() ? audioOf() : null;
   }
 
-  return { isDecisive, createAnswerTurn, createWakeTurn, wakeFrom, WAKE_LEADING_UNK, WAKE_LEADING_UNK_SEC, MY_VOICE_COPY, phraseSpan, pcmBase64, toPcm16, levelsOf, PcmKeeper, createMicPool, finishRequest };
+  /** Whether written-down words are a finished sentence: two words at least, ending in . ? or ! (not "..." or "…"), so it is surely over. */
+  function looksComplete(text) {
+    const t = String(text || '').trim().replace(/["'”’)\]]+$/, '');
+    if (!/[.?!]$/.test(t) || /(\.\.\.|…)$/.test(t)) return false;
+    const words = t.split(/\s+/).filter(Boolean);
+    // Two words at least; or a one-word goodbye or answer, which is a whole turn of its own.
+    return words.length >= 2 || /^(thanks|thank|stop|bas|bye|okay|ok|yes|no|yeah|sure|done)[.?!]$/i.test(t);
+  }
+
+  /**
+   * Ends a request before its quiet time is up when it plainly is over: `level(voice, ms)` takes each reading (is there a voice,
+   * when); `ready(ms, earlyWords)` is true when `quietMs` of quiet have passed since the last voice and the words written down early
+   * (`earlyWords`, only given while still good) are a finished sentence. A pause in the middle of a sentence is not that.
+   */
+  function createQuietEnd({ quietMs }) {
+    let lastVoice = 0;
+    return {
+      level(voice, ms) { if (voice) lastVoice = ms; },
+      ready: (ms, earlyWords) => quietMs > 0 && ms - lastVoice >= quietMs && looksComplete(earlyWords),
+    };
+  }
+
+  return { looksComplete, createQuietEnd, isDecisive, createAnswerTurn, createWakeTurn, wakeFrom, WAKE_LEADING_UNK, WAKE_LEADING_UNK_SEC, MY_VOICE_COPY, phraseSpan, pcmBase64, toPcm16, levelsOf, PcmKeeper, createMicPool, retryDelay, finishRequest,
+    HEARING_COPY, labelOf, wakeFromSpot, createVadHistory, followDecision, createSpotTurn, vadFeeds };
 })();
 
 if (typeof module !== 'undefined') module.exports = EarCore;

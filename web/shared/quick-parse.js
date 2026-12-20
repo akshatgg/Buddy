@@ -180,10 +180,41 @@ function stripWake(s, names) {
     .sort((a, b) => b.length - a.length);
   for (const name of list) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`^(?:(?:hey|ok|okay)\\s+)?${escaped}(?:\\s*,\\s*|\\s+|$)`, 'i');
+    // The speech writer puts commas and full stops where the person only paused: "Hey, Max. Volume down." A full stop
+    // counts only before a space or the end, so "github.com" is left alone.
+    const sep = '(?:[\\s,!?:;-]|\\.(?=\\s|$))+';
+    const re = new RegExp(`^(?:(?:hey|hi|hello|ok|okay)${sep})?${escaped}(?:${sep}|$)`, 'i');
     if (re.test(s)) return s.replace(re, '').trim();
   }
-  return s;
+  return s.replace(misheardName(s, list), '').trim();
+}
+
+function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j += 1) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/**
+ * The speech writer's spellings of "Hey Max" ("Emax,", "B-Mex,", "Heymax.", "Hey Macs,"): the start of `s` (one or two words,
+ * letters only, joined) when a comma, full stop, "!" or "?" follows it and it is within two edits of "hey" + the name, the
+ * name or "buddy" (one edit when it has only three letters: "Mom," is not "Max,"). Never without the mark ("Make a note").
+ * A RegExp that matches that start and what follows it, or one that matches nothing.
+ */
+function misheardName(s, names) {
+  const nothing = /(?!)/;
+  const head = /^(?:(?:hey|hi|hello|ok|okay)[\s,.!?]+)?([a-z]+(?:[-\s]+[a-z]+)?)\s*[,.!?]+(?:\s+|$)/.exec(s);
+  if (!head) return nothing;
+  const heard = head[1].replace(/[^a-z]/g, '');
+  if (heard.length < 3) return nothing;
+  const allowed = heard.length < 4 ? 1 : 2;
+  const targets = names.flatMap((name) => { const plain = name.replace(/[^a-z]/g, ''); return plain ? [plain, `hey${plain}`] : []; });
+  if (!targets.some((target) => editDistance(heard, target) <= allowed)) return nothing;
+  return new RegExp(`^${head[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
 }
 
 function cleanTarget(raw) {
@@ -234,7 +265,41 @@ function cleanPhrase(text, names = []) {
   return s;
 }
 
+// "What time is it", "kitne baje hain", "what's the date", "aaj kaun sa din hai": answered from the clock, never by the AI.
+// Anchored whole: "what time is it in Tokyo" or "what time does the meeting start" are for the AI.
+const NOW_TAIL = '(?: (?:right|now|right now|today|abhi|please))?';
+const NOW_PATTERNS = [
+  ['time', new RegExp(`^(?:what(?:'s| is|s)? (?:the )?(?:current )?time(?: is it)?|what time is it|tell me the (?:current )?time|(?:the )?current time|(?:abhi )?(?:ka )?time (?:kya (?:hua|ho raha) hai|kya hua|kya hai|kitna hua hai|batao|bata do|bataiye)|(?:abhi )?kitne baje(?: hain| hai| hue hain)?|samay (?:kya hua hai|kya hai|batao))${NOW_TAIL}$`)],
+  ['date', new RegExp(`^(?:what(?:'s| is|s)? (?:the |today's |todays )(?:date|current date)(?: today)?|what is todays date|(?:today's|todays) date|tell me the date|aaj (?:kya date hai|ki date kya hai|ki date batao|kitni tareekh hai|kya tareekh hai|ki tareekh kya hai)|(?:aaj ki )?(?:date|tareekh) (?:batao|bata do|kya hai|kya hai aaj))${NOW_TAIL}$`)],
+  ['day', new RegExp(`^(?:what day is it|which day is it|what(?:'s| is|s)? the day|what(?:'s| is|s)? today|which day is today|tell me the day|aaj (?:kaun ?sa|kon ?sa|kya) din hai|aaj kaun ?sa din|(?:aaj ka )?din batao)${NOW_TAIL}$`)],
+];
+
+/** { kind: 'now', what: 'time' | 'date' | 'day' } when the words ask the time or the date; else null. */
+function matchNow(s) {
+  const t = s.replace(/[‘’]/g, "'");
+  for (const [what, re] of NOW_PATTERNS) if (re.test(t)) return { kind: 'now', what };
+  return null;
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** The answer to a { kind: 'now' } command for `date` (this computer's local time): "It's 4:35 PM.", "It's Thursday, 18 December." */
+function nowAnswer(what, date = new Date()) {
+  if (what === 'time') {
+    const h = date.getHours();
+    return `It's ${h % 12 || 12}:${String(date.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}.`;
+  }
+  const day = WEEKDAYS[date.getDay()];
+  if (what === 'day') return `It's ${day}.`;
+  return `It's ${day}, ${date.getDate()} ${MONTHS[date.getMonth()]}.`;
+}
+
 function matchVolume(s) {
+  // The everyday words: "louder", "a bit quieter", "turn it up". Only the whole phrase counts ("the music is louder than before" is not a command).
+  const MORE = '(?:(?:a bit|a little bit|a little|bit|much|even|way|thoda|zara) )?';
+  if (new RegExp(`^(?:${MORE}louder|turn it up(?: a bit| a little)?)$`).test(s)) return { kind: 'volume', change: 'up' };
+  if (new RegExp(`^(?:${MORE}(?:quieter|softer)|turn it down(?: a bit| a little)?)$`).test(s)) return { kind: 'volume', change: 'down' };
   if (/^(?:volume up|turn up (?:the )?volume|turn (?:the )?volume up|(?:increase|raise) (?:the )?volume|(?:volume|awaaz|aawaz|awaz|sound) (?:badhao|badha do|tez karo|zyada karo|up|increase))$/.test(s)) {
     return { kind: 'volume', change: 'up' };
   }
@@ -607,6 +672,9 @@ function parseType(text, names = []) {
 function parseCleaned(s) {
   if (!s) return null;
 
+  const clock = matchNow(s);
+  if (clock) return clock;
+
   const vol = matchVolume(s);
   if (vol) return vol;
 
@@ -699,11 +767,11 @@ function parseCommands(text, names = []) {
 }
 
 // A chain of asks is for the AI when any one of them is one of these kinds.
-const NOT_IN_A_CHAIN = new Set(['ui', 'again']);
+const NOT_IN_A_CHAIN = new Set(['ui', 'again', 'now']);
 const MAX_CHAIN = 4; // the most commands in one request
 const AGAIN_MS = 15_000; // "again" repeats the last scroll, volume or media act this long after it
 
 module.exports = {
-  parseQuick, parseCommands, parseCleaned, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN, MAX_CHAIN, AGAIN_MS,
+  parseQuick, parseCommands, parseCleaned, nowAnswer, parseType, cleanPhrase, normalize, siteFor, searchUrl, clampVolume, SITES, MULTI_SPLIT_RE, NOT_IN_A_CHAIN, MAX_CHAIN, AGAIN_MS,
   KEY_NAMES, KEY_MODIFIERS,
 };

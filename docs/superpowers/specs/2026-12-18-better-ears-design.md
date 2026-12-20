@@ -46,7 +46,7 @@ One tar.gz published as a Buddy release asset, tag `hearing-model-1`, like `voic
 (0.16 MB), `tokens.txt`, `silero_vad.onnx`, plus `LICENSE-NOTES.txt` (Apache-2.0 k2-fsa gigaspeech KWS; MIT Silero).
 About 6 MB. Upstream: https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2
 and https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx. `tools/pack-hearing-model.js` makes
-the tar.gz and prints its sha256/bytes and the `gh release` command; the OWNER publishes it (not Claude). Until then a dev
+the tar.gz and prints its sha256/bytes and the `gh release` command; the OWNER publishes it. Until then a dev
 run can point `BUDDY_HEARING_MODEL_DIR` at an unpacked folder.
 
 The word-piece vocabulary (500 pieces + scores, sentencepiece UNIGRAM model, from the model's bpe.model) is committed as

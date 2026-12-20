@@ -21,8 +21,9 @@ const { heardAnswer } = require('../../../shared/voice-words');
 const { isPasswordApp } = require('../../../shared/agent/safety');
 
 // How long Buddy waits for the person (spec §3, §7.3): a yes or no, an answer to the AI's question, a part they do
-// themselves, and "go on" after they took over by themselves.
-const RUNNER_WAITS = { ask: 60_000, askUser: 120_000, handover: 120_000, tookOver: 30_000 };
+// themselves, and how long they may go on using the computer themselves before the job stops (tookOver). A job they
+// took over carries on by itself once their keys and clicks have been still for `stillFor`.
+const RUNNER_WAITS = { ask: 60_000, askUser: 120_000, handover: 120_000, tookOver: 120_000, stillFor: 3000 };
 const YES_VERB = 'do'; // talk-back.js hear() and voice-words.js heardAnswer(): "do it", "kar do", "haan" are a yes
 const LISTEN_AGAIN_MS = 1000; // a listen that heard nothing (or failed): a short rest before the next, never a tight loop
 const RUNNER_LINES = {
@@ -34,6 +35,8 @@ const RUNNER_LINES = {
   noAccess: 'Buddy needs Accessibility to use your Mac. Open Settings to allow it.',
   typeAnswer: 'Click here to type your answer.',
   tapYes: 'Tap Yes to confirm.',
+  usingIt: "You're using your Mac, so I'm waiting. I'll carry on when you stop.",
+  carryOn: 'Carrying on.',
   noRoute: {
     signed_out: 'Sign in to Buddy first, then I can use your Mac.',
     blocked: 'Your free access is paused, so I cannot do jobs now.',
@@ -109,9 +112,14 @@ function createAgentRunner({
     if (waiting) ui.speech(waiting.text, waiting.buttons, waiting.token);
   }
 
-  /** The person typed or clicked themselves (the helper's took_over): the job pauses, unless Buddy is asking them. */
+  /**
+   * The person typed or clicked themselves (the helper's took_over): the job pauses, unless Buddy is asking them. While
+   * it waits for them to finish, each key or click starts the still time again.
+   */
   function tookOver() {
-    if (job && !job.gateOpen) job.loop?.pause();
+    if (!job) return;
+    if (waiting?.stillAgain) waiting.stillAgain();
+    else if (!job.gateOpen) job.loop?.pause();
   }
 
   /**
@@ -182,12 +190,33 @@ function createAgentRunner({
     });
   }
 
+  /**
+   * The person typed or clicked while the job worked: it waits, shown in the bubble only (never said, never listened
+   * for), and carries on by itself once they have left the keys and mouse alone for `waits.stillFor`. Go on carries on
+   * at once, Stop ends it, and someone still at it after `waits.tookOver` ends the job (false).
+   */
+  function waitWhileUsed(signal) {
+    const { entry, promise } = openWait('handover', waits.tookOver, signal, lines.usingIt, ['go-on', 'stop']);
+    let still = null;
+    entry.stillAgain = () => {
+      clearTimeout(still);
+      still = setTimeout(() => entry.done('go-on'), waits.stillFor);
+    };
+    entry.stillAgain();
+    return promise.then((v) => {
+      clearTimeout(still);
+      if (v === 'go-on' && job && !job.stopped) ui.speech(lines.carryOn, ['stop']); // not "waiting" until the next step shows
+      return v === 'go-on';
+    });
+  }
+
   /** The person does a part themselves, then says or types "go on", or presses Go on. False: stop. */
   function handover(text, { spoken, signal, tookOver: byThemselves = false } = {}) {
     return gated(async () => {
       if (halted()) return false;
+      if (byThemselves) return waitWhileUsed(signal);
       const line = /go on/i.test(text) ? text : `${text} Then say "go on", or press Go on.`;
-      const { entry, promise } = openWait('handover', byThemselves ? waits.tookOver : waits.handover, signal, line, ['go-on', 'stop']);
+      const { entry, promise } = openWait('handover', waits.handover, signal, line, ['go-on', 'stop']);
       const pressed = promise.then((v) => v === 'go-on');
       if (!spoken || !talkBack) return pressed;
       await talkBack.say(line);

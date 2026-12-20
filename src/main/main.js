@@ -413,7 +413,11 @@ async function start(options = {}) {
     })
     : null;
   helper.on('esc', () => agentRunner?.stop('esc'));
-  helper.on('took_over', () => agentRunner?.tookOver());
+  helper.on('took_over', (e) => {
+    // What looked like the person's own key or click, for the log: never which key.
+    if (agentRunner?.running()) console.log(`[buddy] agent: took over by a ${e?.kind || 'key or click'} (${e?.from || '?'}; ${e?.app || '?'})`);
+    agentRunner?.tookOver();
+  });
   silenceOnQuit(ui, () => quit.quitting()); // a job stopped by the quit says nothing and opens no window
   quit.onQuit(() => agentRunner?.stop('quit'));
   const runOsascript = promisify(options.execFile || execFile);

@@ -68,3 +68,23 @@ test('Check again, pressed on a denied answer, asks Allow again; the focus refre
   assert.doesNotMatch(js, /Switch Buddy on under Automation/);
   assert.match(js, /sendProblem = r\.ok \? r\.problem \?\? null : null/, 'the answer to Allow says why it did not work');
 });
+
+test("the Instinct item in the side list shows Instinct's logo as a round image in the icon's place, with no glyph on it", () => {
+  const css = fs.readFileSync(path.join(root, 'renderer', 'settings', 'settings.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = (selector) => {
+    const m = css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`));
+    assert.ok(m, `a rule for ${selector}`);
+    return m[1];
+  };
+  const tile = rule('.nav-item[data-section="instinct"]::before');
+  assert.match(tile, /border-radius:\s*50%/, 'round');
+  const logo = tile.match(/url\(\s*["']?([^"')]+)["']?\s*\)/);
+  assert.ok(logo, 'the logo is its background');
+  assert.ok(fs.existsSync(path.join(root, 'renderer', 'settings', logo[1])), `${logo[1]} is a file`);
+  assert.strictEqual(path.basename(logo[1]), 'instinct-logo.png');
+  assert.match(tile, /center\s*\/\s*cover/, 'the whole logo fills the circle');
+  assert.match(rule('.nav-item[data-section="instinct"]::after'), /content:\s*none/, 'no white glyph over the logo');
+  const size = css.match(/\.nav-item::before\s*\{[^}]*width:\s*(\d+)px;\s*height:\s*(\d+)px/);
+  assert.ok(size && size[1] === size[2] && Number(size[1]) >= 18 && Number(size[1]) <= 20, 'the icon is 18 to 20 px, the same as the others');
+  assert.match(css, /\.nav-item\[data-section="buddy"\]/, 'the other items keep theirs');
+});

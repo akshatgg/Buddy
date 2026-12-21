@@ -1,9 +1,9 @@
 // Instinct's logo, circling the top of the buddy's head while Instinct works on a request, as the dizzy stars do.
 // It is one round badge in the symbols' container (symbols.js createSymbols: the class buddy-symbols and the variables
 // --head-x, --head-y and --head-w, which size and place it), beside them, not among them: symbols.play() and stop()
-// never take it away. It follows the stars' ring (RING) with their keyframes (buddy-symbol-orbit, symbols.css), once
-// in ORBIT_TURN seconds; instinct-orbit.css gives it its look and keeps it still for reduced motion. Hidden (display
-// none) it runs no animation: that is when Instinct is not working, and while the page is paused.
+// never take it away. It follows the stars' ring (RING) on keyframes of its own (buddy-instinct-orbit, instinct-orbit.css:
+// the logo stays upright), once in ORBIT_TURN seconds; instinct-orbit.css gives it its look and keeps it still for reduced
+// motion. Hidden (display none) it runs no animation: that is when Instinct is not working, and while the page is paused.
 
 import { RING } from './symbols.js';
 

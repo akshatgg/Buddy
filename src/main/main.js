@@ -6,6 +6,8 @@
  * in place of the parts that touch the system.
  */
 
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { execFile, execFileSync, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
@@ -54,6 +56,7 @@ const { installAppMenu } = require('./app-menu');
 const { createActions } = require('./actions');
 const { createQuick } = require('./quick');
 const { createMail } = require('./mail');
+const { createInstinct } = require('./instinct');
 const { createApps, appDirs, ownBundle, createSpotlight } = require('./apps');
 const { createMacHands } = require('./agent/mac-hands');
 const { createWindowsHands } = require('./agent/windows-hands');
@@ -450,6 +453,24 @@ async function start(options = {}) {
     // The helper's points are the whole desktop's pixels; Windows' pointer comes in scaled ones (Electron's DIP).
     pointer: () => (onPc ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : screen.getCursorScreenPoint()),
   });
+  // "Ask Instinct" (Mac): sends through Messages and reads Instinct's answers from its database, which needs Full Disk
+  // Access. Made lazily: nothing is opened until the person asks Instinct something. A test passes its own (or null).
+  const messagesFolder = path.join(os.homedir(), 'Library', 'Messages');
+  const instinct = options.instinct !== undefined ? options.instinct : process.platform === 'darwin' ? createInstinct({
+    openDb: () => new (require('node:sqlite').DatabaseSync)(path.join(messagesFolder, 'chat.db'), { readOnly: true }),
+    // A first send waits on macOS's "Buddy wants to control Messages" question: a minute to answer it.
+    osascript: (args) => runOsascript('osascript', args, { timeout: 60_000 }),
+    watchFolder: (dir, fn) => {
+      const w = fs.watch(dir, (_event, name) => fn(name));
+      w.on('error', () => {});
+      return () => w.close();
+    },
+    folder: messagesFolder,
+    store,
+    openUrl: (u) => shell.openExternal(u),
+    warmVoice: () => natural?.warm(),
+  }) : null;
+  quit.onQuit(() => instinct?.stop());
   const actions = createActions({
     helper,
     ai,
@@ -480,6 +501,7 @@ async function start(options = {}) {
     apps: macApps || windowsApps,
     quick,
     mail,
+    instinct, // "ask Instinct …" (Mac)
     agent: agentRunner,
     eyes: hands, // "what is this?" sees the whole screen and reads its text
   });

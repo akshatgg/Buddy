@@ -109,6 +109,7 @@ const INSTINCT_MODE_LINES = { // ✅ so that a spoken request hears them (spoken
 const INSTINCT_ALLOW = new Set(['instinct_automation', 'instinct_timeout', 'instinct_disk']); // fixed in System Settings: the red line has the button
 const SENT_KEPT = 20; // how many of Buddy's own sends are remembered until their rows come back from Messages
 const sameWords = (text) => String(text).replace(/\s+/g, ' ').trim(); // a row's text and the text sent, compared with the whitespace collapsed
+const INSTINCT_REPLY_MS = 30_000; // Instinct mode: words heard with no wake word are offered to Instinct only this soon after its answer
 const INSTINCT_NEXT_MS = 120_000; // a typed "ask instinct" waits this long for what to ask
 const INSTINCT_ERRORS = new Set(['instinct_disk', 'instinct_automation', 'instinct_send', 'instinct_timeout', 'instinct_not_sent']); // codes with a red line of their own
 const INSTINCT_SEND_FAILS = new Set(['instinct_automation', 'instinct_send', 'instinct_timeout']); // osascript's failures: they belong to the ask that just sent, so they take the place of its "Sent" line (the row check's instinct_not_sent can belong to an earlier ask)
@@ -212,7 +213,7 @@ function createActions({
     return {
       app, items: [], nextId: 1, selection: '', notice: '', noticeFix: '', busy: false, talking: 0, lastPut: null, resumed: false, live: false,
       quiet: false, quietAt: 0, jobFelt: false, spoken: false, follow: false, ignored: false, asking: null, followUps: 0, run: 0, speaking: false, listening: false, cancelWait: null, waitingFor: null, saying: 0, epoch: 0,
-      lastMail: null, instinctNext: null, instinctAt: 0,
+      lastMail: null, instinctNext: null, instinctAt: 0, instinctReplyAt: 0, instinctDeclined: false,
     };
   }
 
@@ -363,6 +364,8 @@ function createActions({
       const old = chat;
       const next = newChat(app);
       next.instinctAt = old.instinctAt;
+      next.instinctReplyAt = old.instinctReplyAt;
+      next.instinctDeclined = old.instinctDeclined;
       for (const item of old.items) {
         if (!item.instinct) continue;
         const copy = { ...item, buttons: [...(item.buttons || [])] };
@@ -585,6 +588,10 @@ function createActions({
     // Instinct mode: whatever was not an instant command (and no undo) is Instinct's, as typed. The AI is not asked.
     // An empty Enter over a selection ("Fix this." made by send()) is Buddy's own fix, as with the mode off.
     if (instinct && instinctMode() === true && !you.emptyEnter) {
+      // Words heard with no wake word are offered only soon after Instinct's answer (likely a reply to it) and not again
+      // after a decline; anything else is side talk, and ends silently.
+      const replying = c.instinctReplyAt > 0 && now() - c.instinctReplyAt < INSTINCT_REPLY_MS;
+      if (c.follow && (!replying || c.instinctDeclined)) return ignoreWords(c, you);
       you.instinct = true;
       quick?.forget?.(); // "again" must not repeat an older instant command
       return askInstinct(c, words, c.follow, you, true);
@@ -829,6 +836,7 @@ function createActions({
     c.spoken = spoken && Boolean(talkBack);
     c.followUps = followUp ? c.followUps + 1 : 0;
     c.follow = follow; // heard with no wake word (conversation mode): maybe not meant for Buddy
+    if (!follow) c.instinctDeclined = false; // Instinct mode: a message with the wake word, or typed, lets overheard words be offered again
     c.ignored = false;
     const run = c.run;
     const you = add(c, { type: 'you', text, ...(emptyEnter ? { emptyEnter: true } : {}) });
@@ -1566,7 +1574,10 @@ function createActions({
       return true;
     }
     if (!(await sureAloud(c, INSTINCT_LINES.confirm, 'send', heardWithoutName))) { // a no says "Okay." itself
-      if (byMode && heardWithoutName) c.ignored = true; // Instinct mode: a follow-up nobody confirmed ends quietly, the wake loop stays as it was
+      if (byMode && heardWithoutName) { // Instinct mode: a follow-up nobody confirmed ends quietly, the wake loop stays as it was
+        c.ignored = true;
+        c.instinctDeclined = true; // no more offers until a message with the wake word (or typed)
+      }
       return false;
     }
     if (c !== chat) return false;
@@ -1595,7 +1606,7 @@ function createActions({
       },
     });
     if (r.ok) lastAsked = sent; // sent, whatever chat is on screen now
-    else forgetSent();
+    if (!r.ok || !r.reading) forgetSent(); // not sent, or sent where its row will never be read back: nothing waits for it
     if (c !== chat) return false;
     if (!r.ok) {
       add(c, instinctError(r.code));
@@ -1657,6 +1668,7 @@ function createActions({
       showQuestion(c);
       add(c, { type: 'instinct', from: 'instinct', text, buttons: ['copy'], said: true, instinct: true });
       c.instinctAt = now(); // the next open() comes back to this chat, with the answer in it
+      c.instinctReplyAt = c.instinctAt; // overheard words soon after are likely a reply to it (Instinct mode)
     }
     push(c);
     // With the panel hidden the line is in the speech bubble, held while it is said (or just shown, when it is not said).

@@ -8,8 +8,10 @@
  * WATCH_MS after the send or Instinct's last message (it often says "On it" first and has the result minutes later),
  * then ends by itself and closes the database.
  *
- * Without Full Disk Access the database cannot be opened: the request is still sent (to the handle saved before, or
- * Instinct's known number), and ask() says it cannot be read ({ reading: false }).
+ * ask() hands the text to osascript and returns at once, without waiting for Messages (that took seconds): a send that
+ * fails later is told through onFail(code). Without Full Disk Access the database cannot be opened: the request is
+ * still sent (to the handle saved before, or Instinct's known number), and ask() says it cannot be read
+ * ({ reading: false }).
  */
 
 const { findHandle, lastRowid, messagesAfter, sentStatus, KNOWN_HANDLE } = require('./instinct-messages');
@@ -18,6 +20,7 @@ const WATCH_MS = 10 * 60_000;
 const CHECK_MS = 1000;
 const SENT_WAIT_MS = 120_000; // how long a sent message is watched for a failure Messages reports late
 const KICK_MS = 40; // a burst of file changes (the database, its log, its index) is one read
+const READ_BACKOFF_MS = 5000; // after a read fails mid-watch, no read (and no reopen) for this long
 const PRIVACY = {
   instinct_automation: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
   instinct_disk: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
@@ -41,7 +44,7 @@ function createInstinct({
   timers = { setTimeout, clearTimeout, setInterval, clearInterval },
 }) {
   let db = null;
-  let watch = null; // { handle, after, until, onReply, onFail, timer, pending, sent, unwatch, check, kick }
+  let watch = null; // { handle, after, until, onReply, onFail, timer, pending, sent, unwatch, check, kick, pause }
 
   /** The database, opened once and tried with a read; null without Full Disk Access. `say` is told why it is not. */
   function database(say = warn) {
@@ -93,7 +96,14 @@ function createInstinct({
     return found;
   }
 
-  /** Never rejects: it says in its answer what went wrong. Without an onReply or onFail the answer or failure is not told to anyone. */
+  /** The code for a send that failed: no Automation permission (-1743), or any other failure. */
+  const sendCode = (err) => (/-1743/.test(`${err?.stderr || ''} ${err?.message || ''}`) ? 'instinct_automation' : 'instinct_send');
+
+  /**
+   * Never rejects, and does not wait for Messages: it resolves once the text is handed to osascript and the watch is
+   * going. A send that fails after that is told through onFail(code). Without an onReply or onFail the answer or
+   * failure is not told to anyone. { ok: false } only for an empty text.
+   */
   async function ask(text, handlers = {}) {
     const onReply = typeof handlers?.onReply === 'function' ? handlers.onReply : noop;
     const onFail = typeof handlers?.onFail === 'function' ? handlers.onFail : noop;
@@ -112,12 +122,11 @@ function createInstinct({
       handle = savedHandle() || KNOWN_HANDLE;
     }
     try {
-      await osascript(sendArgs(handle, text));
+      Promise.resolve(osascript(sendArgs(handle, text))).catch((err) => call(onFail, sendCode(err)));
     } catch (err) {
-      const said = `${err?.stderr || ''} ${err?.message || ''}`;
-      return { ok: false, code: /-1743/.test(said) ? 'instinct_automation' : 'instinct_send' };
+      call(onFail, sendCode(err));
     }
-    if (!d) return { ok: true, reading: false };
+    if (!watch && !d) return { ok: true, reading: false }; // a watch going is never lost to a database error that passed
     follow({ handle, after, onReply, onFail });
     return { ok: true, reading: true };
   }
@@ -129,7 +138,7 @@ function createInstinct({
       watch.kick();
       return;
     }
-    const w = { handle, after, onReply, onFail, until: now() + WATCH_MS, timer: null, pending: null, sent: [], unwatch: () => {} };
+    const w = { handle, after, onReply, onFail, until: now() + WATCH_MS, timer: null, pending: null, sent: [], unwatch: () => {}, pause: 0 };
     w.check = () => {
       if (watch !== w) return;
       const once = (...said) => { // a read that keeps failing is said once for this watch, not every second
@@ -139,7 +148,8 @@ function createInstinct({
       let rows = [];
       let status = [];
       try {
-        const d = database(once);
+        const d = now() < w.pause ? null : database(once);
+        if (!d && now() >= w.pause) w.pause = now() + READ_BACKOFF_MS; // could not even open it: not again at once
         if (d) {
           rows = messagesAfter(d, w.handle, w.after);
           // our own new rows are written with error 0: they wait in the list for Messages to say how the send went
@@ -148,13 +158,14 @@ function createInstinct({
         }
       } catch (err) {
         once('[buddy] instinct: could not read Messages:', err?.message);
-        closeDb(); // the next check opens it again
+        closeDb(); // opened again after the pause
+        w.pause = now() + READ_BACKOFF_MS;
       }
       for (const row of rows) {
         if (watch !== w) return; // stop() was called from a listener
         w.after = row.id;
         if (row.mine) {
-          if (row.error) call(w.onFail);
+          if (row.error) call(w.onFail, 'instinct_not_sent');
           continue;
         }
         if (!row.text) continue;
@@ -166,7 +177,7 @@ function createInstinct({
       for (const p of w.sent) {
         if (watch !== w) return;
         const r = byId.get(p.id);
-        if (r?.error) call(w.onFail);
+        if (r?.error) call(w.onFail, 'instinct_not_sent');
         else if (!r?.delivered && now() - p.since <= SENT_WAIT_MS) waiting.push(p);
       }
       w.sent = waiting;
@@ -209,4 +220,4 @@ function createInstinct({
   };
 }
 
-module.exports = { createInstinct, sendArgs, WATCH_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS };
+module.exports = { createInstinct, sendArgs, WATCH_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS, READ_BACKOFF_MS };

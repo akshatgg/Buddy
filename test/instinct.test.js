@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { createInstinct, sendArgs, WATCH_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS } = require('../src/main/instinct');
+const { createInstinct, sendArgs, WATCH_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS, READ_BACKOFF_MS } = require('../src/main/instinct');
 
 /** Timers the test moves by hand: tick(ms) runs what is due, in order. */
 function fakeTimers() {
@@ -73,16 +73,21 @@ function fakeDb({ denied = false, known = false, hello = '+16283048827', findFai
   };
 }
 
-function setup({ denied = false, sendFails = null, saved = {}, openFails = false, found = {} } = {}) {
+function setup({ denied = false, sendFails = null, saved = {}, openFails = false, found = {}, hold = false } = {}) {
   const t = fakeTimers();
   const d = fakeDb({ denied, ...found });
   const log = [];
   const warns = [];
   let data = { ...saved };
   let onChange = null;
+  let sent = null;
   const instinct = createInstinct({
     openDb: () => { log.push(['open']); if (openFails) throw new Error('unable to open database file'); return d.db; },
-    osascript: async (args) => { log.push(['osascript', args.slice(-2)]); if (sendFails) throw sendFails; },
+    osascript: (args) => {
+      log.push(['osascript', args.slice(-2)]);
+      if (hold) return new Promise((resolve, reject) => { sent = { resolve, reject }; }); // settles when the test says
+      return sendFails ? Promise.reject(sendFails) : Promise.resolve();
+    },
     watchFolder: (dir, fn) => { log.push(['watch', dir]); onChange = fn; return () => { log.push(['unwatch']); onChange = null; }; },
     folder: '/Users/me/Library/Messages',
     store: { get: (k) => data[k], set: (p) => { data = { ...data, ...p }; } },
@@ -94,8 +99,8 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
   });
   const replies = [];
   const fails = [];
-  const ask = (text) => instinct.ask(text, { onReply: (s, meta) => replies.push([s, meta]), onFail: () => fails.push(true) });
-  return { instinct, ...t, ...d, log, warns, replies, fails, ask, changed: (name) => onChange?.(name), saved: () => data };
+  const ask = (text) => instinct.ask(text, { onReply: (s, meta) => replies.push([s, meta]), onFail: (code) => fails.push(code) });
+  return { instinct, ...t, ...d, log, warns, replies, fails, ask, changed: (name) => onChange?.(name), saved: () => data, sent: () => sent };
 }
 
 test('sendArgs: the handle first, then the text, so a text starting with "-" is never an option', () => {
@@ -180,7 +185,7 @@ test('our own message with an error is a failure', async () => {
   await s.ask('Book a table');
   s.add({ mine: true, text: 'Book a table', error: 22 });
   s.tick(CHECK_MS);
-  assert.deepStrictEqual(s.fails, [true]);
+  assert.deepStrictEqual(s.fails, ['instinct_not_sent']);
   assert.deepStrictEqual(s.replies, []);
 });
 
@@ -194,11 +199,11 @@ test('an error Messages sets on our sent message after it was first read is stil
   assert.deepStrictEqual(s.fails, [], 'still waiting');
   s.update(sent, { error: 22 });
   s.tick(CHECK_MS);
-  assert.deepStrictEqual(s.fails, [true]);
+  assert.deepStrictEqual(s.fails, ['instinct_not_sent']);
   s.tick(CHECK_MS * 5);
   s.changed('chat.db-wal');
   s.tick(KICK_MS);
-  assert.deepStrictEqual(s.fails, [true], 'once');
+  assert.deepStrictEqual(s.fails, ['instinct_not_sent'], 'once');
   assert.ok(s.statusReads.length > 0);
   const reads = s.statusReads.length;
   s.tick(CHECK_MS * 3);
@@ -249,12 +254,100 @@ test('no Full Disk Access: still sent to the saved or known handle, but not read
   assert.deepStrictEqual(s.log.find((e) => e[0] === 'osascript'), ['osascript', ['me@instinct.example', 'Hi']]);
 });
 
-test('a send that fails says why: no Automation okay (-1743), or anything else', async () => {
+test('a send that fails later says why through onFail: no Automation okay (-1743), or anything else', async () => {
   const denied = Object.assign(new Error('Command failed'), { stderr: 'execution error: Not authorized to send Apple events to Messages. (-1743)' });
-  assert.deepStrictEqual(await setup({ sendFails: denied }).ask('Hi'), { ok: false, code: 'instinct_automation' });
+  const a = setup({ sendFails: denied });
+  assert.deepStrictEqual(await a.ask('Hi'), { ok: true, reading: true }, 'ask does not wait for the send');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepStrictEqual(a.fails, ['instinct_automation']);
   const other = Object.assign(new Error('Command failed'), { stderr: 'execution error: Messages got an error. (-1728)' });
-  const s = setup({ sendFails: other });
-  assert.deepStrictEqual(await s.ask('Hi'), { ok: false, code: 'instinct_send' });
+  const b = setup({ sendFails: other });
+  assert.deepStrictEqual(await b.ask('Hi'), { ok: true, reading: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepStrictEqual(b.fails, ['instinct_send']);
+  const plain = setup({ sendFails: new Error('boom -1743') }); // the code can be in the message too
+  await plain.ask('Hi');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepStrictEqual(plain.fails, ['instinct_automation']);
+});
+
+test('ask resolves before osascript settles, and a late failure is told once, with no unhandled rejection', async () => {
+  const unhandled = [];
+  const onUnhandled = (err) => unhandled.push(err);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const s = setup({ hold: true });
+    const r = await s.ask('Hi'); // never settled yet: this only resolves because ask does not wait
+    assert.deepStrictEqual(r, { ok: true, reading: true });
+    assert.deepStrictEqual(s.fails, []);
+    assert.strictEqual(s.instinct.watching(), true);
+    s.sent().reject(Object.assign(new Error('Command failed'), { stderr: 'Not authorized (-1743)' }));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual(s.fails, ['instinct_automation']);
+    const t = setup({ hold: true });
+    await t.ask('Hi');
+    t.sent().reject(new Error('Messages got an error'));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual(t.fails, ['instinct_send']);
+    const ok = setup({ hold: true });
+    await ok.ask('Hi');
+    ok.sent().resolve();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual(ok.fails, [], 'a send that works says nothing');
+    const broken = setup();
+    await broken.instinct.ask('Hi', { onFail: () => { throw new Error('toast failed'); } }); // a throwing listener is not unhandled either
+    assert.deepStrictEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
+test('a send that throws at once (not a promise) is told the same way, and ask still resolves', async () => {
+  const t = fakeTimers();
+  const fails = [];
+  const instinct = createInstinct({
+    openDb: () => fakeDb().db,
+    osascript: () => { throw new Error('spawn failed'); },
+    watchFolder: () => () => {},
+    folder: '/x',
+    store: { get: () => undefined, set: () => {} },
+    openUrl: () => {},
+    now: t.now,
+    timers: t.timers,
+    warn: () => {},
+  });
+  assert.deepStrictEqual(await instinct.ask('Hi', { onFail: (code) => fails.push(code) }), { ok: true, reading: true });
+  assert.deepStrictEqual(fails, ['instinct_send']);
+});
+
+test('stop() right after ask resolves leaves no watch and no timers', async () => {
+  const s = setup({ hold: true });
+  await s.ask('Hi');
+  s.instinct.stop();
+  assert.strictEqual(s.instinct.watching(), false);
+  assert.strictEqual(s.pending(), 0);
+  assert.strictEqual(s.db.closed, true);
+});
+
+test('a passing database error at ask does not lose a running watch or claim there is no Full Disk Access', async () => {
+  const s = setup();
+  await s.ask('Hi');
+  assert.strictEqual(s.instinct.watching(), true);
+  s.breakReads(true); // Messages is busy for a moment
+  const got = [];
+  const r = await s.instinct.ask('And more', { onReply: (t) => got.push(t), onFail: () => {} });
+  assert.deepStrictEqual(r, { ok: true, reading: true });
+  assert.strictEqual(s.instinct.watching(), true);
+  assert.strictEqual(s.log.filter((e) => e[0] === 'watch').length, 1);
+  s.breakReads(false);
+  s.add({ text: 'Done' });
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(got, ['Done'], 'the newest listener still gets the answers');
+});
+
+test('reading: false only when there is no watch and the database cannot be read', async () => {
+  const s = setup({ denied: true });
+  assert.deepStrictEqual(await s.ask('Hi'), { ok: true, reading: false });
   assert.strictEqual(s.instinct.watching(), false);
 });
 
@@ -288,14 +381,13 @@ test('stop() inside onReply ends the check: the rest of the rows are not handled
   assert.strictEqual(s.db.closed, true);
 });
 
-test('stop() closes the database even when no watch is running', async () => {
-  const s = setup({ sendFails: new Error('boom') });
-  await s.ask('Hi'); // the send failed: no watch, but the database was opened
-  assert.strictEqual(s.instinct.watching(), false);
+test('stop() with nothing running is fine, and with a watch it closes the database', async () => {
+  const s = setup();
+  s.instinct.stop(); // nothing open, nothing running
+  await s.ask('Hi');
   assert.strictEqual(s.db.closed, false);
   s.instinct.stop();
   assert.strictEqual(s.db.closed, true);
-  setup().instinct.stop(); // nothing open, nothing running: fine
 });
 
 test('ask never rejects: an empty text is not sent, a database that fails falls back to sending, handlers are optional', async () => {
@@ -317,21 +409,24 @@ test('ask never rejects: an empty text is not sent, a database that fails falls 
   assert.strictEqual(locked.warns.length, 1);
 });
 
-test('a read error mid-watch closes the database to reopen it, and is said once for the watch', async () => {
+test('a read error mid-watch closes the database, skips reads for READ_BACKOFF_MS, and is said once for the watch', async () => {
   const s = setup();
   await s.ask('Hi');
   const opens = () => s.log.filter((e) => e[0] === 'open').length;
   const first = opens();
   s.breakReads(true);
-  s.tick(CHECK_MS * 5);
+  s.tick(CHECK_MS); // the first failing read
   assert.strictEqual(s.warns.length, 1, s.warns.join('|'));
-  assert.ok(opens() > first, 'reopened on the next check');
+  s.tick(READ_BACKOFF_MS - CHECK_MS * 2);
+  assert.strictEqual(opens(), first, 'no reopen storm: nothing is opened while backing off');
+  s.tick(CHECK_MS * 2);
+  assert.ok(opens() > first, 'reopened after the pause');
   s.breakReads(false);
   s.add({ text: 'Back again' });
-  s.tick(CHECK_MS);
+  s.tick(READ_BACKOFF_MS + CHECK_MS);
   assert.deepStrictEqual(s.replies.map((r) => r[0]), ['Back again']);
   s.breakReads(true);
-  s.tick(CHECK_MS * 3);
+  s.tick(READ_BACKOFF_MS * 2);
   assert.strictEqual(s.warns.length, 1, 'still once for this watch');
 });
 

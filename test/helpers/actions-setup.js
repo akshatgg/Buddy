@@ -4,6 +4,7 @@
 const { BuddyError } = require('../../shared/errors');
 const { createActions } = require('../../src/main/actions');
 const { findApp } = require('../../src/main/apps');
+const { heardAnswer } = require('../../shared/voice-words');
 
 const APP = { pid: 7, bundleId: 'com.google.Chrome', name: 'Google Chrome' };
 const MAIL = { pid: 8, bundleId: 'com.apple.mail', name: 'Mail' };
@@ -19,7 +20,7 @@ const reply = (fields = {}) => ({ kind: 'write', say: '', text: '', notes: [], d
  * recording: the words, or an error it fails with.
  */
 // Buddy's voice, as actions.js uses it: what it says, and the answers it hears, in order.
-function fakeTalkBack(log, { answers = [], requests = [], stubborn = false, holdSay = 0 } = {}) {
+function fakeTalkBack(log, { answers = [], requests = [], stubborn = false, holdSay = 0, heardText = null } = {}) {
   let waiting = null;
   let held = holdSay; // the first `holdSay` lines are not finished until releaseSay(): a slow voice
   const releases = [];
@@ -31,6 +32,7 @@ function fakeTalkBack(log, { answers = [], requests = [], stubborn = false, hold
     releaseSay() { while (releases.length) releases.shift()(); },
     async hear(verb) {
       log.push(['hear', verb]);
+      if (heardText) return heardAnswer(heardText.length ? heardText.shift() : '', verb); // words judged by the real rules, as the recognizer's text would be
       if (answers[0] === 'wait') { answers.shift(); return new Promise((resolve) => { waiting = resolve; }); }
       return answers.length ? answers.shift() : 'no';
     },

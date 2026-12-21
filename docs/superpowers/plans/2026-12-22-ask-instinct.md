@@ -28,9 +28,20 @@
 - Commits:
   - Made as `git -c user.name="akshatgg" -c user.email="akshatg9636@gmail.com" commit ...`.
   - Plain conventional messages, with no co-author or tool lines.
-  - Never mention Claude in commits, the PR or files.
 - Code style: match the repo. `'use strict'`, CommonJS, short plain-English doc comments saying what and why.
 - Full suite: `npm test` (ESLint, then `node --test`). It must stay green after every task.
+
+## As built
+
+The code in the tasks below is the first draft. Reviews changed these points, and the code in the repo is what counts:
+
+- **Finding the chat:** Instinct's number wins when that 1:1 chat exists; otherwise the chat whose first message says "I'm Instinct" (checked exactly, in SQL with `GLOB` and then in JS). Nothing is saved, and there is no "no chat" error: Buddy falls back to the number.
+- **Sending does not wait:** `ask()` returns as soon as the text is handed to `osascript`. A failure comes later through `onFail(code)` and turns the "Sent" line red.
+- **Heard with no wake word:** Buddy asks "Send that to Instinct?" and sends only on a yes. A hands-free request never attaches the selected text.
+- **In the chat:** your message shows as "To Instinct" on the right and Instinct's on the left (a new `instinct` item kind), kept out of the AI's history. With the panel hidden the answer goes in the speech bubble.
+- **Later additions:** messages you send Instinct from your phone are mirrored, the Instinct logo turns beside Buddy while Instinct works, Instinct mode sends everything you type to Instinct, and Settings has an Instinct section for the permissions.
+
+---
 
 ## File Structure
 
@@ -1346,7 +1357,7 @@ git -c user.name="akshatgg" -c user.email="akshatg9636@gmail.com" commit -m "fea
 - [ ] **Step 1: Launch the dev app from this worktree**
 
 ```bash
-pkill -f "app-path=/Users/akshat/projects/buddy-instinct"; S=/private/tmp/claude-501/-Users-akshat-projects-buddy/edc5f8ed-4cfb-4c74-b35f-bcb18be590b3/scratchpad; cd /Users/akshat/projects/buddy-instinct && env -u ANTHROPIC_API_KEY nohup npx electron . --remote-debugging-port=9334 > $S/buddy-instinct.log 2>&1 & disown
+npx electron . --remote-debugging-port=9334
 ```
 
 - [ ] **Step 2: Ask Instinct by typing in the panel, then by voice**
@@ -1361,7 +1372,7 @@ pkill -f "app-path=/Users/akshat/projects/buddy-instinct"; S=/private/tmp/claude
   - Expect the red line with "Allow in System Settings", and the button opens Full Disk Access.
   - After the person allows it and restarts the app, the answers are read.
 
-- [ ] **Step 3: Full suite, push, PR (no Claude anywhere)**
+- [ ] **Step 3: Full suite, push, PR (plain commit and PR text)**
 
 ```bash
 npm test
@@ -1406,7 +1417,7 @@ EOF
    | Privacy (one chat only, only the handle saved) | Task 2 SQL + Task 5 store |
    | Speed measured live | Task 5 script |
    | Mac only | Task 4 null-instinct test, Task 5 `darwin` check |
-   | PR with no Claude mention | Task 6 |
+   | PR with plain text and no tool lines | Task 6 |
    | Android | Out of scope by design; its own plan |
 
 2. **Placeholders:** none. Every code step has full code.

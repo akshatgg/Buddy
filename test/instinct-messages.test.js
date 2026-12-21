@@ -174,3 +174,58 @@ test('spokenReply: links are "a link", stars go, and a long answer is cut at a s
   assert.ok(said.length <= 430, said.length);
   assert.ok(said.endsWith('chars. The rest is in the chat.'), said);
 });
+
+test('findHandle: "I\'m Instinct\'s biggest fan" is not the hello, and neither is a first message that only starts that way', () => {
+  const m = fakeMessages();
+  m.msg(m.chat('+15550001111'), { text: "I'm Instinct's biggest fan lol" });
+  m.msg(m.chat('+15550002222'), { text: 'I’m Instinct’s #1' });
+  m.msg(m.chat('+15550003333'), { text: "I'm Instinctive" });
+  assert.strictEqual(findHandle(m.db), null, 'no known number, and nobody said the hello');
+  m.msg(m.chat('+16280000000'), { text: "Hi. I'm Instinct." });
+  assert.strictEqual(findHandle(m.db), '+16280000000');
+  const ends = fakeMessages();
+  ends.msg(ends.chat('x@y.com'), { text: "Hello, I'm Instinct, and I can help" });
+  assert.strictEqual(findHandle(ends.db), 'x@y.com', 'the name followed by a comma still counts');
+});
+
+test('findHandle: a group event row before the hello does not hide it', () => {
+  const m = fakeMessages();
+  const instinct = m.chat('+16280000000');
+  m.msg(instinct, { text: null, item: 1 }); // an event from them, older than the hello
+  m.msg(instinct, { text: "Hi Akshat. I'm Instinct, your personal assistant." });
+  assert.strictEqual(findHandle(m.db), '+16280000000');
+});
+
+test('findHandle: the first-message filter is case sensitive in SQL, so lower case text never reaches JS', () => {
+  const m = fakeMessages();
+  const seen = [];
+  const real = m.db.prepare.bind(m.db);
+  const spy = { prepare: (sql) => { const st = real(sql); return { get: (...a) => st.get(...a), all: (...a) => { const r = st.all(...a); if (sql.includes('MIN(f.ROWID)')) seen.push(...r); return r; } }; } };
+  m.msg(m.chat('+15550001111'), { text: "honestly i'm instinct about it and I'M INSTINCT too" });
+  m.msg(m.chat('+16280000000'), { text: "Hi. I'm Instinct." });
+  assert.strictEqual(findHandle(spy), '+16280000000');
+  assert.deepStrictEqual(seen.map((r) => r.handle), ['+16280000000']);
+});
+
+test('spokenReply: a trailing . , ! ? or ) is not part of the link, unless the link opened that bracket', () => {
+  assert.strictEqual(spokenReply('see https://x.example/f.'), 'see a link.');
+  assert.strictEqual(spokenReply('(see https://x.example/f)'), '(see a link)');
+  assert.strictEqual(spokenReply('https://en.wikipedia.org/wiki/Foo_(bar) is it'), 'a link is it');
+  assert.strictEqual(spokenReply('Try https://en.wikipedia.org/wiki/Foo_(bar).'), 'Try a link.');
+  assert.strictEqual(spokenReply('(a page, https://en.wikipedia.org/wiki/Foo_(bar)).'), '(a page, a link).');
+  assert.strictEqual(spokenReply('Really, https://x.example/a?!'), 'Really, a link?!');
+  assert.strictEqual(spokenReply('Open HTTPS://X.EXAMPLE now'), 'Open a link now');
+});
+
+test('spokenReply: a long run of link-like characters is read in linear time', () => {
+  for (const tail of ['', 'x', ' and more', '!', ')']) {
+    const text = `see https://x.example/${'.'.repeat(20000)}${tail}`;
+    const t0 = process.hrtime.bigint();
+    spokenReply(text);
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    assert.ok(ms < 50, `${ms} ms for ${JSON.stringify(tail)}`);
+  }
+  const t0 = process.hrtime.bigint();
+  spokenReply(`https://x.example/${'a.'.repeat(10000)}`);
+  assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 50);
+});

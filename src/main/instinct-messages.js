@@ -11,8 +11,8 @@ const FILE_LINE = "Sent a picture or a file. It's in Messages.";
 const APPLE_EPOCH_MS = 978307200000; // 2001-01-01, where Messages' dates start
 const SPOKEN_MAX = 400; // a longer answer is cut at a sentence when said; the chat shows all of it
 
-// Instinct's hello: "I'm Instinct" as words, in that case (LIKE ignores case and word edges, so it only narrows the rows)
-const HELLO = /\bI['’]m Instinct\b/;
+// Instinct's hello: "I'm Instinct" as words, in that case, and not "I'm Instinct's ..." (GLOB in SQL only narrows the rows)
+const HELLO = /\bI['’]m Instinct(?![\w'’])/;
 
 /**
  * Instinct's handle. First its known number, if that 1:1 chat (style 45) is here. Else the oldest 1:1 chat whose FIRST
@@ -25,9 +25,9 @@ function findHandle(db) {
     SELECT c.chat_identifier AS handle, m.text AS text FROM chat c
     JOIN message m ON m.ROWID = (
       SELECT MIN(f.ROWID) FROM chat_message_join j JOIN message f ON f.ROWID = j.message_id
-      WHERE j.chat_id = c.ROWID AND f.is_from_me = 0 AND f.associated_message_type = 0)
-    WHERE c.style = 45 AND (m.text LIKE ? OR m.text LIKE ?)
-    ORDER BY m.ROWID`).all("%I'm Instinct%", '%I’m Instinct%');
+      WHERE j.chat_id = c.ROWID AND f.is_from_me = 0 AND f.associated_message_type = 0 AND f.item_type = 0)
+    WHERE c.style = 45 AND (m.text GLOB ? OR m.text GLOB ?)
+    ORDER BY m.ROWID`).all("*I'm Instinct*", '*I’m Instinct*');
   const hello = firsts.find((r) => typeof r.text === 'string' && HELLO.test(r.text));
   return hello?.handle ? String(hello.handle) : null;
 }
@@ -105,12 +105,31 @@ function bodyText(body) {
   return b.subarray(i, i + len).toString('utf8');
 }
 
-// a link, up to the "." "," "!" "?" or ")" that ends the sentence after it
-const URL_RE = /\bhttps?:\/\/\S+?(?=[.,!?)]*(?:\s|$))/gi;
+// a link: from "http(s)://" to the next space (linear: no nested quantifiers). The end of the sentence is trimmed after.
+const URL_RE = /\bhttps?:\/\/\S+/gi;
+
+/** "a link" for a URL found by URL_RE, with the . , ! ? ) that ended the sentence put back: a ")" closing a "(" of the URL stays in it. */
+function linkWord(url) {
+  let opens = 0;
+  let closes = 0;
+  for (let i = 0; i < url.length; i++) {
+    if (url[i] === '(') opens++;
+    else if (url[i] === ')') closes++;
+  }
+  let end = url.length;
+  while (end > 0 && '.,!?)'.includes(url[end - 1])) {
+    if (url[end - 1] === ')') {
+      if (closes <= opens) break;
+      closes--;
+    }
+    end--;
+  }
+  return `a link${url.slice(end)}`;
+}
 
 /** An answer as Buddy says it: links as "a link", no markdown stars or backticks, and a long one cut at a sentence. */
 function spokenReply(text) {
-  const s = String(text || '').replace(URL_RE, 'a link').replace(/[*`]+/g, '').replace(/\s+/g, ' ').trim();
+  const s = String(text || '').replace(URL_RE, linkWord).replace(/[*`]+/g, '').replace(/\s+/g, ' ').trim();
   if (s.length <= SPOKEN_MAX) return s;
   const cut = s.slice(0, SPOKEN_MAX);
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));

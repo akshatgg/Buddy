@@ -10,14 +10,17 @@
 
 const SEP = '[\\s,!?:;.-]+';
 // after the word "instinct" a "." only separates when a space or the end follows: "instinct.com" is not Instinct
-const ISEP = '(?:[\\s,!?:;-]|\\.(?=\\s|$))+';
+// ("..." and "…" are separators too)
+const ISEP = '(?:[\\s,!?:;…-]|(?:\\.{3}|\\.)(?=\\s|$))+';
 const MAX_LENGTH = 2000; // a longer text is not a request, and the patterns below never run on it
 const VERBS = '(?:pucho|poocho|puchho|puchiye|puch lo|pooch lo|bolo|bol do|batao|bata do|message karo|msg karo|likho)';
-// "(please) (can you) ask / tell / message / text Instinct (to|that) <request>"
+// "(please) (can you) ask / tell / message / text Instinct (to|that) <request>"; but "tell Instinct is slow" is about it
+const STATEMENT = "(?!\\s*(?:is|was|says|said|seems|looks|thinks|isn['’]t|wasn['’]t|has|had)(?![\\w'’]))";
 const POLITE = `(?:(?:please${SEP})?(?:can|could|will|would)\\s+you(?:${SEP}please)?${SEP}|please${SEP})?`;
-const LEAD = new RegExp(`^${POLITE}(?:ask|tell|message|msg|text|ping)${SEP}instinct(?:${ISEP}|$)(?:(?:to|that)(?:\\s+|$))?`, 'i');
-// "Instinct, <request>" (a comma or colon after the name: "Instinct is great" is not one) and "hey Instinct <request>"
-const CALLED = new RegExp(`^(?:instinct\\s*[,:]\\s*|(?:hey|hi|hello|okay|ok)[\\s,]+instinct(?:${ISEP}|$))`, 'i');
+const LEAD = new RegExp(`^${POLITE}(?:ask|tell|message|msg|text|ping)${SEP}instinct(?:${ISEP}|$)${STATEMENT}(?:(?:to|that)(?:\\s+|$))?`, 'i');
+// "Instinct, <request>" and "hi / ok Instinct, <request>" (a comma or colon after the name: "Instinct is great" and "ok instinct
+// says no" are not one), and "hey Instinct <request>"
+const CALLED = new RegExp(`^(?:instinct\\s*[,:]\\s*|(?:hi|hello|okay|ok)[\\s,]+instinct\\s*[,:]\\s*|hey[\\s,]+instinct(?:${ISEP}|$))`, 'i');
 // "Instinct se pucho <request>", "Instinct ko bolo (ki) <request>"
 const HINGLISH_LEAD = new RegExp(`^instinct${ISEP}(?:se|say|ko)${SEP}${VERBS}(?:${SEP}ki)?(?:${SEP}|$)`, 'i');
 // "<request> Instinct se pucho", "<request>, Instinct ko bata do"

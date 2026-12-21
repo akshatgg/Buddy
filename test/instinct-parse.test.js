@@ -29,8 +29,15 @@ const YES = [
   ['please can you ping instinct to send the report', 'Send the report'],
   ['can you please ask instinct to book a cab', 'Book a cab'],
   ['hi instinct, book a cab', 'Book a cab'],
-  ['hello instinct book a cab', 'Book a cab'],
   ['ok instinct, book a cab', 'Book a cab'],
+  ['hi instinct, book a cab', 'Book a cab'],
+  ['ok instinct: book a cab', 'Book a cab'],
+  ['okay, instinct, book a cab', 'Book a cab'],
+  ['hey instinct, book a cab', 'Book a cab'],
+  ['ask instinct... book a table', 'Book a table'],
+  ['ask instinct…', ''],
+  ['ask instinct… book a table', 'Book a table'],
+  ['can you tell instinct to book a cab', 'Book a cab'],
   ['ask instinct to', ''],
   ['tell instinct that', ''],
   ["tell instinct I'm going to my cousins'", "I'm going to my cousins'"],
@@ -77,4 +84,41 @@ test('parseInstinct: words about Instinct, or for someone else, are not a reques
   assert.strictEqual(parseInstinct(`${'a, '.repeat(900)} instinct se pucho`), null);
   assert.strictEqual(parseInstinct(null), null);
   assert.strictEqual(parseInstinct(undefined), null);
+});
+
+test('parseInstinct: a filler word and "instinct" with no comma or colon is talk about Instinct, not a request', () => {
+  for (const said of [
+    'ok instinct says no',
+    'Okay, instinct it is',
+    'ok, instinct tells me to wait',
+    'hello instinct is down again',
+    'hi instinct how are you doing',
+    'hello instinct book a cab',
+  ]) {
+    assert.strictEqual(parseInstinct(said), null, said);
+  }
+});
+
+test('parseInstinct: "tell instinct is ..." is a statement about Instinct, not something to tell it', () => {
+  for (const said of [
+    'can you tell instinct is slow today?',
+    'could you tell instinct was wrong',
+    'tell instinct seems off',
+    'please ask instinct says hello again',
+    "tell instinct isn't working",
+    "ask instinct wasn't there",
+    'tell instinct has gone quiet',
+    'ask instinct is the shop open',
+  ]) {
+    assert.strictEqual(parseInstinct(said), null, said);
+  }
+  assert.deepStrictEqual(parseInstinct("tell instinct I'm late"), { kind: 'instinct', text: "I'm late" });
+  assert.deepStrictEqual(parseInstinct('tell instinct issues with the cab'), { kind: 'instinct', text: 'Issues with the cab' }, 'a word that only starts with is');
+  assert.deepStrictEqual(parseInstinct('tell instinct that it is late'), { kind: 'instinct', text: 'It is late' });
+});
+
+test('parseInstinct: "instinct." and "instinct.com" stay words, only dots with a space or the end after are separators', () => {
+  assert.strictEqual(parseInstinct('ask instinct.com about pricing'), null);
+  assert.strictEqual(parseInstinct('ask instinct...com pricing'), null);
+  assert.deepStrictEqual(parseInstinct('ask instinct.'), { kind: 'instinct', text: '' });
 });

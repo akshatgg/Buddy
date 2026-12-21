@@ -1,0 +1,187 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert');
+const { createInstinct, sendArgs, WATCH_MS, CHECK_MS, KICK_MS } = require('../src/main/instinct');
+
+/** Timers the test moves by hand: tick(ms) runs what is due, in order. */
+function fakeTimers() {
+  let time = 0;
+  let next = 1;
+  const due = new Map(); // id -> { at, fn, every }
+  const timers = {
+    setTimeout: (fn, ms) => { const id = next++; due.set(id, { at: time + ms, fn, every: 0 }); return id; },
+    clearTimeout: (id) => due.delete(id),
+    setInterval: (fn, ms) => { const id = next++; due.set(id, { at: time + ms, fn, every: ms }); return id; },
+    clearInterval: (id) => due.delete(id),
+  };
+  function tick(ms) {
+    const end = time + ms;
+    for (;;) {
+      const [id, t] = [...due.entries()].sort((a, b) => a[1].at - b[1].at)[0] || [];
+      if (!t || t.at > end) break;
+      time = t.at;
+      if (t.every) t.at += t.every; else due.delete(id);
+      t.fn();
+    }
+    time = end;
+  }
+  return { timers, tick, now: () => time, pending: () => due.size };
+}
+
+/** Messages' database as instinct.js reads it, through instinct-messages.js's SQL: rows the test adds as Messages would. */
+function fakeDb({ denied = false } = {}) {
+  const rows = []; // { id, handle, mine, text, error }
+  let id = 100;
+  const db = {
+    closed: false,
+    prepare(sql) {
+      if (denied) throw new Error('authorization denied');
+      return {
+        get: (...p) => {
+          if (sql.includes('MAX(ROWID)')) return { id: rows.length ? rows.at(-1).id : id };
+          if (sql.includes('LIKE')) return { handle: '+16283048827' };
+          return { handle: p[0] };
+        },
+        all: (handle, after) => rows.filter((r) => r.handle === handle && r.id > after).map((r) => ({
+          id: r.id, text: r.text, body: null, mine: r.mine ? 1 : 0, error: r.error || 0, files: 0, at: 5000,
+        })),
+      };
+    },
+    close() { this.closed = true; },
+  };
+  return {
+    db,
+    add: (fields) => { id += 1; rows.push({ id, handle: '+16283048827', mine: false, text: '', ...fields }); return id; },
+  };
+}
+
+function setup({ denied = false, sendFails = null, saved = {}, openFails = false } = {}) {
+  const t = fakeTimers();
+  const d = fakeDb({ denied });
+  const log = [];
+  let data = { ...saved };
+  let onChange = null;
+  const instinct = createInstinct({
+    openDb: () => { log.push(['open']); if (openFails) throw new Error('unable to open database file'); return d.db; },
+    osascript: async (args) => { log.push(['osascript', args.slice(-2)]); if (sendFails) throw sendFails; },
+    watchFolder: (dir, fn) => { log.push(['watch', dir]); onChange = fn; return () => { log.push(['unwatch']); onChange = null; }; },
+    folder: '/Users/me/Library/Messages',
+    store: { get: (k) => data[k], set: (p) => { data = { ...data, ...p }; } },
+    openUrl: (u) => log.push(['openUrl', u]),
+    warmVoice: () => log.push(['warm']),
+    now: t.now,
+    timers: t.timers,
+  });
+  const replies = [];
+  const fails = [];
+  const ask = (text) => instinct.ask(text, { onReply: (s, meta) => replies.push([s, meta]), onFail: () => fails.push(true) });
+  return { instinct, ...t, ...d, log, replies, fails, ask, changed: (name) => onChange?.(name), saved: () => data };
+}
+
+test('sendArgs: the handle first, then the text, so a text starting with "-" is never an option', () => {
+  const args = sendArgs('+16283048827', '-5 degrees?');
+  assert.deepStrictEqual(args.slice(-2), ['+16283048827', '-5 degrees?']);
+  assert.ok(args.includes('send (item 2 of argv) to participant (item 1 of argv) of s'));
+});
+
+test('ask: warms the voice, finds and saves the handle, sends, and watches', async () => {
+  const s = setup();
+  const r = await s.ask('Book a table for 2 at 8');
+  assert.deepStrictEqual(r, { ok: true, reading: true });
+  assert.deepStrictEqual(s.log.slice(0, 3), [['warm'], ['open'], ['osascript', ['+16283048827', 'Book a table for 2 at 8']]]);
+  assert.deepStrictEqual(s.log.at(-1), ['watch', '/Users/me/Library/Messages']);
+  assert.strictEqual(s.saved().instinctHandle, '+16283048827');
+  assert.strictEqual(s.instinct.watching(), true);
+});
+
+test('an answer is handed over within KICK_MS of a change in the folder, and our own message is not', async () => {
+  const s = setup();
+  await s.ask('Book a table');
+  s.add({ mine: true, text: 'Book a table' });
+  s.add({ text: 'On it!' });
+  s.changed('chat.db-wal');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.replies, [['On it!', { at: 978307200000 + 5000 }]]); // the row's at (ms since 2001) as Unix ms
+  s.changed('chat.db-wal');
+  s.tick(KICK_MS);
+  assert.strictEqual(s.replies.length, 1, 'each message is handed over once');
+});
+
+test('with no folder change, the check finds an answer within CHECK_MS', async () => {
+  const s = setup();
+  await s.ask('Book a table');
+  s.add({ text: 'Booked for 8 PM.' });
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(s.replies.map((r) => r[0]), ['Booked for 8 PM.']);
+});
+
+test('the watch ends WATCH_MS after Instinct last said something, and closes the database', async () => {
+  const s = setup();
+  await s.ask('Book a table');
+  s.tick(WATCH_MS - CHECK_MS);
+  s.add({ text: 'Still looking…' });
+  s.tick(CHECK_MS);
+  assert.strictEqual(s.instinct.watching(), true, 'a new message keeps it going');
+  s.tick(WATCH_MS + CHECK_MS);
+  assert.strictEqual(s.instinct.watching(), false);
+  assert.strictEqual(s.db.closed, true);
+  assert.ok(s.log.some((e) => e[0] === 'unwatch'));
+  assert.strictEqual(s.pending(), 0, 'no timer left');
+});
+
+test('a second ask while watching keeps the one watch, and its answers go to the newest listener', async () => {
+  const s = setup();
+  await s.ask('Book a table');
+  const replies2 = [];
+  await s.instinct.ask('And a cab', { onReply: (t) => replies2.push(t), onFail: () => {} });
+  assert.strictEqual(s.log.filter((e) => e[0] === 'watch').length, 1);
+  s.add({ text: 'Cab booked.' });
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(replies2, ['Cab booked.']);
+});
+
+test('our own message with an error is a failure', async () => {
+  const s = setup();
+  await s.ask('Book a table');
+  s.add({ mine: true, text: 'Book a table', error: 22 });
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(s.fails, [true]);
+  assert.deepStrictEqual(s.replies, []);
+});
+
+test('no Full Disk Access: still sent to the saved or known handle, but not read', async () => {
+  for (const opts of [{ denied: true }, { openFails: true }]) {
+    const s = setup(opts);
+    const r = await s.ask('Book a table');
+    assert.deepStrictEqual(r, { ok: true, reading: false });
+    assert.deepStrictEqual(s.log.find((e) => e[0] === 'osascript'), ['osascript', ['+16283048827', 'Book a table']]);
+    assert.strictEqual(s.instinct.watching(), false);
+  }
+  const s = setup({ denied: true, saved: { instinctHandle: 'me@instinct.example' } });
+  await s.ask('Hi');
+  assert.deepStrictEqual(s.log.find((e) => e[0] === 'osascript'), ['osascript', ['me@instinct.example', 'Hi']]);
+});
+
+test('a send that fails says why: no Automation okay (-1743), or anything else', async () => {
+  const denied = Object.assign(new Error('Command failed'), { stderr: 'execution error: Not authorized to send Apple events to Messages. (-1743)' });
+  assert.deepStrictEqual(await setup({ sendFails: denied }).ask('Hi'), { ok: false, code: 'instinct_automation' });
+  const other = Object.assign(new Error('Command failed'), { stderr: 'execution error: Messages got an error. (-1728)' });
+  const s = setup({ sendFails: other });
+  assert.deepStrictEqual(await s.ask('Hi'), { ok: false, code: 'instinct_send' });
+  assert.strictEqual(s.instinct.watching(), false);
+});
+
+test('stop ends the watch at once; openPrivacy opens the right pane', async () => {
+  const s = setup();
+  await s.ask('Hi');
+  s.instinct.stop();
+  assert.strictEqual(s.instinct.watching(), false);
+  assert.strictEqual(s.pending(), 0);
+  s.instinct.openPrivacy('instinct_automation');
+  s.instinct.openPrivacy('instinct_disk');
+  assert.deepStrictEqual(s.log.filter((e) => e[0] === 'openUrl').map((e) => e[1]), [
+    'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
+    'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
+  ]);
+});

@@ -163,20 +163,99 @@ class InstinctHubTest {
         assertEquals(listOf("now" to false), chat.said)
     }
 
-    @Test fun theWatchEndsTenMinutesAfterTheLastMessageAndWorkingGoesOff() = runTest {
+    @Test fun theWatchEndsTenMinutesAfterTheLastMessage() = runTest {
         val hub = hub()
         val chat = FakeChat(onScreen = true)
         hub.attach(chat)
         hub.ask("Book a table", chat, spoken = false) {}
         advanceTimeBy(9 * 60_000L); runCurrent()
-        assertTrue(hub.working.value)
-        hub.posted(post(said("On it.")), null) // restarts the ten minutes
+        val note = said("On it.")
+        hub.posted(post(note), null) // restarts the ten minutes
         advanceTimeBy(9 * 60_000L); runCurrent()
+        val more = said("still here")
+        hub.posted(post(note, more), null)
+        assertEquals(listOf("On it." to false, "still here" to false), chat.said)
+        advanceTimeBy(10 * 60_000L + 1); runCurrent()
+        assertFalse(hub.working.value)
+        hub.posted(post(note, more, said("late")), null)
+        assertEquals(2, chat.said.size)
+    }
+
+    // ---- working never lingers ----
+
+    @Test fun workingEndsByItselfThreeMinutesAfterTheSend() = runTest {
+        val hub = hub()
+        hub.ask("Book a table", FakeChat(), spoken = false) {}
+        advanceTimeBy(InstinctHub.WORKING_MAX_MS - 1_000); runCurrent()
         assertTrue(hub.working.value)
+        advanceTimeBy(1_001); runCurrent()
+        assertFalse("no answer and no note for three minutes", hub.working.value)
+        assertEquals("the watch is still on, as its own ten minutes", 1, hub.recent().size)
+    }
+
+    @Test fun anUnderWayNoteAndAPhoneMessageRestartTheThreeMinutes() = runTest {
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        hub.ask("Book a table", chat, spoken = false) {}
+        advanceTimeBy(2 * 60_000L); runCurrent()
+        hub.posted(post(said("On it. I'll pull the emails")), null)
+        advanceTimeBy(2 * 60_000L); runCurrent()
+        assertTrue("a progress note keeps it working and restarts the clock", hub.working.value)
+        hub.posted(post(said("On it. I'll pull the emails"), mine("and the phone numbers too")), null)
+        advanceTimeBy(2 * 60_000L); runCurrent()
+        assertTrue("a message from the phone restarts it too", hub.working.value)
         advanceTimeBy(60_000L + 1); runCurrent()
         assertFalse(hub.working.value)
-        hub.posted(post(said("On it."), said("late", after = 5)), null)
-        assertEquals(listOf("On it." to false), chat.said)
+    }
+
+    @Test fun aNoteWhileNotWorkingDoesNotStartTheClockOrWorking() = runTest {
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        hub.ask("Book a table", chat, spoken = false) {}
+        hub.posted(post(said("Booked.")), null)
+        assertFalse(hub.working.value)
+        hub.posted(post(said("Booked."), said("Let me check one more thing", after = 1)), null)
+        assertFalse("an under-way note does not turn working on by itself", hub.working.value)
+    }
+
+    @Test fun aShortClosingFromThePhoneDoesNotTurnWorkingOn() = runTest {
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        hub.ask("Book a table", chat, spoken = false) {}
+        hub.posted(post(said("Booked.")), null)
+        hub.posted(post(said("Booked."), mine("Thanks!")), null)
+        assertFalse(hub.working.value)
+        assertEquals("it is still shown", listOf("Thanks!"), chat.mine)
+        hub.posted(post(said("Booked."), mine("Thanks!"), mine("make it 9pm")), null)
+        assertTrue(hub.working.value)
+    }
+
+    @Test fun workingIsNeverTurnedOnWithNotificationAccessOff() = runTest {
+        notifs = false
+        val hub = hub()
+        hub.ask("Book a table", FakeChat(), spoken = false) {}
+        assertFalse(hub.working.value)
+        sender.next = InstinctSent.Unsure
+        hub.ask("again", FakeChat(), spoken = false) {}
+        assertFalse(hub.working.value)
+        notifs = true
+        hub.ask("and again", FakeChat(), spoken = false) {}
+        assertTrue(hub.working.value)
+    }
+
+    @Test fun stopDuringASendLeavesNothingOn() = runTest {
+        val hub = hub()
+        val chat = FakeChat()
+        sender.during = { hub.stop() }
+        hub.ask("Book a table", chat, spoken = false) {}
+        assertFalse(hub.working.value)
+        assertTrue(hub.recent().isEmpty())
+        advanceTimeBy(60_000L); runCurrent()
+        hub.posted(post(said("Booked.")), null)
+        assertTrue("the watch is not left on", chat.said.isEmpty() && alone.isEmpty())
     }
 
     @Test fun aRemovedNotificationsReplyIsNoLongerUsed() = runTest {

@@ -87,6 +87,8 @@ class InstinctHub(
     private var held: ReplyHandle? = null
     private var lastAsked = ""
     private var sending: String? = null // the text being sent now: its echo may come before the send returns
+    private var epoch = 0 // up by one at every stop(): a send that was under way when it happened leaves nothing behind
+    private var workingClock: Job? = null
 
     override val modeOn: Boolean get() = settings.instinctMode
 
@@ -110,6 +112,7 @@ class InstinctHub(
 
     override suspend fun ask(text: String, from: InstinctListener, spoken: Boolean, aside: suspend () -> Unit): InstinctAsked {
         val first = !watching
+        val mine = epoch
         watch() // before the send: a fast "On it" is never missed
         asker = from
         aloud = spoken
@@ -125,6 +128,7 @@ class InstinctHub(
         }
         // A reply that did not do it (its app took it back): the chat was opened instead, and the reply is not used again.
         if (reply != null && !(result is InstinctSent.Done && result.quiet)) drop(reply)
+        if (mine != epoch) return afterStop(result) // Buddy was turned off during the send: nothing is recorded, watched or worked on
         return when (result) {
             is InstinctSent.Done -> {
                 sent(text)
@@ -143,10 +147,38 @@ class InstinctHub(
         }
     }
 
+    /** What the chat is told of a send that finished after stop(): the same words, with no watch, line or working left behind. */
+    private fun afterStop(result: InstinctSent): InstinctAsked = when (result) {
+        is InstinctSent.Done -> InstinctAsked.Sent(result.quiet, reading = notifsOn())
+        InstinctSent.Unsure -> InstinctAsked.Unsure
+        is InstinctSent.Ready -> InstinctAsked.Ready(result.line, result.code)
+        is InstinctSent.Failed -> InstinctAsked.Failed(result.line, result.code)
+    }
+
     private fun sent(text: String) {
         lastAsked = text
         addLine(fromYou = true, text)
-        isWorking.value = true
+        setWorking(true)
+    }
+
+    /**
+     * Working on or off. Turning it on needs Buddy to be able to read Instinct's answer (Notification access), and starts its own
+     * WORKING_MAX_MS clock (not the watch's end): a send, a message from the phone or an under-way note start it over, and with no
+     * answer or note for that long it goes off by itself.
+     */
+    private fun setWorking(on: Boolean) {
+        workingClock?.cancel()
+        workingClock = null
+        if (on && notifsOn()) {
+            isWorking.value = true
+            workingClock = scope.launch {
+                delay(WORKING_MAX_MS)
+                workingClock = null
+                isWorking.value = false
+            }
+        } else {
+            isWorking.value = false
+        }
     }
 
     override fun recent(): List<InstinctLine> = if (watching) lines.toList() else emptyList()
@@ -217,7 +249,7 @@ class InstinctHub(
         lastAsked = text
         aloud = false
         addLine(fromYou = true, text)
-        isWorking.value = true
+        if (!InstinctWords.isClosing(text)) setWorking(true) // "thanks" from the phone gives Instinct nothing to do
         watch()
         deliver { it.instinctMine(text) }
     }
@@ -225,7 +257,8 @@ class InstinctHub(
     private fun fromInstinct(text: String) {
         addLine(fromYou = false, text)
         watch()
-        if (!InstinctWords.looksUnderWay(text)) isWorking.value = false // an acknowledgement or a progress note leaves it working
+        if (!InstinctWords.looksUnderWay(text)) setWorking(false) // an acknowledgement or a progress note leaves it working,
+        else if (isWorking.value) setWorking(true) // and keeps the clock going
         val chat = target()
         if (chat == null) {
             alone.said(InstinctWords.aloneLine(text), aloud)
@@ -272,11 +305,12 @@ class InstinctHub(
         watch = null
         watching = false
         asker = null
-        isWorking.value = false
+        setWorking(false)
     }
 
     /** Buddy turned off (or the service ended): nothing is watched, held, shown or told any more. */
     fun stop() {
+        epoch++
         endWatch()
         listeners.clear()
         lines.clear()
@@ -287,6 +321,9 @@ class InstinctHub(
 
     companion object {
         const val WATCH_MS = 10 * 60_000L
+
+        /** "Working" goes off by itself this long after the last send, phone message or progress note (the Mac's WORKING_MAX_MS). */
+        const val WORKING_MAX_MS = 180_000L
         const val SKEW_MS = 60_000L
         const val RECENT_MAX = 8
     }

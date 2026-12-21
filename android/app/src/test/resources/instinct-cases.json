@@ -4883,11 +4883,11 @@
     },
     {
       "text": "I’ll check",
-      "expected": false
+      "expected": true
     },
     {
       "text": "I’ll",
-      "expected": false
+      "expected": true
     },
     {
       "text": "Ill be there",
@@ -4903,7 +4903,7 @@
     },
     {
       "text": "I'll_do it",
-      "expected": false
+      "expected": true
     },
     {
       "text": "I'llx",
@@ -4939,7 +4939,7 @@
     },
     {
       "text": "I'm onboard",
-      "expected": true
+      "expected": false
     },
     {
       "text": "One minute",
@@ -4947,7 +4947,7 @@
     },
     {
       "text": "One minutes",
-      "expected": true
+      "expected": false
     },
     {
       "text": "One min",
@@ -4955,7 +4955,7 @@
     },
     {
       "text": "One secs",
-      "expected": true
+      "expected": false
     },
     {
       "text": "one sec!",
@@ -4975,7 +4975,7 @@
     },
     {
       "text": "Workings",
-      "expected": true
+      "expected": false
     },
     {
       "text": "Searching",
@@ -4987,7 +4987,7 @@
     },
     {
       "text": "Lookingly",
-      "expected": true
+      "expected": false
     },
     {
       "text": "checking",
@@ -5019,7 +5019,7 @@
     },
     {
       "text": "On itself",
-      "expected": true
+      "expected": false
     },
     {
       "text": "Sure",
@@ -5148,6 +5148,114 @@
     {
       "text": "I'ma go",
       "expected": false
+    },
+    {
+      "text": "Got it — booked a table for 2 at 8.",
+      "expected": false
+    },
+    {
+      "text": "Let me know if you want the 8pm slot instead.",
+      "expected": false
+    },
+    {
+      "text": "Booking confirmed for Friday 8pm.",
+      "expected": false
+    },
+    {
+      "text": "Looking good: your flight is on time.",
+      "expected": false
+    },
+    {
+      "text": "Sure thing! Here is the summary…",
+      "expected": false
+    },
+    {
+      "text": "Working hours tomorrow are…",
+      "expected": false
+    },
+    {
+      "text": "On iteration 3…",
+      "expected": false
+    },
+    {
+      "text": "On it x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x",
+      "expected": false
+    },
+    {
+      "text": "On it x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x",
+      "expected": true
+    },
+    {
+      "text": "On it x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x xy",
+      "expected": true
+    },
+    {
+      "text": "On it.",
+      "expected": true
+    },
+    {
+      "text": "On it. I'll pull the founder emails for those companies",
+      "expected": true
+    },
+    {
+      "text": "Drafting one email per company now, in your personal Gmail",
+      "expected": true
+    },
+    {
+      "text": "Let me check.",
+      "expected": true
+    },
+    {
+      "text": "Looking into it now",
+      "expected": true
+    },
+    {
+      "text": "Give me a minute",
+      "expected": true
+    },
+    {
+      "text": "I’m on it",
+      "expected": true
+    },
+    {
+      "text": "I’ll check now",
+      "expected": true
+    },
+    {
+      "text": "Got it, booked.",
+      "expected": false
+    },
+    {
+      "text": "Sure thing, done",
+      "expected": false
+    },
+    {
+      "text": "On it, will be ready soon",
+      "expected": false
+    },
+    {
+      "text": "Checking complete",
+      "expected": false
+    },
+    {
+      "text": "Drafting done",
+      "expected": false
+    },
+    {
+      "text": "Working hours",
+      "expected": false
+    },
+    {
+      "text": "Looking great",
+      "expected": false
+    },
+    {
+      "text": "I'm checking it now",
+      "expected": true
+    },
+    {
+      "text": "I’m booking it",
+      "expected": true
     }
   ],
   "spoken": [
@@ -5570,6 +5678,176 @@
     {
       "text": "https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a https://x.example/a ",
       "expected": "a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link a link"
+    }
+  ],
+  "closing": [
+    {
+      "text": "thanks",
+      "expected": true
+    },
+    {
+      "text": "Thanks!",
+      "expected": true
+    },
+    {
+      "text": "thank you",
+      "expected": true
+    },
+    {
+      "text": "Thank you.",
+      "expected": true
+    },
+    {
+      "text": "thx",
+      "expected": true
+    },
+    {
+      "text": "ok",
+      "expected": true
+    },
+    {
+      "text": "OK",
+      "expected": true
+    },
+    {
+      "text": "okay",
+      "expected": true
+    },
+    {
+      "text": "Okay!!",
+      "expected": true
+    },
+    {
+      "text": "k",
+      "expected": true
+    },
+    {
+      "text": "great",
+      "expected": true
+    },
+    {
+      "text": "cool",
+      "expected": true
+    },
+    {
+      "text": "nice",
+      "expected": true
+    },
+    {
+      "text": "perfect",
+      "expected": true
+    },
+    {
+      "text": "got it",
+      "expected": true
+    },
+    {
+      "text": "Got it.",
+      "expected": true
+    },
+    {
+      "text": "yes",
+      "expected": true
+    },
+    {
+      "text": "no",
+      "expected": true
+    },
+    {
+      "text": "yep",
+      "expected": true
+    },
+    {
+      "text": "nope",
+      "expected": true
+    },
+    {
+      "text": "thanks . !",
+      "expected": true
+    },
+    {
+      "text": "ok ",
+      "expected": true
+    },
+    {
+      "text": "  thanks  ",
+      "expected": true
+    },
+    {
+      "text": "thanks\n",
+      "expected": true
+    },
+    {
+      "text": "ok.　",
+      "expected": true
+    },
+    {
+      "text": "Perfect!!!",
+      "expected": true
+    },
+    {
+      "text": "thanks a lot",
+      "expected": false
+    },
+    {
+      "text": "ok book it",
+      "expected": false
+    },
+    {
+      "text": "no thanks",
+      "expected": false
+    },
+    {
+      "text": "yes please",
+      "expected": false
+    },
+    {
+      "text": "okay then",
+      "expected": false
+    },
+    {
+      "text": "k8s",
+      "expected": false
+    },
+    {
+      "text": "nope!!x",
+      "expected": false
+    },
+    {
+      "text": "got it, booked",
+      "expected": false
+    },
+    {
+      "text": "cool!?",
+      "expected": false
+    },
+    {
+      "text": "thank",
+      "expected": false
+    },
+    {
+      "text": "thanks…",
+      "expected": false
+    },
+    {
+      "text": "",
+      "expected": false
+    },
+    {
+      "text": " ",
+      "expected": false
+    },
+    {
+      "text": "!",
+      "expected": false
+    },
+    {
+      "text": "Ok.",
+      "expected": false
+    },
+    {
+      "text": "ok​",
+      "expected": false
     }
   ]
 }

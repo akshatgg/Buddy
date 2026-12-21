@@ -358,4 +358,4 @@ function createInstinct({
   };
 }
 
-module.exports = { createInstinct, sendArgs, WATCH_MS, WORKING_MAX_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS, READ_BACKOFF_MS };
+module.exports = { createInstinct, sendArgs, CLOSING, WATCH_MS, WORKING_MAX_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS, READ_BACKOFF_MS };

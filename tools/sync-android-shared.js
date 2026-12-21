@@ -46,6 +46,7 @@ const { CASES: QUICK_CASES, CHAINS: QUICK_CHAINS } = require('../shared/quick-ca
 const myVoice = require('../shared/my-voice');
 const { parseInstinct, parseInstinctMode } = require('../shared/instinct-parse');
 const { looksUnderWay, spokenReply } = require('../src/main/instinct-messages');
+const { CLOSING } = require('../src/main/instinct');
 const instinctCases = require('../shared/instinct-cases');
 const { TTS_MODEL, TTS_VOICES, DEFAULT_TTS_VOICE } = require('../shared/tts-model');
 const ttsChunks = require('../shared/tts-chunks');
@@ -610,6 +611,7 @@ function buildInstinctCases() {
     mode: instinctCases.MODE.map(({ text, names }) => ({ text, names, expected: parseInstinctMode(text, names) })),
     underWay: instinctCases.UNDER_WAY.map((text) => ({ text, expected: looksUnderWay(text) })),
     spoken: instinctCases.SPOKEN.map((text) => ({ text, expected: spokenReply(text) })),
+    closing: instinctCases.CLOSING.map((text) => ({ text, expected: CLOSING.test(text.trim()) })),
   };
 }
 

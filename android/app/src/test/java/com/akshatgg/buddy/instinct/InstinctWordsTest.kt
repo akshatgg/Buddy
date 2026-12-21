@@ -22,6 +22,14 @@ class InstinctWordsTest {
         assertTrue("${wrong.size} of ${cases.size} differ: $wrong", wrong.isEmpty())
     }
 
+    @Test fun closingCasesMatchTheJavaScript() {
+        val cases = root.getValue("closing").jsonArray.map { it.jsonObject }
+        assertTrue(cases.size >= 30 && cases.any { it.getValue("expected").jsonPrimitive.content == "true" } && cases.any { it.getValue("expected").jsonPrimitive.content == "false" })
+        val wrong = cases.filter { InstinctWords.isClosing(it.getValue("text").jsonPrimitive.content) != it.getValue("expected").jsonPrimitive.content.toBoolean() }
+            .map { it.getValue("text").toString() }
+        assertTrue("${wrong.size} of ${cases.size} differ: $wrong", wrong.isEmpty())
+    }
+
     @Test fun spokenCasesMatchTheJavaScript() {
         val cases = root.getValue("spoken").jsonArray.map { it.jsonObject }
         assertTrue(cases.size >= 30 && cases.any { it.getValue("expected").jsonPrimitive.content.endsWith("The rest is in the chat.") })

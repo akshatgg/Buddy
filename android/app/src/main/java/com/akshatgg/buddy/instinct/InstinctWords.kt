@@ -20,14 +20,40 @@ object InstinctWords {
     private val MARKS = Regex("[*`]+")
 
     // Instinct's first words of a request still being worked on ("On it.", "Drafting one email per company now…", "Let me check"), as against its answer.
+    // As the Mac's (src/main/instinct-messages.js): every alternative ends at a word end ("On iteration 3" is not "on it"), and a progress word
+    // does not count when what follows is the result ("Looking good", "Booking confirmed", "Working hours").
+    private const val WORD_END = "(?![A-Za-z])"
+    private const val PROGRESS = "(?:looking|checking|working|drafting|pulling|searching|finding|booking)"
+    private const val RESULT_WORD = "(?:confirmed|good|great|fine|hours?|done|complete|completed|finished|ready|sent|booked|successful)"
+    private const val PROGRESS_NOTE = "(?![$SP]+$RESULT_WORD$WORD_END)"
     private val UNDER_WAY = noCase(
-        "^(?:on it|working on it|got it|sure thing|give me|one (?:sec|second|moment|min(?:ute)?)|let me|i'?ll(?!$WORD)|i will(?!$WORD)|" +
-            "i'?m (?:on|looking|checking|working|drafting|pulling|searching|finding|booking|getting)|looking|checking|hang on|hold on|" +
-            "drafting|pulling|searching|finding|booking|working)",
+        "^(?:(on it|got it|sure thing)$WORD_END|working on it$WORD_END|give me$WORD_END" +
+            "|one (?:sec|second|moment|min(?:ute)?)$WORD_END|let me$WORD_END|i['\u2019]?ll$WORD_END|i will$WORD_END" +
+            "|i['\u2019]?m (?:on$WORD_END|(?:$PROGRESS|getting)$WORD_END$PROGRESS_NOTE)|$PROGRESS$WORD_END$PROGRESS_NOTE" +
+            "|hang on$WORD_END|hold on$WORD_END)",
     )
 
+    // "Got it, booked." is the answer: a completion word after "on it" / "got it" / "sure thing". (JavaScript's \b spelled out.)
+    private val COMPLETION = noCase("(?<!$WORD)(?:done|booked|sent|added|here|confirmed|finished|complete|completed|ready)(?!$WORD)")
+    private val LET_ME_KNOW = noCase("let me know")
+
+    /** A progress note is short: a longer message is the answer. */
+    const val NOTE_MAX = 160
+
     /** Whether Instinct's message says it is still on the request (an acknowledgement or a progress note) and is not the answer. Only its start is looked at. */
-    fun looksUnderWay(text: String?): Boolean = text != null && UNDER_WAY.containsMatchIn(text.trimStart { it in JS_SPACES })
+    fun looksUnderWay(text: String?): Boolean {
+        if (text == null) return false
+        val start = text.trimStart { it in JS_SPACES }
+        if (start.length > NOTE_MAX || LET_ME_KNOW.containsMatchIn(start)) return false
+        val found = UNDER_WAY.find(start) ?: return false
+        return !(found.groups[1] != null && COMPLETION.containsMatchIn(start.substring(found.value.length)))
+    }
+
+    // A short thing sent from the phone that closes a conversation ("thanks", "ok"): Instinct has nothing to work on after it (src/main/instinct.js's CLOSING).
+    private val CLOSING = noCase("^(?:thanks|thank you|thx|ok|okay|k|great|cool|nice|perfect|got it|yes|no|yep|nope)[$SP.!]*\\z")
+
+    /** Whether a message from the phone is only a closing word: it does not put Instinct to work. */
+    fun isClosing(text: String): Boolean = CLOSING.containsMatchIn(text.trim { it in JS_SPACES })
 
     /** An answer as Buddy says it: links as "a link", no markdown stars or backticks, and a long one cut at a sentence. */
     fun spokenReply(text: String?): String {

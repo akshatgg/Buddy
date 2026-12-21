@@ -12,6 +12,7 @@ const { buildTokenCases, buildHearingCases, buildEchoCases } = require('../tools
 const { parseQuick, parseCommands } = require('../shared/quick-parse');
 const { parseInstinct, parseInstinctMode } = require('../shared/instinct-parse');
 const { looksUnderWay, spokenReply } = require('../src/main/instinct-messages');
+const { CLOSING } = require('../src/main/instinct');
 const { pickChat, pickLine } = require('../shared/message-pick');
 const { contactLine, appLine } = require('../shared/pick-lines');
 
@@ -126,7 +127,7 @@ test('quick-cases.json is up to date, and holds every case the parser must answe
 
 test('instinct-cases.json is up to date', () => {
   assert.equal(fs.readFileSync(INSTINCT_TO, 'utf8'), `${JSON.stringify(buildInstinctCases(), null, 2)}\n`);
-  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(INSTINCT_TO, 'utf8'))).sort(), ['maxLength', 'mode', 'note', 'parse', 'spoken', 'underWay']);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(INSTINCT_TO, 'utf8'))).sort(), ['closing', 'maxLength', 'mode', 'note', 'parse', 'spoken', 'underWay']);
 });
 
 test('the instinct cases are what shared/instinct-parse.js answers', () => {
@@ -137,6 +138,8 @@ test('the instinct cases are what shared/instinct-parse.js answers', () => {
   for (const { text, names, expected } of cases.mode) assert.equal(parseInstinctMode(text, names), expected, JSON.stringify(text));
   for (const { text, expected } of cases.underWay) assert.equal(looksUnderWay(text), expected, JSON.stringify(text));
   for (const { text, expected } of cases.spoken) assert.equal(spokenReply(text), expected, JSON.stringify(text));
+  for (const { text, expected } of cases.closing) assert.equal(CLOSING.test(text.trim()), expected, JSON.stringify(text));
+  assert.ok(cases.closing.some((c) => c.expected) && cases.closing.some((c) => !c.expected) && cases.closing.length >= 30);
   // the words cover what the port must get right
   assert.ok(cases.parse.some((c) => c.expected?.kind === 'instinct') && cases.parse.some((c) => c.expected === null));
   assert.ok(cases.parse.some((c) => c.expected?.text === '') && cases.parse.some((c) => c.names.length > 0 && c.expected !== null));

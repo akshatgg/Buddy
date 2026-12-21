@@ -9,6 +9,7 @@
  *   MODE      [{ text, names }]  parseInstinctMode(text, names)
  *   UNDER_WAY [text]             looksUnderWay(text)
  *   SPOKEN    [text]             spokenReply(text)
+ *   CLOSING   [text]             CLOSING.test(text.trim()) of src/main/instinct.js: a short thing from the phone that does not turn "working" on
  */
 
 const MAX = 2000; // parseInstinct's longest text
@@ -468,6 +469,13 @@ const UNDER_WAY = [
   'Give', 'Give me', 'Give me the report', 'Let', 'Letme', 'Let me', 'Drafting', 'Drafted', 'Pulling', 'Pull it', 'Finding', 'Find it',
   'Booking', 'Booked', '\n\nOn it', '\u00a0On it', '\ufeffOn it', '\u2028On it', '\u0085On it', 'Ünder way', '\u017fure thing', 'ON IT', 'Working On It',
   '😀 On it', '"On it"', '- On it', "I'm\u00a0on it", "I'm  on it", "I'ma go",
+  // the Mac's final rules: result words after a progress word, completion after "got it", "let me know", the 160-character cap
+  'Got it — booked a table for 2 at 8.', 'Let me know if you want the 8pm slot instead.', 'Booking confirmed for Friday 8pm.',
+  'Looking good: your flight is on time.', 'Sure thing! Here is the summary…', 'Working hours tomorrow are…', 'On iteration 3…',
+  `On it${' x'.repeat(78)}`, `On it${' x'.repeat(77)}`, `On it${' x'.repeat(77)}y`, 'On it.', "On it. I'll pull the founder emails for those companies",
+  'Drafting one email per company now, in your personal Gmail', 'Let me check.', 'Looking into it now', 'Give me a minute',
+  'I’m on it', 'I’ll check now', 'Got it, booked.', 'Sure thing, done', 'On it, will be ready soon', 'Checking complete',
+  'Drafting\u00a0done', 'Working\u2003hours', 'Looking great', "I'm checking it now", 'I’m booking it',
 ];
 
 // Instinct's answers as Buddy says them
@@ -587,4 +595,12 @@ const SPOKEN = [
   `${'https://x.example/a '.repeat(30)}`,
 ];
 
-module.exports = { PARSE, MODE, UNDER_WAY, SPOKEN, MAX };
+// A short thing sent from the phone that closes a conversation (Instinct has nothing to work on after it), and near misses
+const CLOSING = [
+  'thanks', 'Thanks!', 'thank you', 'Thank you.', 'thx', 'ok', 'OK', 'okay', 'Okay!!', 'k', 'great', 'cool', 'nice', 'perfect', 'got it', 'Got it.',
+  'yes', 'no', 'yep', 'nope', 'thanks . !', 'ok\u00a0', '  thanks  ', 'thanks\n', 'ok.\u3000', 'Perfect!!!',
+  'thanks a lot', 'ok book it', 'no thanks', 'yes please', 'okay then', 'k8s', 'nope!!x', 'got it, booked', 'cool!?', 'thank', 'thanks…', '', ' ', '!',
+  'Ok.\u0085', 'ok\u200b',
+];
+
+module.exports = { PARSE, MODE, UNDER_WAY, SPOKEN, CLOSING, MAX };

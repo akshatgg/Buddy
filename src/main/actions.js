@@ -107,6 +107,8 @@ const INSTINCT_MODE_LINES = { // ✅ so that a spoken request hears them (spoken
   off: '✅ Instinct mode is off.',
 };
 const INSTINCT_ALLOW = new Set(['instinct_automation', 'instinct_timeout', 'instinct_disk']); // fixed in System Settings: the red line has the button
+const SENT_KEPT = 20; // how many of Buddy's own sends are remembered until their rows come back from Messages
+const sameWords = (text) => String(text).replace(/\s+/g, ' ').trim(); // a row's text and the text sent, compared with the whitespace collapsed
 const INSTINCT_NEXT_MS = 120_000; // a typed "ask instinct" waits this long for what to ask
 const INSTINCT_ERRORS = new Set(['instinct_disk', 'instinct_automation', 'instinct_send', 'instinct_timeout', 'instinct_not_sent']); // codes with a red line of their own
 const INSTINCT_SEND_FAILS = new Set(['instinct_automation', 'instinct_send', 'instinct_timeout']); // osascript's failures: they belong to the ask that just sent, so they take the place of its "Sent" line (the row check's instinct_not_sent can belong to an earlier ask)
@@ -197,6 +199,7 @@ function createActions({
   let instinctSpeaking = 0; // how many of Instinct's lines are being said now (hush stops the voice only for these)
   let instinctEpoch = 0; // moves on at every hush: an answer queued before it is never said
   let lastAsked = ''; // the last text sent to Instinct, by Buddy or from the person's phone: the question an answer belongs to
+  const sentByBuddy = []; // texts Buddy itself sent to Instinct whose rows have not come back yet (at most SENT_KEPT): those rows are not "from the phone"
 
   /**
    * A chat: the app it is about, its items, the selection the next message uses, the notice about that selection (and
@@ -351,8 +354,24 @@ function createActions({
     // An Instinct message that landed in it keeps it for the same time, whatever app is in front: that conversation is
     // not about the app.
     const instinctFresh = chat.instinctAt > 0 && now() - chat.instinctAt < RESUME_MS;
-    const resumed = instinctFresh || (chat.live && now() - seen < RESUME_MS && (sameApp || (show && chat.quiet)));
-    if (!resumed) replaceChat(newChat(app));
+    const ordinary = chat.live && now() - seen < RESUME_MS && (sameApp || (show && chat.quiet));
+    let resumed = instinctFresh || ordinary;
+    if (instinctFresh && !ordinary && chat.app && !sameApp) {
+      // The chat comes back only because of Instinct, and another app is in front: nothing of the old chat that works on
+      // its app (Undo, the "make it shorter" target, Send cards, the selection, a draft) goes with it, only Instinct's
+      // conversation. It is shown as a new chat (resumed: false), so the page does not bring back the old draft.
+      const old = chat;
+      const next = newChat(app);
+      next.instinctAt = old.instinctAt;
+      for (const item of old.items) {
+        if (!item.instinct) continue;
+        const copy = { ...item, buttons: [...(item.buttons || [])] };
+        delete copy.id; // a fresh id
+        add(next, copy);
+      }
+      replaceChat(next);
+      resumed = false;
+    } else if (!resumed) replaceChat(newChat(app));
     Object.assign(chat, { app, selection, notice, noticeFix, resumed, live: true, quiet: !show, quietAt: show ? 0 : now() });
     if (show) await showPanel(stateOf(chat));
   }
@@ -541,8 +560,10 @@ function createActions({
       quick?.forget?.();
       return switchInstinctMode(c, modeWords === 'on');
     }
-    if (quick && c.selection) quick.forget?.(); // not tried as an instant command: "again" must not repeat an older one
-    if (quick && !c.selection) {
+    // Instinct mode tries the instant commands (and "undo") whether or not text is selected: "open youtube" is Buddy's own.
+    const quickToo = quick && (!c.selection || (instinct && instinctMode() === true));
+    if (quick && !quickToo) quick.forget?.(); // not tried as an instant command: "again" must not repeat an older one
+    if (quickToo) {
       // "undo" right after Buddy put text in the app undoes that text, not whatever ⌘Z would reach.
       if (c.lastPut?.buttons.includes('undo') && quick.isUndo?.(you.text)) {
         await inApp(() => undo(c, c.lastPut));
@@ -562,9 +583,11 @@ function createActions({
       }
     }
     // Instinct mode: whatever was not an instant command (and no undo) is Instinct's, as typed. The AI is not asked.
-    if (instinct && instinctMode() === true) {
+    // An empty Enter over a selection ("Fix this." made by send()) is Buddy's own fix, as with the mode off.
+    if (instinct && instinctMode() === true && !you.emptyEnter) {
       you.instinct = true;
-      return askInstinct(c, words, c.follow, you);
+      quick?.forget?.(); // "again" must not repeat an older instant command
+      return askInstinct(c, words, c.follow, you, true);
     }
     prefetchLook(c);
     const asked = { message: you.text, history: historyBefore(c, you), facts: memory.facts(), appName: c.app?.name || '', userName: firstName() };
@@ -785,7 +808,8 @@ function createActions({
     }
     if (c.busy) throw new BuddyError('bad_request', 'Wait for my answer first.');
     let text = String(message ?? '').trim();
-    if (!text && c.selection) text = 'Fix this.';
+    const emptyEnter = !text && Boolean(c.selection); // "Fix this." made here, not typed: Instinct mode leaves it to Buddy
+    if (emptyEnter) text = 'Fix this.';
     if (!text) {
       stop(c, 'bad_request', 'Tell me what to do first.');
       push(c);
@@ -807,7 +831,7 @@ function createActions({
     c.follow = follow; // heard with no wake word (conversation mode): maybe not meant for Buddy
     c.ignored = false;
     const run = c.run;
-    const you = add(c, { type: 'you', text });
+    const you = add(c, { type: 'you', text, ...(emptyEnter ? { emptyEnter: true } : {}) });
     await talk(c, you);
     if (c.ignored) { // not meant for Buddy: nothing is said or shown, and the person is not asked anything
       c.ignored = false;
@@ -1535,13 +1559,16 @@ function createActions({
    * come back by themselves (instinctSaid) for as long as instinct.js watches, so the chat is free again right away.
    * Heard with no wake word, it is asked aloud first and goes only on a spoken yes.
    */
-  async function askInstinct(c, text, heardWithoutName = false, you = null) {
+  async function askInstinct(c, text, heardWithoutName = false, you = null, byMode = false) {
     if (!text) {
       add(c, { type: 'buddy', say: '', text: INSTINCT_LINES.what, notes: [], buttons: [] });
       c.instinctNext = { at: now(), spoken: c.spoken, follow: c.follow }; // the next message is what to ask
       return true;
     }
-    if (!(await sureAloud(c, INSTINCT_LINES.confirm, 'send', heardWithoutName))) return false; // a no says "Okay." itself
+    if (!(await sureAloud(c, INSTINCT_LINES.confirm, 'send', heardWithoutName))) { // a no says "Okay." itself
+      if (byMode && heardWithoutName) c.ignored = true; // Instinct mode: a follow-up nobody confirmed ends quietly, the wake loop stays as it was
+      return false;
+    }
     if (c !== chat) return false;
     const picked = quietly(c) ? '' : c.selection; // a hands-free request (the panel hidden) takes nothing the person cannot see in the chip
     const sent = picked.trim() ? `${text}\n\n"${picked.trim()}"` : text;
@@ -1549,12 +1576,26 @@ function createActions({
     let sentLine = null; // the "Sent" line: a send that fails later takes its place
     let early = null; // a failure that came before the "Sent" line was added
     let added = false;
+    sentByBuddy.push(sent); // before the send: its row can come back as soon as Messages has it
+    if (sentByBuddy.length > SENT_KEPT) sentByBuddy.shift();
+    const forgetSent = () => { // this send never reached Messages: no row will come back for it
+      const at = sentByBuddy.lastIndexOf(sent);
+      if (at !== -1) sentByBuddy.splice(at, 1);
+    };
     const r = await instinct.ask(sent, {
       onReply: (said) => instinctSaid(said, spoken),
       onMine: (mine) => instinctMine(mine),
-      onFail: (code) => (added ? instinctSaid(null, spoken, code, sentLine) : (early = { code })),
+      onFail: (code) => {
+        if (INSTINCT_SEND_FAILS.has(code)) { // osascript failed: it is not the question an answer belongs to
+          forgetSent();
+          if (lastAsked === sent) lastAsked = '';
+        }
+        if (added) instinctSaid(null, spoken, code, sentLine);
+        else early = { code };
+      },
     });
     if (r.ok) lastAsked = sent; // sent, whatever chat is on screen now
+    else forgetSent();
     if (c !== chat) return false;
     if (!r.ok) {
       add(c, instinctError(r.code));
@@ -1585,11 +1626,12 @@ function createActions({
    * which is shown as theirs. Never said. Nothing happens while Buddy is off.
    */
   function instinctMine(text) {
+    const own = sentByBuddy.findIndex((sent) => sameWords(sent) === sameWords(text));
+    if (own !== -1) sentByBuddy.splice(own, 1); // Buddy's own send, seen: each send is one row
     if (!powerOn()) return;
     const c = chat;
     lastAsked = text;
-    const last = c.items.findLast((i) => i.type === 'instinct' && i.from === 'you');
-    if (last && last.text.trim() === text.trim()) return; // Buddy's own send
+    if (own !== -1) return; // already in the chat (or in the one it was sent from)
     add(c, { type: 'instinct', from: 'you', text, buttons: [], instinct: true, said: true });
     c.instinctAt = now();
     push(c);

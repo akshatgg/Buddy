@@ -1291,6 +1291,7 @@ $('instinct-mode').addEventListener('click', async () => {
 window.buddy.onClaudeShow((id) => {
   cancelListening();
   showSendError('');
+  if (instinctOf(state).on) window.buddy.instinctMode(false); // Claude mode and Instinct mode are never on together
   mode = 'claude';
   if (typeof id === 'string' && id) claudeOpen(id);
   else claudeList();

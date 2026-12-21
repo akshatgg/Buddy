@@ -770,9 +770,10 @@ private fun InstinctSection(
     StatusLine(state.lines[Line.INSTINCT])
 }
 
-// "Instinct's app": the four ways to reach it; none is picked at first (so the control shows none chosen).
+// "Instinct's app": the ways to reach it that Buddy can send through (never Signal: there is no way to open a given chat there, and a
+// name can be copied); none is picked at first (so the control shows none chosen).
 private val INSTINCT_APPS: List<Pair<InstinctApp?, String>> =
-    InstinctApp.entries.map { it to (if (it == InstinctApp.APP) "Instinct app" else it.label) }
+    InstinctApp.entries.filter { it != InstinctApp.SIGNAL }.map { it to (if (it == InstinctApp.APP) "Instinct app" else it.label) }
 
 /**
  * Android blocked Buddy can see and use your phone ("Restricted setting"), as it does for an app that did not come from an app

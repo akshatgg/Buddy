@@ -402,7 +402,7 @@ class AppGraph(
      */
     val instinct: InstinctHub by lazy {
         val apps = PhoneInstinctApps(appContext)
-        val screen = ServiceInstinctScreen(appContext) { title -> instinct.isName(title) } // LookService knows Instinct's chat by the hub's name check
+        val screen = ServiceInstinctScreen(appContext) { title, app -> instinct.isName(title, app) } // LookService knows Instinct's chat by the hub's name check
         val sender = InstinctSender(apps, screen, { InstinctChoice(InstinctApp.of(settings.instinctApp), settings.instinctTelegram) })
         val voice = Mutex()
         InstinctHub(

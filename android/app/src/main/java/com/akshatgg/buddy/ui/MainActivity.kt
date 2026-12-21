@@ -79,7 +79,7 @@ class MainViewModel(saved: SavedStateHandle) : ViewModel() {
         naturalMb = graph.shared.ttsModelMb,
         myVoice = graph.myVoice,
         instinctAccess = { graph.appContext.notificationAccessOn() },
-        instinctReady = { graph.instinct.ready.value },
+        instinctReady = { graph.instinct.readyNow() },
         openInstinct = { app, telegram -> PhoneInstinctApps(graph.appContext).openChat(app, telegram) },
         collectClips = { phrase, ms, onClip ->
             // the listener hears only this phrase for `ms`, with no voice check; each phrase's audio comes here

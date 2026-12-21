@@ -29,7 +29,12 @@ class InstinctHubTest {
         }
     }
 
-    private class FakeReply(override val key: String = "0|com.google.android.apps.messaging|1", override val app: String = "com.google.android.apps.messaging") : ReplyHandle {
+    private class FakeReply(
+        override val key: String = "0|com.google.android.apps.messaging|1",
+        override val app: String = "com.google.android.apps.messaging",
+        override val conversation: String = "",
+        override val intent: Any? = null,
+    ) : ReplyHandle {
         override fun send(text: String) = true
     }
 
@@ -51,8 +56,10 @@ class InstinctHubTest {
         alone = { line, aloud -> alone += line to aloud }, now = { t0 + testScheduler.currentTime },
     )
 
-    private fun post(vararg m: PostMessage, title: String = "Instinct", pkg: String = sms, key: String = "0|$sms|1") =
-        InstinctPost(key, pkg, "Messages", title, false, emptyList(), m.toList())
+    private fun post(
+        vararg m: PostMessage, title: String = "Instinct", pkg: String = sms, key: String = "0|$sms|1", conversation: String = "", styled: Boolean = true,
+        label: String = "Messages",
+    ) = InstinctPost(key, pkg, label, title, false, emptyList(), m.toList(), conversation, styled)
 
     private fun TestScope.said(text: String, after: Long = 0) = PostMessage(text, t0 + testScheduler.currentTime + after, mine = false)
     private fun TestScope.mine(text: String) = PostMessage(text, t0 + testScheduler.currentTime, mine = true)
@@ -259,6 +266,7 @@ class InstinctHubTest {
     }
 
     @Test fun aRemovedNotificationsReplyIsNoLongerUsed() = runTest {
+        settings.instinctApp = "messages"
         val hub = hub()
         val reply = FakeReply()
         hub.posted(post(said("hi")), reply)
@@ -274,6 +282,7 @@ class InstinctHubTest {
     }
 
     @Test fun aCancelledReplyIsDropped() = runTest {
+        settings.instinctApp = "messages"
         val hub = hub()
         hub.posted(post(said("hi")), FakeReply())
         sender.next = InstinctSent.Done(quiet = false) // the reply was refused: the chat was opened instead
@@ -285,6 +294,7 @@ class InstinctHubTest {
     }
 
     @Test fun anotherChatsNotificationIsIgnoredEntirely() = runTest {
+        settings.instinctApp = "messages"
         val hub = hub()
         val chat = FakeChat(onScreen = true)
         hub.attach(chat)
@@ -400,6 +410,7 @@ class InstinctHubTest {
     }
 
     @Test fun theShadeAtConnectIsHistoryButItsReplyIsUsable() = runTest {
+        settings.instinctApp = "messages"
         val hub = hub()
         val chat = FakeChat(onScreen = true)
         hub.attach(chat)
@@ -419,18 +430,197 @@ class InstinctHubTest {
         assertFalse(hub.ready.value)
     }
 
-    @Test fun theReplyOfThePickedAppIsKept() = runTest {
+    // ---- a held reply is only for the picked app, and in Telegram only for the conversation learned ----
+
+    private val tg = "org.telegram.messenger"
+    private fun telegramPost(vararg m: PostMessage, title: String = "Instinct", conversation: String = "shortcut:chat1", key: String = "0|$tg|1") =
+        post(*m, title = title, pkg = tg, key = key, conversation = conversation, label = "Telegram")
+    private fun telegramReply(conversation: String = "shortcut:chat1", key: String = "0|$tg|1") = FakeReply(key, tg, conversation)
+
+    @Test fun withNoAppPickedAHeldReplyIsNotUsed() = runTest {
         val hub = hub()
-        settings.instinctApp = "telegram"
-        val tg = FakeReply("0|org.telegram.messenger|1", "org.telegram.messenger")
-        val other = FakeReply()
-        hub.posted(post(said("hi"), pkg = "org.telegram.messenger", title = "Instinct", key = tg.key), tg)
-        hub.posted(post(said("hello", after = 1)), other) // Messages' reply does not take the place of the picked app's
+        hub.posted(post(said("hi")), FakeReply())
+        assertFalse("not connected until the person picks an app", hub.ready.value)
         hub.ask("one", FakeChat(), spoken = false) {}
-        assertSame(tg, sender.sent.last().second)
+        assertNull(sender.sent.last().second)
     }
 
-    @Test fun aReplyTakesThePlaceOfOneFromAnotherApp() = runTest {
+    @Test fun telegramPickedAMessagesReplyIsNotUsed() = runTest {
+        settings.instinctApp = "telegram"
+        val hub = hub()
+        hub.posted(post(said("hi")), FakeReply())
+        hub.ask("one", FakeChat(), spoken = false) {}
+        assertNull(sender.sent.last().second)
+    }
+
+    @Test fun messagesPickedATelegramReplyIsNotUsed() = runTest {
+        settings.instinctApp = "messages"
+        settings.instinctTelegram = "Instinct_Bot"
+        val hub = hub()
+        hub.ask("one", FakeChat(), spoken = false) {}
+        hub.posted(telegramPost(said("hi")), telegramReply())
+        hub.ask("two", FakeChat(), spoken = false) {}
+        assertNull(sender.sent.last().second)
+    }
+
+    @Test fun theDefaultSmsAppsReplyIsUsedWhenMessagesIsPicked() = runTest {
+        settings.instinctApp = "messages"
+        defaultSms = "com.oem.sms"
+        val hub = hub()
+        val reply = FakeReply("0|com.oem.sms|1", "com.oem.sms")
+        hub.posted(post(said("hi"), pkg = "com.oem.sms", key = reply.key), reply)
+        assertTrue(hub.ready.value)
+        hub.ask("one", FakeChat(), spoken = false) {}
+        assertSame(reply, sender.sent.last().second)
+    }
+
+    @Test fun aStrangerNamedInstinctOnTelegramIsReadOnlyDuringAWatchAndNeverRepliedToQuietly() = runTest {
+        settings.instinctApp = "telegram"
+        settings.instinctTelegram = "Instinct_Bot"
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        val stranger = telegramReply("shortcut:stranger", "0|$tg|9")
+        // no watch: nothing of it is read, shown or held
+        hub.posted(telegramPost(said("hello, I am not Instinct"), conversation = "shortcut:stranger", key = stranger.key), stranger)
+        assertTrue(chat.said.isEmpty() && alone.isEmpty() && hub.recent().isEmpty())
+        assertFalse(hub.ready.value)
+        // during a watch (a send went quietly, so no conversation was learned) it is read, and still never replied to
+        sender.next = InstinctSent.Done(quiet = true)
+        hub.ask("one", chat, spoken = false) {}
+        hub.posted(telegramPost(said("hello again", after = 1), conversation = "shortcut:stranger", key = stranger.key), stranger)
+        assertEquals(listOf("hello again" to false), chat.said)
+        assertFalse(hub.ready.value)
+        hub.ask("two", chat, spoken = false) {}
+        assertNull(sender.sent.last().second)
+    }
+
+    @Test fun telegramQuietRepliesAreUsedOnlyForTheConversationLearnedAfterALinkSend() = runTest {
+        settings.instinctApp = "telegram"
+        settings.instinctTelegram = "Instinct_Bot"
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        val real = telegramReply("shortcut:chat1")
+        val stranger = telegramReply("shortcut:stranger", "0|$tg|9")
+        // nothing learned yet: the first send opens the chat (the sender), whatever is held
+        sender.next = InstinctSent.Done(quiet = false) // the link was opened, the screen checked, Send pressed
+        hub.ask("one", chat, spoken = false) {}
+        assertNull(sender.sent.last().second)
+        // the first matching Telegram notification of that watch gives the conversation's identity
+        hub.posted(telegramPost(said("On it."), conversation = "shortcut:chat1"), real)
+        assertTrue(hub.ready.value)
+        sender.next = InstinctSent.Done(quiet = true)
+        hub.ask("two", chat, spoken = false) {}
+        assertSame(real, sender.sent.last().second)
+        // another conversation named Instinct does not take its place, and is not the learned one
+        hub.posted(telegramPost(said("hi"), conversation = "shortcut:stranger", key = stranger.key), stranger)
+        hub.ask("three", chat, spoken = false) {}
+        assertSame(real, sender.sent.last().second)
+        hub.removed(real.key)
+        hub.posted(telegramPost(said("hi"), conversation = "shortcut:stranger", key = stranger.key), stranger)
+        assertFalse("only the learned conversation counts", hub.ready.value)
+        hub.ask("four", chat, spoken = false) {}
+        assertNull(sender.sent.last().second)
+    }
+
+    @Test fun telegramLearnsNothingWithoutALinkSend() = runTest {
+        settings.instinctApp = "telegram"
+        settings.instinctTelegram = "Instinct_Bot"
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        sender.next = InstinctSent.Done(quiet = true) // a quiet send: nothing was opened
+        hub.ask("one", chat, spoken = false) {}
+        hub.posted(telegramPost(said("hello")), telegramReply())
+        hub.ask("two", chat, spoken = false) {}
+        assertNull(sender.sent.last().second)
+        // a Ready that was never checked on screen learns nothing either
+        sender.next = InstinctSent.Ready("turn on accessibility", "no_accessibility")
+        hub.ask("three", chat, spoken = false) {}
+        hub.posted(telegramPost(said("hello"), said("again", after = 1)), telegramReply())
+        sender.next = InstinctSent.Done(quiet = true)
+        hub.ask("four", chat, spoken = false) {}
+        assertNull(sender.sent.last().second)
+    }
+
+    @Test fun telegramWithNoSavedNameIsNeverRead() = runTest {
+        settings.instinctApp = "telegram"
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        sender.next = InstinctSent.Done(quiet = false)
+        hub.ask("one", chat, spoken = false) {}
+        hub.posted(telegramPost(said("hello")), telegramReply())
+        assertTrue(chat.said.isEmpty() && alone.isEmpty())
+    }
+
+    @Test fun signalIsReadDuringAWatchAndNeverRepliedTo() = runTest {
+        settings.instinctApp = "signal"
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        val signal = "org.thoughtcrime.securesms"
+        val reply = FakeReply("0|$signal|1", signal, "shortcut:s")
+        hub.posted(post(said("before"), pkg = signal, key = reply.key, label = "Signal"), reply)
+        assertTrue("no watch: nothing is read", chat.said.isEmpty() && hub.recent().isEmpty())
+        hub.ask("one", chat, spoken = false) {}
+        hub.posted(post(said("answer", after = 1), pkg = signal, key = reply.key, label = "Signal"), reply)
+        assertEquals(listOf("answer" to false), chat.said)
+        hub.ask("two", chat, spoken = false) {}
+        assertNull(sender.sent.last().second)
+        assertFalse(hub.ready.value)
+    }
+
+    @Test fun aPostThatIsNotAMessagingStyleOneIsNotTelegramsAndIsAnSmsAppsOne() = runTest {
+        settings.instinctApp = "telegram"
+        settings.instinctTelegram = "Instinct_Bot"
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        sender.next = InstinctSent.Done(quiet = false)
+        hub.ask("one", chat, spoken = false) {}
+        hub.posted(telegramPost(said("maybe a group"), conversation = "x").copy(styled = false), telegramReply())
+        assertTrue(chat.said.isEmpty())
+        hub.posted(post(said("a plain sms notification", after = 1), styled = false), null)
+        assertEquals(listOf("a plain sms notification" to false), chat.said)
+    }
+
+    // ---- a reply intent that other chats share ----
+
+    @Test fun aReplyIntentSharedWithAnotherChatOfTheSameAppDropsTheHeldReply() = runTest {
+        settings.instinctApp = "messages"
+        val hub = hub()
+        val shared = Any()
+        val reply = FakeReply(intent = shared)
+        hub.posted(post(said("hi")), reply)
+        assertTrue(hub.ready.value)
+        hub.passed(sms, "0|$sms|2") { listOf(Any()) } // another chat, another intent
+        assertTrue(hub.ready.value)
+        hub.passed("com.other.app", "0|x|2") { error("an app that is not the held reply's is not even looked at") }
+        hub.passed(sms, reply.key) { error("the same notification is not looked at") }
+        assertTrue(hub.ready.value)
+        hub.passed(sms, "0|$sms|3") { listOf(Any(), shared) } // the very same PendingIntent
+        assertFalse(hub.ready.value)
+        hub.ask("one", FakeChat(), spoken = false) {}
+        assertNull(sender.sent.last().second)
+    }
+
+    @Test fun nothingIsHeldWhileBuddyIsOff() = runTest {
+        settings.instinctApp = "messages"
+        val hub = hub()
+        settings.buddyOn = false
+        hub.posted(post(said("hi")), FakeReply())
+        assertFalse(hub.ready.value)
+        hub.connected(listOf(post(said("hi")) to FakeReply()))
+        assertFalse(hub.ready.value)
+        settings.buddyOn = true
+        hub.ask("one", FakeChat(), spoken = false) {}
+        assertNull(sender.sent.last().second)
+    }
+
+    @Test fun aReplyTakesThePlaceOfAnotherOneOfTheSameApp() = runTest {
+        settings.instinctApp = "messages"
         val hub = hub()
         val first = FakeReply()
         val next = FakeReply()
@@ -452,11 +642,14 @@ class InstinctHubTest {
 
     @Test fun theTelegramNameFromSettingsIsInstinctsName() = runTest {
         val hub = hub()
-        assertFalse(hub.isName("Instinct_Bot"))
+        val tg = "org.telegram.messenger"
+        assertFalse(hub.isName("Instinct_Bot", tg))
         settings.instinctTelegram = "Instinct_Bot"
-        assertTrue(hub.isName("Instinct_Bot"))
-        assertTrue(hub.isName("Instinct"))
-        assertFalse(hub.isName("Mum"))
+        assertTrue(hub.isName("Instinct_Bot", tg))
+        assertFalse("the saved Telegram name is compared only in Telegram's app", hub.isName("Instinct_Bot", sms))
+        assertTrue(hub.isName("Instinct", tg))
+        assertTrue(hub.isName("Instinct", sms))
+        assertFalse(hub.isName("Mum", tg))
     }
 
     @Test fun theModeIsKeptInSettingsAndTheButtonIsOfferedAfterAnAppIsPickedOrWhileOn() = runTest {

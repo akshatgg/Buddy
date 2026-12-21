@@ -102,7 +102,7 @@ class PhoneInstinctApps(private val context: Context) : InstinctApps {
  */
 class ServiceInstinctScreen(
     private val context: Context,
-    isName: (String) -> Boolean = { InstinctMatch.isName(it) },
+    isName: (String, String) -> Boolean = { title, app -> InstinctMatch.isNameIn(title, app, null) },
 ) : InstinctScreen {
     init {
         LookService.instinctNames = isName

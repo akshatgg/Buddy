@@ -126,6 +126,7 @@ object InstinctWords {
     // What the sender says when it could not send by itself (InstinctSender): `label` is the app's name, as the person knows it.
     const val NO_TELEGRAM = "Telegram isn't on this phone."
     const val NO_MESSAGES = "I can't find your messages app."
+    const val NO_SIGNAL = "I can't send to Signal. Pick Messages or Telegram in Settings → Instinct."
     const val NO_TELEGRAM_NAME = "Add Instinct's Telegram username in Settings → Instinct."
     const val NOT_PICKED = "It's ready in Messages: press Send. Pick Instinct's app in Settings → Instinct, and I'll send for you next time."
     const val OTHER_CHAT = "That opened another chat, so I didn't send it."

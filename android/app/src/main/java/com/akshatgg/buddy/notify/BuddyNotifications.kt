@@ -3,13 +3,17 @@ package com.akshatgg.buddy.notify
 import android.app.Notification
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.akshatgg.buddy.AppGraph
 import com.akshatgg.buddy.instinct.InstinctFeed
+import com.akshatgg.buddy.instinct.InstinctMatch
 import com.akshatgg.buddy.instinct.InstinctPost
 import com.akshatgg.buddy.instinct.ReplyHandle
+import com.akshatgg.buddy.instinct.actionIntentsOf
+import com.akshatgg.buddy.instinct.headOf
 import com.akshatgg.buddy.instinct.postOf
 import com.akshatgg.buddy.instinct.replyOf
 
@@ -47,7 +51,10 @@ class BuddyNotifications : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         keep(sbn)
-        tellInstinct { f -> instinctOf(sbn, f)?.let { (post, reply) -> f.posted(post, reply) } }
+        tellInstinct { f ->
+            val found = instinctOf(sbn, f)
+            if (found != null) f.posted(found.first, found.second) else passed(sbn, f)
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
@@ -66,14 +73,23 @@ class BuddyNotifications : NotificationListenerService() {
     }
 
     /**
-     * Instinct's conversation in `sbn` with its reply action, or null for any other chat (Buddy's own included): the hub's
-     * matcher is asked before the reply is looked at, and nothing of another chat is passed on.
+     * Instinct's conversation in `sbn` with its reply action, or null for any other chat (Buddy's own included). The hub's
+     * matcher is asked on the notification's app, title, group flag and senders alone: its messages are read only when it
+     * said yes, and for any other chat nothing that was said is parsed.
      */
     private fun instinctOf(sbn: StatusBarNotification, f: InstinctFeed): Pair<InstinctPost, ReplyHandle?>? {
         if (sbn.packageName == packageName) return null
-        val post = postOf(sbn, labelOf(sbn.packageName)) ?: return null
-        if (!f.isInstinct(post)) return null
+        val smsApp = sbn.packageName in InstinctMatch.SMS_APPS || sbn.packageName == Telephony.Sms.getDefaultSmsPackage(this)
+        val head = headOf(sbn, labelOf(sbn.packageName), withPeople = smsApp) ?: return null
+        if (!f.isInstinct(head)) return null
+        val post = postOf(sbn, head) ?: return null
         return post to replyOf(this, sbn)
+    }
+
+    /** Another chat's notification: only its app and its actions' PendingIntents are looked at (tokens, no text). */
+    private fun passed(sbn: StatusBarNotification, f: InstinctFeed) {
+        if (sbn.packageName == packageName) return
+        f.passed(sbn.packageName, sbn.key) { actionIntentsOf(sbn) }
     }
 
     /**

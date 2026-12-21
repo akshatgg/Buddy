@@ -13,7 +13,7 @@ class InstinctChatScreenTest {
     /** A view of a chat screen: identity is the node's own (two views with the same words are two views). */
     class Node(
         val id: String = "", val text: String? = null, val desc: String? = null, val hint: Boolean = false,
-        val editable: Boolean = false, val clickable: Boolean = false, val enabled: Boolean = true,
+        val editable: Boolean = false, val clickable: Boolean = false, val enabled: Boolean = true, val scroll: Boolean = false,
         kids: List<Node> = emptyList(),
     ) {
         val kids: List<Node> = kids
@@ -22,11 +22,11 @@ class InstinctChatScreenTest {
     }
 
     private fun all(n: Node): List<Node> = listOf(n) + n.kids.flatMap(::all)
-    private fun screen(isName: (String) -> Boolean = { InstinctMatch.isName(it) }) = InstinctChatScreen<Node>(
+    private fun screen(isName: (String, String) -> Boolean = { title, app -> InstinctMatch.isNameIn(title, app, null) }) = InstinctChatScreen<Node>(
         byId = { root, id -> all(root).filter { it.id == id } },
         text = { it.text }, describe = { it.desc }, kids = { it.kids }, parent = { it.parent },
         idOf = { it.id.ifEmpty { null } }, hint = { it.hint },
-        editable = { it.editable }, clickable = { it.clickable }, enabled = { it.enabled }, isName = isName,
+        editable = { it.editable }, clickable = { it.clickable }, enabled = { it.enabled }, scrollable = { it.scroll }, isName = isName,
     )
     private val screen = screen()
 
@@ -51,9 +51,10 @@ class InstinctChatScreenTest {
     }
 
     @Test fun aNumberTitleIsInstinctsChat() {
-        for (title in listOf("+1 (628) 304-8827", "+16283048827", "628-304-8827")) {
+        for (title in listOf("+1 (628) 304-8827", "+16283048827", "1 628-304-8827", "16283048827")) {
             assertEquals(title, InstinctChat(true, text), screen.chat(googleMessages(title = title), gm))
         }
+        assertFalse("the ten digits alone are not enough", screen.chat(googleMessages(title = "628-304-8827"), gm)!!.isInstinct)
     }
 
     @Test fun samsungMessagesByItsIds() {
@@ -81,15 +82,71 @@ class InstinctChatScreenTest {
         // Telegram's own name for the chat, saved in Settings
         val named = Node(kids = listOf(Node(text = "Instinct Assistant"), Node(text = text, editable = true), send))
         assertFalse(screen.chat(named, tg)!!.isInstinct)
-        assertTrue(screen(isName = { InstinctMatch.isName(it, "Instinct Assistant") }).chat(named, tg)!!.isInstinct)
+        assertTrue(screen(isName = { title, app -> InstinctMatch.isNameIn(title, app, "Instinct Assistant") }).chat(named, tg)!!.isInstinct)
     }
 
     @Test fun theTitleWithAStatusAfterACommaCounts() {
         val root = Node(kids = listOf(Node(desc = "Instinct, bot"), Node(text = text, editable = true)))
         assertEquals(InstinctChat(true, text), screen.chat(root, tg))
+        // only a description is split at the comma: a text is a name or a message, and is read whole
         val oneNode = Node(kids = listOf(Node(text = "Instinct, last seen recently"), Node(text = text, editable = true)))
-        assertTrue(screen.chat(oneNode, tg)!!.isInstinct)
+        assertFalse(screen.chat(oneNode, tg)!!.isInstinct)
         assertFalse(screen.chat(Node(kids = listOf(Node(desc = "Rahul, bot"), Node(text = text, editable = true))), tg)!!.isInstinct)
+    }
+
+    @Test fun aFriendsChatWithBubblesNamingInstinctIsNotInstinctsAndNothingIsPressed() {
+        val send = Node("$gm:id/send_message_button_icon", desc = "Send", clickable = true)
+        val bubbles = listOf(Node(text = "Instinct, can you call me?"), Node(text = "628-304-8827"), Node(desc = "Instinct, bot"), Node(text = "+16283048827"))
+        // the app's own title view is found: only it decides, wherever the bubbles are
+        val byIds = Node(kids = listOf(
+            Node("$gm:id/conversation_title", text = "Rahul"),
+            Node(scroll = true, kids = bubbles),
+            Node("$gm:id/compose_message_text", text = text, editable = true), send,
+        ))
+        assertEquals(InstinctChat(false, text), screen.chat(byIds, gm))
+        assertNull(screen.sendButtonFor(byIds, gm, text))
+        val unscrolled = Node(kids = listOf(
+            Node("$gm:id/conversation_title", text = "Rahul"), Node(kids = bubbles),
+            Node("$gm:id/compose_message_text", text = text, editable = true), send,
+        ))
+        assertEquals("a title view that is found is the only one asked", InstinctChat(false, text), screen.chat(unscrolled, gm))
+        assertNull(screen.sendButtonFor(unscrolled, gm, text))
+        // an app with no title id (Telegram): its messages are in a list, which is not read for the title
+        val tgSend = Node(desc = "Send", clickable = true)
+        val noIds = Node(kids = listOf(Node(text = "Rahul"), Node(scroll = true, kids = bubbles), Node(text = text, editable = true), tgSend))
+        assertEquals(InstinctChat(false, text), screen.chat(noIds, tg))
+        assertNull(screen.sendButtonFor(noIds, tg, text))
+        // the same chat with Instinct's title in the toolbar, before the list, is Instinct's
+        val real = Node(kids = listOf(Node(kids = listOf(Node(text = "Instinct"))), Node(scroll = true, kids = bubbles), Node(text = text, editable = true), tgSend))
+        assertSame(tgSend, screen.sendButtonFor(real, tg, text))
+    }
+
+    @Test fun theTitleViewIdIsTheOnlyOneAskedEvenWhenAnotherViewSaysInstinct() {
+        val root = Node(kids = listOf(
+            Node("$gm:id/conversation_title", text = "Rahul"),
+            Node("$gm:id/toolbar_title", text = "Instinct"),
+            Node("$gm:id/compose_message_text", text = text, editable = true),
+        ))
+        // either of the app's title views naming Instinct is the app saying so; a view that is not a title view never is
+        assertTrue(screen.chat(root, gm)!!.isInstinct)
+        val plain = Node(kids = listOf(Node("$gm:id/conversation_title", text = "Rahul"), Node(text = "Instinct"), Node("$gm:id/compose_message_text", text = text, editable = true)))
+        assertFalse(screen.chat(plain, gm)!!.isInstinct)
+    }
+
+    @Test fun sendByItsWordsIsTheOneAfterTheBox() {
+        val before = Node(desc = "Send", clickable = true) // a "Send" above the box (a suggestion, a banner)
+        val after = Node(desc = "Send", clickable = true)
+        val root = Node(kids = listOf(Node(text = "Instinct"), before, Node(text = text, editable = true), after))
+        assertSame(after, screen.sendButtonFor(root, tg, text))
+        val onlyBefore = Node(kids = listOf(Node(text = "Instinct"), before, Node(text = text, editable = true)))
+        assertSame("with none after, the first on the screen", before, screen.sendButtonFor(onlyBefore, tg, text))
+    }
+
+    @Test fun telegramsSavedNameCountsOnlyInTelegramsOwnApp() {
+        val named = { title: String, app: String -> InstinctMatch.isNameIn(title, app, "Instinct_Bot") }
+        assertTrue(named("Instinct_Bot", tg))
+        assertFalse("not in the SMS app", named("Instinct_Bot", gm))
+        assertTrue(named("Instinct", gm))
     }
 
     @Test fun aNameOnlyAfterTheBoxDoesNotMakeItInstinctsChat() {

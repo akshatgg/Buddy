@@ -53,7 +53,8 @@ interface InstinctAsking {
 /**
  * The one Instinct of the process (AppGraph.instinct). It holds, in memory only: the watch (from a request until ten minutes
  * after Instinct's last message), whether Instinct is at work, the last few lines, the chats that show them, and Instinct's
- * notification's reply action while that notification is in the shade. It takes Instinct's conversation from
+ * notification's reply action while that notification is in the shade (used only when the person picked an app and the reply
+ * is that app's; in Telegram only the conversation learned to be Instinct's). It takes Instinct's conversation from
  * BuddyNotifications (InstinctFeed) and sends through InstinctSender. Everything here runs on the main thread, where the
  * listener's own callbacks run; `scope` is Main. A message is shown only while the watch is on and Buddy is on: what came
  * before or outside it is taken and never shown later.
@@ -85,6 +86,9 @@ class InstinctHub(
     private var since = 0L
     private var watch: Job? = null
     private var held: ReplyHandle? = null
+    private var ownApp: String? = null // the package Instinct's own app was last seen posting from (matched by its label)
+    private var learnedTelegram: Pair<String, String>? = null // the Telegram name saved, and the conversation learned to be Instinct's
+    private var learning = false // a send was made by opening Telegram's chat: the first matching notification of the watch is that chat
     private var lastAsked = ""
     private var sending: String? = null // the text being sent now: its echo may come before the send returns
     private var epoch = 0 // up by one at every stop(): a send that was under way when it happened leaves nothing behind
@@ -102,11 +106,39 @@ class InstinctHub(
 
     private fun telegramName(): String? = telegramUsername(settings.instinctTelegram)
 
-    /** Whether a chat's title is Instinct's (its name, its number, or the Telegram name saved in Settings). */
-    fun isName(title: String): Boolean = InstinctMatch.isName(title, telegramName())
+    /** Whether a chat's title on screen in `app` is Instinct's (its name or number, and the Telegram name saved in Settings only in Telegram's app). */
+    fun isName(title: String, app: String): Boolean = InstinctMatch.isNameIn(title, app, telegramName())
+
+    private fun smsApps(): Set<String> = InstinctMatch.SMS_APPS + listOfNotNull(defaultSms())
 
     override fun isInstinct(post: InstinctPost): Boolean =
-        InstinctMatch.isInstinct(post, InstinctMatch.APPS + listOfNotNull(defaultSms()), telegramName())
+        InstinctMatch.isInstinct(post, smsApps(), telegramName(), watching)
+
+    /**
+     * Whether a held reply may be used: the person picked an app, the reply is that app's, and in Telegram it is the conversation
+     * Buddy learned is Instinct's (a name alone is not Instinct there). Never a reply of another app.
+     */
+    private fun usable(reply: ReplyHandle?): Boolean {
+        if (reply == null) return false
+        val app = InstinctApp.of(settings.instinctApp) ?: return false
+        if (!app.owns(reply.app, defaultSms())) return false
+        return when (app) {
+            InstinctApp.TELEGRAM -> {
+                val name = telegramName()
+                val learned = learnedTelegram
+                name != null && learned != null && learned.first == name && reply.conversation.isNotEmpty() && reply.conversation == learned.second
+            }
+            InstinctApp.APP -> reply.app == ownApp
+            else -> true
+        }
+    }
+
+    private fun refreshReady() {
+        isReady.value = usable(held)
+    }
+
+    /** Whether a reply that can be used is held now (Settings: "Connected"), as the settings stand at this moment. */
+    fun readyNow(): Boolean = usable(held)
 
     // ---- asking ----
 
@@ -116,7 +148,7 @@ class InstinctHub(
         watch() // before the send: a fast "On it" is never missed
         asker = from
         aloud = spoken
-        val reply = held
+        val reply = held?.takeIf(::usable)
         sending = text
         val result = try {
             sender.send(text, reply, aside)
@@ -131,20 +163,31 @@ class InstinctHub(
         if (mine != epoch) return afterStop(result) // Buddy was turned off during the send: nothing is recorded, watched or worked on
         return when (result) {
             is InstinctSent.Done -> {
+                learnTelegram(opened = !result.quiet)
                 sent(text)
                 InstinctAsked.Sent(result.quiet, reading = notifsOn())
             }
             InstinctSent.Unsure -> {
+                learnTelegram(opened = true)
                 sent(text)
                 InstinctAsked.Unsure
             }
             // The person may press Send: the watch stays on, and Instinct is at work only once their message is found.
-            is InstinctSent.Ready -> InstinctAsked.Ready(result.line, result.code)
+            // With the screen checked (no code), the chat on it was Instinct's, so it is the one a notification may be learned from.
+            is InstinctSent.Ready -> {
+                learnTelegram(opened = result.code == null)
+                InstinctAsked.Ready(result.line, result.code)
+            }
             is InstinctSent.Failed -> {
                 if (first) endWatch()
                 InstinctAsked.Failed(result.line, result.code)
             }
         }
+    }
+
+    /** A send that opened Telegram's chat (its link, the screen checked): the first matching Telegram notification of this watch tells which conversation it is. */
+    private fun learnTelegram(opened: Boolean) {
+        if (opened && InstinctApp.of(settings.instinctApp) == InstinctApp.TELEGRAM && learnedTelegram?.first != telegramName()) learning = true
     }
 
     /** What the chat is told of a send that finished after stop(): the same words, with no watch, line or working left behind. */
@@ -196,7 +239,11 @@ class InstinctHub(
 
     override fun posted(post: InstinctPost, reply: ReplyHandle?) {
         if (!isInstinct(post)) return // nothing of another chat is touched
-        if (reply != null) keep(reply)
+        noteOwnApp(post)
+        if (settings.buddyOn) {
+            learn(post)
+            if (reply != null) keep(reply)
+        }
         val given = inbox.take(post, give = watching && settings.buddyOn, since = since)
         for (m in given) if (m.mine) fromTheShade(m.text) else fromInstinct(m.text)
     }
@@ -205,13 +252,22 @@ class InstinctHub(
         held?.takeIf { it.key == key }?.let(::drop)
     }
 
+    override fun passed(pkg: String, key: String, intents: () -> List<Any>) {
+        val reply = held ?: return
+        if (reply.app != pkg || reply.key == key) return
+        val mine = reply.intent ?: return
+        // Another conversation of the same app carries the very same action: the app shares one reply between chats, so this one is no longer only Instinct's.
+        if (intents().any { it == mine }) drop(reply)
+    }
+
     override fun connected(posts: List<Pair<InstinctPost, ReplyHandle?>>) {
         held = null
         isReady.value = false
         for ((post, reply) in posts) {
             if (!isInstinct(post)) continue
+            noteOwnApp(post)
             inbox.take(post, give = false, since = 0) // what is in the shade now is history
-            if (reply != null) keep(reply)
+            if (reply != null && settings.buddyOn) keep(reply)
         }
     }
 
@@ -220,26 +276,30 @@ class InstinctHub(
         isReady.value = false
     }
 
-    /** The reply of the picked app, else the newest: kept when it is from the picked app, or none held is. */
+    /** The first matching Telegram notification after a send that opened its chat gives that conversation's identity (memory only). */
+    private fun learn(post: InstinctPost) {
+        if (post.pkg in InstinctMatch.TELEGRAM_APPS && learning && watching && post.conversation.isNotEmpty()) {
+            val name = telegramName() ?: return
+            learnedTelegram = name to post.conversation
+            learning = false
+        }
+    }
+
+    private fun noteOwnApp(post: InstinctPost) {
+        if (post.label.trim().equals(InstinctMatch.OWN_APP_LABEL, ignoreCase = true)) ownApp = post.pkg
+    }
+
+    /** A reply is held when it is the first, or it can be used, or the one held cannot be. */
     private fun keep(reply: ReplyHandle) {
         val now = held
-        if (now == null || isPicked(reply.app) || !isPicked(now.app)) {
-            held = reply
-            isReady.value = true
-        }
+        if (now == null || usable(reply) || !usable(now)) held = reply
+        refreshReady()
     }
 
     private fun drop(reply: ReplyHandle) {
         if (held !== reply) return
         held = null
         isReady.value = false
-    }
-
-    private fun isPicked(pkg: String): Boolean = when (InstinctApp.of(settings.instinctApp)) {
-        InstinctApp.MESSAGES -> pkg == defaultSms() || pkg in InstinctMatch.APPS - InstinctMatch.TELEGRAM_APPS - InstinctMatch.SIGNAL_APP
-        InstinctApp.TELEGRAM -> pkg in InstinctMatch.TELEGRAM_APPS
-        InstinctApp.SIGNAL -> pkg == InstinctMatch.SIGNAL_APP
-        InstinctApp.APP, null -> false
     }
 
     /** A message of the person's, found in Instinct's chat: Buddy's own send echoed (skipped), or their reply from the shade. */
@@ -305,6 +365,7 @@ class InstinctHub(
         watch = null
         watching = false
         asker = null
+        learning = false
         setWorking(false)
     }
 
@@ -317,6 +378,9 @@ class InstinctHub(
         held = null
         isReady.value = false
         lastAsked = ""
+        learning = false
+        learnedTelegram = null
+        ownApp = null
     }
 
     companion object {

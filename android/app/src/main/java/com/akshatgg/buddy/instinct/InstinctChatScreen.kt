@@ -60,14 +60,19 @@ class InstinctChatScreen<N : Any>(
     private val editable: (N) -> Boolean,
     private val clickable: (N) -> Boolean,
     private val enabled: (N) -> Boolean,
-    private val isName: (String) -> Boolean,
+    /** A scrolling container or a list: the chat's messages are in one, and what they say never names whose chat it is. */
+    private val scrollable: (N) -> Boolean,
+    /** Whether a title is Instinct's in this app (the title, then the app's package). */
+    private val isName: (String, String) -> Boolean,
 ) {
     /** The chat on screen in `app`: whether it is Instinct's, and its box; null when there is no box to read. */
     fun chat(root: N, app: String): InstinctChat? {
         val ids = CHAT_IDS[app] ?: NO_IDS
         val box = ids.box.firstNotNullOfOrNull { byId(root, "$app:id/$it").firstOrNull() } ?: find(root) { editable(it) } ?: return null
         val inBox = if (hint(box)) "" else text(box).orEmpty()
-        val titled = ids.title.any { id -> byId(root, "$app:id/$id").any(::names) } || namedBefore(root, box)
+        // The app's own title view decides whose chat it is, when it is found; only an app with none is read by what is before the box.
+        val titles = ids.title.flatMap { id -> byId(root, "$app:id/$id") }
+        val titled = if (titles.isNotEmpty()) titles.any { names(it, app) } else namedBefore(root, box, app)
         return InstinctChat(titled, inBox)
     }
 
@@ -78,25 +83,44 @@ class InstinctChatScreen<N : Any>(
     fun sendButton(root: N, app: String): N? {
         val ids = CHAT_IDS[app] ?: NO_IDS
         ids.send.firstNotNullOfOrNull { id -> byId(root, "$app:id/$id").firstOrNull() }?.let { return pressable(it) }
-        val worded = find(root) { n ->
-            !editable(n) && !ofAnotherApp(n, app) && listOfNotNull(describe(n), text(n)).any { SEND_WORDS.matches(it.trim()) }
-        } ?: return null
-        return pressable(worded)
+        // Send by its words: the one after the box in the screen's order (Send is beside the box), else the first on the screen.
+        val worded = ArrayList<N>()
+        var boxAt = -1
+        var count = 0
+        fun walk(n: N, depth: Int) {
+            if (++count > MAX_NODES) return
+            if (boxAt < 0 && editable(n)) boxAt = worded.size
+            else if (!editable(n) && !ofAnotherApp(n, app) && listOfNotNull(describe(n), text(n)).any { SEND_WORDS.matches(it.trim()) }) worded += n
+            if (depth > MAX_DEPTH) return
+            for (k in kids(n)) walk(k, depth + 1)
+        }
+        walk(root, 0)
+        val pick = if (boxAt >= 0 && boxAt < worded.size) worded[boxAt] else worded.firstOrNull()
+        return pick?.let(::pressable)
     }
 
-    /** A node's words name Instinct: its text, its description, or the description's part before a comma ("Instinct, bot"). */
-    private fun names(n: N): Boolean = listOfNotNull(text(n), describe(n)).any { s ->
-        val t = s.trim()
-        t.isNotEmpty() && (isName(t) || isName(t.substringBefore(',').trim()))
+    /**
+     * A node's words name Instinct: its text, or its description, or only for the description the part before a comma
+     * ("Instinct, bot"): a text is a message or a name and is never split.
+     */
+    private fun names(n: N, app: String): Boolean {
+        val words = text(n)?.trim().orEmpty()
+        if (words.isNotEmpty() && isName(words, app)) return true
+        val about = describe(n)?.trim().orEmpty()
+        return about.isNotEmpty() && (isName(about, app) || isName(about.substringBefore(',').trim(), app))
     }
 
-    /** Whether a line before `box` in the screen's order names Instinct (the title, where the app gives it no id). */
-    private fun namedBefore(root: N, box: N): Boolean {
+    /**
+     * Whether a line before `box` in the screen's order names Instinct (the title, where the app gives it no id). Only outside
+     * the scrolling containers and lists, where the messages are: a message that says "Instinct" or shows its number is not the title.
+     */
+    private fun namedBefore(root: N, box: N, app: String): Boolean {
         var count = 0
         var found = false
         fun walk(n: N, depth: Int): Boolean { // true: stop (the box is reached, or too much was read)
             if (n == box || ++count > MAX_NODES || depth > MAX_DEPTH) return true
-            if (names(n)) {
+            if (scrollable(n)) return false // its messages are not read, and the title is not in it
+            if (names(n, app)) {
                 found = true
                 return true
             }

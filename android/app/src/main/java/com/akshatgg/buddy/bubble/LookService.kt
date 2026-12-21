@@ -282,7 +282,8 @@ class LookService : AccessibilityService() {
         kids = { n -> (0 until n.childCount).mapNotNull { n.getChild(it) } }, parent = { it.parent },
         idOf = { it.viewIdResourceName }, hint = { it.isShowingHintText },
         editable = { it.isEditable && !it.isPassword }, clickable = { it.isClickable }, enabled = { it.isEnabled },
-        isName = { instinctNames(it) },
+        scrollable = { it.isScrollable || it.className?.toString()?.let { c -> c.endsWith("RecyclerView") || c.endsWith("ListView") || c.endsWith("ScrollView") } == true },
+        isName = { title, app -> instinctNames(title, app) },
     )
 
     /** The open chat of messaging app `app` (is it Instinct's, and what its box holds), or null with no box on screen. Off the main thread. */
@@ -506,9 +507,9 @@ class LookService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED,
         )
 
-        /** How a chat's title is known as Instinct's: the hub's (ServiceInstinctScreen sets it), else its name and number alone. */
+        /** How a chat's title in an app is known as Instinct's: the hub's (ServiceInstinctScreen sets it), else its name and number alone. */
         @Volatile
-        var instinctNames: (String) -> Boolean = { InstinctMatch.isName(it) }
+        var instinctNames: (String, String) -> Boolean = { title, app -> InstinctMatch.isNameIn(title, app, null) }
 
         /** The service while Android has it running; null when it is off. */
         @Volatile

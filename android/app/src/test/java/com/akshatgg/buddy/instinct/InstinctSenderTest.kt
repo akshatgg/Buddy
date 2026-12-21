@@ -51,9 +51,10 @@ class InstinctSenderTest {
         override suspend fun leave() { leaves++; log += "home" }
     }
 
-    private class FakeReply(val result: Boolean = true, val throws: RuntimeException? = null) : ReplyHandle {
+    private class FakeReply(
+        val result: Boolean = true, val throws: RuntimeException? = null, override val app: String = "com.google.android.apps.messaging",
+    ) : ReplyHandle {
         override val key = "0|com.google.android.apps.messaging|1"
-        override val app = "com.google.android.apps.messaging"
         val sent = mutableListOf<String>()
         override fun send(text: String): Boolean {
             throws?.let { throw it }
@@ -185,21 +186,55 @@ class InstinctSenderTest {
         assertEquals(1, screen.leaves)
     }
 
-    @Test fun signalAndInstinctsAppSayHowWithTheSettingsCode() = runTest {
-        for (app in listOf(InstinctApp.SIGNAL, InstinctApp.APP)) {
-            choice = InstinctChoice(app, "")
-            val apps = FakeApps()
-            assertEquals(
-                InstinctSent.Failed("Open your Instinct chat in ${app.label} and send it one message. Once it answers, I can send through its notification.", "instinct_setup"),
-                sender(apps).go(),
-            )
-            assertTrue(apps.opened.isEmpty() && aside.isEmpty())
-        }
+    @Test fun instinctsAppSaysHowWithTheSettingsCode() = runTest {
+        choice = InstinctChoice(InstinctApp.APP, "")
+        val apps = FakeApps()
+        assertEquals(
+            InstinctSent.Failed("Open your Instinct chat in Instinct and send it one message. Once it answers, I can send through its notification.", "instinct_setup"),
+            sender(apps).go(),
+        )
+        assertTrue(apps.opened.isEmpty() && aside.isEmpty())
     }
 
-    @Test fun signalAndInstinctsAppStillSendThroughAHeldReply() = runTest {
+    @Test fun signalIsNeverSentToNotEvenThroughAHeldReply() = runTest {
         choice = InstinctChoice(InstinctApp.SIGNAL, "")
-        assertEquals(InstinctSent.Done(quiet = true), sender(FakeApps()).go(FakeReply()))
+        val apps = FakeApps()
+        val reply = FakeReply(app = "org.thoughtcrime.securesms")
+        assertEquals(InstinctSent.Failed("I can't send to Signal. Pick Messages or Telegram in Settings → Instinct.", "instinct_setup"), sender(apps).go(reply))
+        assertTrue(reply.sent.isEmpty() && apps.opened.isEmpty() && aside.isEmpty())
+    }
+
+    @Test fun instinctsAppSendsThroughItsHeldReply() = runTest {
+        choice = InstinctChoice(InstinctApp.APP, "")
+        assertEquals(InstinctSent.Done(quiet = true), sender(FakeApps()).go(FakeReply(app = "com.instinct.app")))
+    }
+
+    @Test fun aHeldReplyIsUsedOnlyWhenAnAppIsPickedAndTheReplyIsThatApps() = runTest {
+        val reply = FakeReply() // Google Messages'
+        // no app picked: a held reply is not used (the chat opens, with the text in the box for the person to send)
+        choice = InstinctChoice(null, "")
+        val apps = FakeApps()
+        assertEquals(InstinctSent.Ready(InstinctWords.NOT_PICKED, "instinct_setup"), sender(apps).go(reply))
+        assertTrue(reply.sent.isEmpty())
+        assertEquals(listOf("sms com.google.android.apps.messaging: $text"), apps.opened)
+        // Telegram picked, Messages' reply held: not used
+        choice = InstinctChoice(InstinctApp.TELEGRAM, "instinct_bot")
+        val tgApps = FakeApps()
+        sender(tgApps).go(reply)
+        assertTrue(reply.sent.isEmpty())
+        assertEquals(listOf("tg org.telegram.messenger @instinct_bot: $text"), tgApps.opened)
+        // Messages picked, Telegram's reply held: not used
+        choice = InstinctChoice(InstinctApp.MESSAGES, "")
+        val tgReply = FakeReply(app = "org.telegram.messenger")
+        sender(FakeApps()).go(tgReply)
+        assertTrue(tgReply.sent.isEmpty())
+        // the picked app's own reply is used; so is the default SMS app's, whatever its package
+        assertEquals(InstinctSent.Done(quiet = true), sender(FakeApps()).go(reply))
+        val oem = FakeReply(app = "com.oem.sms")
+        assertEquals(InstinctSent.Done(quiet = true), sender(FakeApps(sms = "com.oem.sms")).go(oem))
+        val other = FakeReply(app = "com.oem.sms")
+        sender(FakeApps(sms = "com.google.android.apps.messaging")).go(other)
+        assertTrue("an app that is not the SMS app is not Messages", other.sent.isEmpty())
     }
 
     @Test fun noMessagesAppFails() = runTest {

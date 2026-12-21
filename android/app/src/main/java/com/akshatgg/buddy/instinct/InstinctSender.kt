@@ -10,6 +10,18 @@ import kotlinx.coroutines.withContext
 enum class InstinctApp(val id: String, val label: String) {
     MESSAGES("messages", "Messages"), TELEGRAM("telegram", "Telegram"), SIGNAL("signal", "Signal"), APP("app", "Instinct");
 
+    /**
+     * Whether a held reply of app `pkg` is the picked app's, so that sending through it is sending where the person chose:
+     * Messages' own apps and the default SMS app, or Telegram's. Signal has no sending. Instinct's own app has no package
+     * Buddy knows ahead (the hub hands over only the reply of a post it matched by that app's label).
+     */
+    fun owns(pkg: String, defaultSms: String?): Boolean = when (this) {
+        MESSAGES -> pkg == defaultSms || pkg in InstinctMatch.SMS_APPS
+        TELEGRAM -> pkg in InstinctMatch.TELEGRAM_APPS
+        SIGNAL -> false
+        APP -> true
+    }
+
     companion object {
         fun of(id: String?): InstinctApp? = entries.firstOrNull { it.id == id }
     }
@@ -70,12 +82,14 @@ private const val SETUP = "instinct_setup"
 
 /**
  * Sending to Instinct, three ways in order, each used only when the one before cannot be.
- *  1. Instinct's notification's reply action, while that notification is still in the shade: nothing on screen moves.
+ *  1. Instinct's notification's reply action, while that notification is still in the shade: nothing on screen moves. Only when
+ *     the person has picked an app in Settings and the reply is that app's (a reply of another app is never used).
  *  2. Its chat, opened with the text in the box (the SMS app, or Telegram). Only when the person has picked their app
  *     in Settings (so a paid SMS is never their surprise) and Accessibility is on, Buddy waits until the chat is
  *     Instinct's with exactly the text in its box, presses Send once, sees the box let go of the text, and goes Home.
  *     Else the text waits in the box for the person to press Send.
- *  3. A line saying what to do (Signal and Instinct's own app have no link to open a chat with text).
+ *  3. A line saying what to do (Instinct's own app has no link to open a chat with text; Signal is never sent to: there is no
+ *     way to open a given chat there, and a name can be copied).
  * Send is never pressed twice, and nothing is pressed when anything on screen is not as it should be.
  */
 class InstinctSender(
@@ -85,8 +99,9 @@ class InstinctSender(
     private val wait: suspend (Long) -> Unit = { delay(it) },
 ) : InstinctSending {
     override suspend fun send(text: String, reply: ReplyHandle?, aside: suspend () -> Unit): InstinctSent {
-        if (reply != null && quietly(reply, text)) return InstinctSent.Done(quiet = true)
         val picked = choice()
+        if (picked.app == InstinctApp.SIGNAL) return InstinctSent.Failed(InstinctWords.NO_SIGNAL, SETUP)
+        if (reply != null && picked.app?.owns(reply.app, apps.defaultSms()) == true && quietly(reply, text)) return InstinctSent.Done(quiet = true)
         val label = (picked.app ?: InstinctApp.MESSAGES).label
         val pkg: String
         val open: () -> Unit

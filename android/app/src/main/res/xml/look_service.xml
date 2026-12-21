@@ -14,8 +14,8 @@
      only the kind, the app and the time, in memory; never what they say (to tell its own taps from the person's, a click's control name is compared at once with what Buddy itself pressed, and how many letters a typing changed is counted; neither is kept, and typed text is never read). Nothing is read or done unless Buddy's own code asks.
      flagRetrieveInteractiveWindows: the box is in the app under Buddy's panel, which is not the active window while the
      panel is open; and the agent reads more than one window. Nothing is spoken or shown by Android for it.
-     flagReportViewIds: Buddy finds WhatsApp's chat name and Send by their ids (message/WhatsAppScreen.kt), and tells
-     one thing on the screen from another by it.
+     flagReportViewIds: Buddy finds WhatsApp's chat name and Send by their ids (message/WhatsAppScreen.kt) and the
+     Instinct chat's Send (instinct/InstinctChatScreen.kt), and tells one thing on the screen from another by it.
      isAccessibilityTool stays false: Buddy is not an accessibility tool for people with a disability, and saying so
      would be untrue. It is installed from GitHub (never Play, which allows this service only for accessibility tools);
      from Android 13 the person must allow restricted settings for it once, in Buddy's App info (the welcome steps say how).

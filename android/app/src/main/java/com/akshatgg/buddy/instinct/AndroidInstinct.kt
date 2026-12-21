@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Telephony
+import com.akshatgg.buddy.bubble.LookService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The phone's side of InstinctApps: opens Instinct's chat in the SMS app, or in Telegram, with the text in the box. It
@@ -67,5 +70,27 @@ class PhoneInstinctApps(private val context: Context) : InstinctApps {
             }
             return out.toString()
         }
+    }
+}
+
+/**
+ * The chat on screen through Buddy's Accessibility service (LookService), read off the main thread. `isName` is how a
+ * chat's title is known as Instinct's (the hub's, which also knows the Telegram name the person saved); LookService
+ * uses it from the moment this is made.
+ */
+class ServiceInstinctScreen(
+    private val context: Context,
+    isName: (String) -> Boolean = { InstinctMatch.isName(it) },
+) : InstinctScreen {
+    init {
+        LookService.instinctNames = isName
+    }
+
+    override fun on() = LookService.isEnabled(context) && LookService.running != null
+    override suspend fun chat(app: String) = withContext(Dispatchers.Default) { LookService.running?.instinctChat(app) }
+    override suspend fun pressSend(app: String, text: String) =
+        withContext(Dispatchers.Default) { LookService.running?.pressInstinctSend(app, text) == true }
+    override suspend fun leave() {
+        withContext(Dispatchers.Default) { LookService.running?.leaveApp() }
     }
 }

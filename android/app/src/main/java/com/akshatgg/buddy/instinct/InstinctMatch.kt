@@ -10,7 +10,7 @@ data class PostMessage(val text: String, val at: Long, val mine: Boolean)
  * A messaging notification, read: its key, app, app's label, conversation title, group or not, the senders' uris, its messages
  * (oldest first; none until it is known to be Instinct's), which conversation it is (`conversation`: the notification's
  * shortcut id, else its tag and id), and whether the app posted it as a MessagingStyle (`styled`: only then is "not a group"
- * known for Telegram and Signal).
+ * known for Telegram).
  */
 data class InstinctPost(
     val key: String,
@@ -29,20 +29,19 @@ data class InstinctPost(
  * uris alone, before any of its messages is read: no other chat is read for this.
  *
  * How much a title is trusted depends on the app. In an SMS or RCS app the chat is the contact the person saved or its
- * number, and that is trusted. In Telegram and Signal anyone can be named "Instinct", so a name alone is never taken as
- * Instinct: it is read as Instinct's only while Buddy has a request out (a watch), and Telegram also needs the username
- * saved in Settings.
+ * number, and that is trusted. In Telegram anyone can be named "Instinct", so a name alone is never taken as
+ * Instinct: it is read as Instinct's only while Buddy has a request out (a watch), and it also needs the username
+ * saved in Settings. Signal is not read at all.
  */
 object InstinctMatch {
     /** The SMS and RCS apps whose notifications may be Instinct's chat (the default SMS app is added at run time). */
     val SMS_APPS: Set<String> = setOf("com.google.android.apps.messaging", "com.samsung.android.messaging")
 
-    /** Telegram's two apps, and Signal. */
+    /** Telegram's two apps. */
     val TELEGRAM_APPS: Set<String> = setOf("org.telegram.messenger", "org.telegram.messenger.web")
-    const val SIGNAL_APP = "org.thoughtcrime.securesms"
 
-    /** Every app Instinct's chat may be read in. */
-    val APPS: Set<String> = SMS_APPS + TELEGRAM_APPS + SIGNAL_APP
+    /** Every app Instinct's chat may be read in (Signal is not one). */
+    val APPS: Set<String> = SMS_APPS + TELEGRAM_APPS
 
     /** What Instinct's own app is called on the phone. */
     const val OWN_APP_LABEL = "Instinct"
@@ -98,15 +97,13 @@ object InstinctMatch {
      * Whether `post` is Instinct's chat: never a group; true for Instinct's own app (by its label, whatever its package); in an
      * SMS app (`smsApps`), when the title is Instinct's name or number or a sender's uri is its number, whether or not the
      * app posted a MessagingStyle; in Telegram, only during a watch, with `telegramName` saved, when the post is a
-     * MessagingStyle one that is not a group and its title is Instinct's name or `telegramName`; in Signal, only during a
-     * watch, the same with the name alone.
+     * MessagingStyle one that is not a group and its title is Instinct's name or `telegramName`; in any other app, never.
      */
     fun isInstinct(post: InstinctPost, smsApps: Set<String>, telegramName: String? = null, watching: Boolean = false): Boolean {
         if (post.group) return false
         if (post.label.trim().equals(OWN_APP_LABEL, ignoreCase = true)) return true
         return when (post.pkg) {
             in TELEGRAM_APPS -> watching && telegramName != null && post.styled && isName(post.title, telegramName)
-            SIGNAL_APP -> watching && post.styled && isName(post.title)
             in smsApps -> isName(post.title) || post.people.any(::isNumberUri)
             else -> false
         }

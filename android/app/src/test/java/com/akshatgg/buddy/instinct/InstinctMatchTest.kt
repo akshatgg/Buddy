@@ -106,14 +106,12 @@ class InstinctMatchTest {
         assertFalse(InstinctMatch.isInstinct(post(title = "Rahul", styled = false), apps))
     }
 
-    @Test fun signalIsReadOnlyDuringAWatchByNameAlone() {
-        val chat = post(title = "Instinct", pkg = signal, label = "Signal")
-        assertFalse(InstinctMatch.isInstinct(chat, apps, watching = false))
-        assertTrue(InstinctMatch.isInstinct(chat, apps, watching = true))
-        assertFalse(InstinctMatch.isInstinct(post(title = "Instinct", pkg = signal, label = "Signal", styled = false), apps, watching = true))
-        assertFalse(InstinctMatch.isInstinct(post(title = "Rahul", pkg = signal, label = "Signal"), apps, watching = true))
-        assertFalse("a number in Signal is a title too, and is read only during a watch", InstinctMatch.isInstinct(post(title = "+16283048827", pkg = signal, label = "Signal"), apps, watching = false))
-        assertFalse("the senders' uris are only for the SMS apps", InstinctMatch.isInstinct(post(title = "Lakshmi", pkg = signal, label = "Signal", people = listOf("tel:+16283048827")), apps, watching = true))
+    @Test fun signalIsNeverReadWhateverTheWatch() {
+        for (watching in listOf(false, true)) {
+            assertFalse(InstinctMatch.isInstinct(post(title = "Instinct", pkg = signal, label = "Signal"), apps, "Instinct_Bot", watching))
+            assertFalse(InstinctMatch.isInstinct(post(title = "+16283048827", pkg = signal, label = "Signal"), apps, watching = watching))
+            assertFalse(InstinctMatch.isInstinct(post(title = "Lakshmi", pkg = signal, label = "Signal", people = listOf("tel:+16283048827")), apps, watching = watching))
+        }
     }
 
     @Test fun theSmsAppsTitleIsTrustedWhateverTheWatch() {
@@ -126,7 +124,7 @@ class InstinctMatchTest {
         assertEquals(
             setOf(
                 "com.google.android.apps.messaging", "com.samsung.android.messaging",
-                "org.telegram.messenger", "org.telegram.messenger.web", "org.thoughtcrime.securesms",
+                "org.telegram.messenger", "org.telegram.messenger.web",
             ),
             InstinctMatch.APPS,
         )

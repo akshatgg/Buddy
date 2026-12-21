@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Telephony
 import com.akshatgg.buddy.account.Account
 import com.akshatgg.buddy.account.CredentialManagerGoogle
 import com.akshatgg.buddy.account.FirebaseAuthApi
@@ -49,6 +50,7 @@ import com.akshatgg.buddy.instinct.InstinctHub
 import com.akshatgg.buddy.instinct.InstinctSender
 import com.akshatgg.buddy.instinct.InstinctWords
 import com.akshatgg.buddy.instinct.PhoneInstinctApps
+import com.akshatgg.buddy.instinct.TimedValue
 import com.akshatgg.buddy.instinct.ServiceInstinctScreen
 import com.akshatgg.buddy.notify.BuddyNotifications
 import com.akshatgg.buddy.ui.common.notificationAccessOn
@@ -392,6 +394,9 @@ class AppGraph(
     /** Who is calling: the ringing number, heard while the bubble runs (calls/Ringing.kt). */
     val ringWatch: RingWatch by lazy { RingWatch(appContext) }
 
+    /** The default SMS app's package, looked up at most once in a few seconds (every notification asks): used by the hub and BuddyNotifications. */
+    val defaultSmsPackage: TimedValue<String?> by lazy { TimedValue(5_000L) { Telephony.Sms.getDefaultSmsPackage(appContext) } }
+
     /** Notifications heard while Notification access is on, in memory only (notify/Notifs.kt). */
     val notifs = NotifStore()
 
@@ -408,7 +413,7 @@ class AppGraph(
         InstinctHub(
             scope = scope, sender = sender, settings = settings,
             notifsOn = { appContext.notificationAccessOn() },
-            defaultSms = apps::defaultSms,
+            defaultSms = defaultSmsPackage::get,
             alone = InstinctAlone { line, aloud ->
                 BubbleBus.say(VoiceWords.bubbleLine(line))
                 if (aloud) {

@@ -98,6 +98,14 @@ class AppSettingsTest {
         assertNull(s.cloud)
     }
 
+    @Test fun aSavedSignalFromAnOlderBuildReadsAsNotPicked() {
+        val kv = MemoryKeyValue()
+        kv.putString("instinctApp", "signal")
+        assertEquals("", AppSettings(kv).instinctApp)
+        kv.putString("instinctApp", "telegram")
+        assertEquals("telegram", AppSettings(kv).instinctApp)
+    }
+
     @Test fun instinctSettingsDefaultAndRoundTrip() {
         val kv = MemoryKeyValue()
         val s = AppSettings(kv)

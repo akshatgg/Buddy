@@ -56,10 +56,16 @@ interface InstinctFeed {
      */
     fun passed(pkg: String, key: String, intents: () -> List<Any>)
 
-    /** The listener connected: what is in the shade now (their messages are history, not new). */
-    fun connected(posts: List<Pair<InstinctPost, ReplyHandle?>>)
+    /**
+     * The listener connected: what is in the shade now (their messages are history, not new), and `others`, the active
+     * notifications of any other chat (tokens only), to see whether one of them shares the held reply's action.
+     */
+    fun connected(posts: List<Pair<InstinctPost, ReplyHandle?>>, others: List<OtherPost> = emptyList())
     fun disconnected()
 }
+
+/** Another chat's notification: its app and key, and (read only when needed) the PendingIntents of its actions. No text. */
+class OtherPost(val pkg: String, val key: String, val intents: () -> List<Any>)
 
 private const val COMPAT_TEMPLATE = "androidx.core.app.NotificationCompat.template"
 private const val IS_GROUP = "android.isGroupConversation" // Notification.EXTRA_IS_GROUP_CONVERSATION (API 28)
@@ -99,7 +105,7 @@ private fun peopleOf(extras: Bundle): List<String> {
 }
 
 /**
- * The messages of `sbn`, read only after its head matched. MessagingStyle (Google Messages, Telegram, Signal): every message
+ * The messages of `sbn`, read only after its head matched. MessagingStyle (Google Messages, Telegram): every message
  * in it, oldest first, with who sent it. A message with no sender, or the style's own user, is the person's (their reply from
  * the notification, or one Buddy sent through it). Else one message, the notification's text. Empty when there is none.
  */

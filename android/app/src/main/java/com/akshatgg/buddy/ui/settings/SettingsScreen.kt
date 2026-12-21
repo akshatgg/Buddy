@@ -772,7 +772,7 @@ private fun InstinctSection(
 
 /** What Settings says Buddy reads of Instinct and keeps (the same as BuddyNotifications' KDoc says). */
 internal const val INSTINCT_READS =
-    "Only your Instinct chat, never another. Its messages and reply button are held in memory only: nothing is saved or sent anywhere."
+    "For Instinct, only your Instinct chat is read, in memory only, never saved or sent. This switch also lets Buddy tell you who messaged you when you ask."
 
 // "Instinct's app": the ways to reach it that Buddy can send through (never Signal: there is no way to open a given chat there, and a
 // name can be copied); none is picked at first (so the control shows none chosen).

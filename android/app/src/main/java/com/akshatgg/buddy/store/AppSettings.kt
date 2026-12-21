@@ -164,9 +164,9 @@ class AppSettings(private val kv: KeyValue) {
         get() = flag("instinctMode", false)
         set(v) = kv.putString("instinctMode", v.toString())
 
-    /** The app the person reaches Instinct in (instinct/InstinctSender.kt's InstinctApp.id): "messages", "telegram", "signal", "app"; "" until picked. */
+    /** The app the person reaches Instinct in (instinct/InstinctSender.kt's InstinctApp.id): "messages", "telegram", "app"; "" until picked. A "signal" saved by an older build reads as not picked. */
     var instinctApp: String
-        get() = kv.getString("instinctApp").orEmpty()
+        get() = kv.getString("instinctApp").orEmpty().takeUnless { it == "signal" }.orEmpty()
         set(v) = kv.putString("instinctApp", v)
 
     /** Instinct's Telegram username without the "@" (it has no number there), or "". */

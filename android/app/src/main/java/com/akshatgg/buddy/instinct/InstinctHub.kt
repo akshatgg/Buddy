@@ -88,7 +88,9 @@ class InstinctHub(
     private var held: ReplyHandle? = null
     private var ownApp: String? = null // the package Instinct's own app was last seen posting from (matched by its label)
     private var learnedTelegram: Pair<String, String>? = null // the Telegram name saved, and the conversation learned to be Instinct's
-    private var learning = false // a send was made by opening Telegram's chat: the first matching notification of the watch is that chat
+    private var learning = false // a send was made by opening Telegram's chat: a matching notification of the watch with only newer messages is that chat
+    private var openedAt = 0L // when Buddy opened Telegram's chat for that send
+    private var firstTelegram: String? = null // the first Telegram conversation matching the name since that opening
     private val ownSends = OwnSends() // what Buddy sent that has not come back in the notifications yet
     private var epoch = 0 // up by one at every stop(): a send that was under way when it happened leaves nothing behind
     private var workingClock: Job? = null
@@ -110,8 +112,41 @@ class InstinctHub(
 
     private fun smsApps(): Set<String> = InstinctMatch.SMS_APPS + listOfNotNull(defaultSms())
 
-    override fun isInstinct(post: InstinctPost): Boolean =
-        InstinctMatch.isInstinct(post, smsApps(), telegramName(), watching)
+    override fun isInstinct(post: InstinctPost): Boolean {
+        if (!InstinctMatch.isInstinct(post, smsApps(), telegramName(), watching)) return false
+        return telegramMayBeRead(post)
+    }
+
+    private fun isTelegramChat(post: InstinctPost) =
+        post.pkg in InstinctMatch.TELEGRAM_APPS && !post.label.trim().equals(InstinctMatch.OWN_APP_LABEL, ignoreCase = true) && post.conversation.isNotEmpty()
+
+    private fun learnedConversation(): String? = learnedTelegram?.takeIf { it.first == telegramName() }?.second
+
+    /**
+     * Telegram, once a conversation is learned, is read only from it; a different conversation matching the name then makes it
+     * doubtful, so it is forgotten (and nothing of that other one is read). Before one is learned, a second conversation seen since
+     * Buddy opened the chat means nobody can tell which is Instinct's: nothing is learned from this opening.
+     */
+    private fun telegramMayBeRead(post: InstinctPost): Boolean {
+        if (!isTelegramChat(post)) return true
+        val learned = learnedConversation()
+        if (learned != null) {
+            if (learned == post.conversation) return true
+            forgetTelegram()
+            return false
+        }
+        val first = firstTelegram
+        if (first == null) firstTelegram = post.conversation else if (first != post.conversation) forgetTelegram()
+        return true
+    }
+
+    /** Two conversations of Instinct's name: nothing is learned, a Telegram reply held is dropped, and the next send opens the chat again. */
+    private fun forgetTelegram() {
+        learnedTelegram = null
+        learning = false
+        firstTelegram = null
+        held?.takeIf { it.app in InstinctMatch.TELEGRAM_APPS }?.let(::drop)
+    }
 
     /**
      * Whether a held reply may be used: the person picked an app, the reply is that app's, and in Telegram it is the conversation
@@ -144,6 +179,7 @@ class InstinctHub(
     override suspend fun ask(text: String, from: InstinctListener, spoken: Boolean, aside: suspend () -> Unit): InstinctAsked {
         val first = !watching
         val mine = epoch
+        val asked = now() // the chat is opened after this moment
         watch() // before the send: a fast "On it" is never missed
         asker = from
         aloud = spoken
@@ -162,12 +198,12 @@ class InstinctHub(
         if (result is InstinctSent.Failed || !notifsOn()) ownSends.forget(text) // it never went, or its copy will never be read back
         return when (result) {
             is InstinctSent.Done -> {
-                learnTelegram(opened = !result.quiet)
+                learnTelegram(opened = !result.quiet, at = asked)
                 sent(text)
                 InstinctAsked.Sent(result.quiet, reading = notifsOn())
             }
             InstinctSent.Unsure -> {
-                learnTelegram(opened = true)
+                learnTelegram(opened = true, at = asked)
                 sent(text)
                 InstinctAsked.Unsure
             }
@@ -175,7 +211,7 @@ class InstinctHub(
             // With the screen checked (no code), the chat on it was Instinct's, so it is the one a notification may be learned from.
             is InstinctSent.Ready -> {
                 addLine(fromYou = true, text) // in the chat already; the person's own Send of it is Buddy's copy, not a phone message
-                learnTelegram(opened = result.code == null)
+                learnTelegram(opened = result.code == null, at = asked)
                 InstinctAsked.Ready(result.line, result.code)
             }
             is InstinctSent.Failed -> {
@@ -185,9 +221,17 @@ class InstinctHub(
         }
     }
 
-    /** A send that opened Telegram's chat (its link, the screen checked): the first matching Telegram notification of this watch tells which conversation it is. */
-    private fun learnTelegram(opened: Boolean) {
-        if (opened && InstinctApp.of(settings.instinctApp) == InstinctApp.TELEGRAM && learnedTelegram?.first != telegramName()) learning = true
+    /**
+     * A send that opened Telegram's chat (its link, the screen checked), at `at`: the matching Telegram notification of this watch
+     * whose every message is newer than that (less TELEGRAM_SLACK_MS) tells which conversation it is. Opening the chat marks it
+     * read, so its next notification holds only new messages; a stranger's unread chat carries older ones.
+     */
+    private fun learnTelegram(opened: Boolean, at: Long) {
+        if (opened && InstinctApp.of(settings.instinctApp) == InstinctApp.TELEGRAM && learnedTelegram?.first != telegramName()) {
+            learning = true
+            openedAt = at
+            firstTelegram = null
+        }
     }
 
     /** What the chat is told of a send that finished after stop(): the same words, with no watch, line or working left behind. */
@@ -244,7 +288,8 @@ class InstinctHub(
         noteOwnApp(post)
         if (settings.buddyOn) {
             learn(post)
-            if (reply != null) keep(reply)
+            // A Telegram reply is held only for the conversation learned to be Instinct's.
+            if (reply != null && (post.pkg !in InstinctMatch.TELEGRAM_APPS || learnedConversation() == post.conversation)) keep(reply)
         }
         give(inbox.take(post, give = watching && settings.buddyOn, since = since))
     }
@@ -265,7 +310,7 @@ class InstinctHub(
         if (intents().any { it == mine }) drop(reply)
     }
 
-    override fun connected(posts: List<Pair<InstinctPost, ReplyHandle?>>) {
+    override fun connected(posts: List<Pair<InstinctPost, ReplyHandle?>>, others: List<OtherPost>) {
         held = null
         isReady.value = false
         for ((post, reply) in posts) {
@@ -274,8 +319,10 @@ class InstinctHub(
             // What is in the shade now is history, unless a watch is on and Buddy is on: then what came while the listener was away is
             // given (a message older than the watch never is), and what was taken before is not given twice.
             give(inbox.take(post, give = watching && settings.buddyOn, since = since))
-            if (reply != null && settings.buddyOn) keep(reply)
+            if (reply != null && settings.buddyOn && (post.pkg !in InstinctMatch.TELEGRAM_APPS || learnedConversation() == post.conversation)) keep(reply)
         }
+        // The held reply's action may be shared with another chat's notification of the same app, as a post of one is checked.
+        for (other in others) passed(other.pkg, other.key, other.intents)
     }
 
     override fun disconnected() {
@@ -283,10 +330,11 @@ class InstinctHub(
         isReady.value = false
     }
 
-    /** The first matching Telegram notification after a send that opened its chat gives that conversation's identity (memory only). */
+    /** A matching Telegram notification after a send that opened its chat, with only messages newer than that, gives that conversation's identity (memory only). */
     private fun learn(post: InstinctPost) {
         if (post.pkg in InstinctMatch.TELEGRAM_APPS && learning && watching && post.conversation.isNotEmpty()) {
             val name = telegramName() ?: return
+            if (post.messages.any { it.at < openedAt - TELEGRAM_SLACK_MS }) return // an older message: a chat that was unread before, not the one just opened
             learnedTelegram = name to post.conversation
             learning = false
         }
@@ -376,6 +424,7 @@ class InstinctHub(
         watching = false
         asker = null
         learning = false
+        firstTelegram = null
         lines.clear() // what was said is no longer kept once the watch is over
         setWorking(false)
     }
@@ -390,6 +439,7 @@ class InstinctHub(
         isReady.value = false
         ownSends.clear()
         learning = false
+        firstTelegram = null
         learnedTelegram = null
         ownApp = null
     }
@@ -400,6 +450,9 @@ class InstinctHub(
         /** "Working" goes off by itself this long after the last send, phone message or progress note (the Mac's WORKING_MAX_MS). */
         const val WORKING_MAX_MS = 180_000L
         const val SKEW_MS = 60_000L
+
+        /** A Telegram message may be this much older than Buddy opening the chat and still be new (the clocks of the two phones differ a little). */
+        const val TELEGRAM_SLACK_MS = 5_000L
         const val RECENT_MAX = 8
     }
 }

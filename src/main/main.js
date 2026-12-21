@@ -592,6 +592,7 @@ async function start(options = {}) {
         // Through actions, as closing the panel does: the chat ends, and an answer still on its way does nothing.
         actions.dismiss().catch((err) => console.error('[buddy] could not close the panel', err));
         watch.stop(); // the buddy goes idle if Claude Code had moved it
+        instinct?.stop(); // nothing is read from Messages while Buddy is off
         share.stop();
         tagWatch.stop();
         wake?.refresh(); // Buddy is off: the ear lets go

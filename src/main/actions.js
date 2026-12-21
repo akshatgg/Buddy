@@ -101,6 +101,7 @@ const INSTINCT_LINES = {
   instinct_not_sent: "Messages couldn't deliver that to Instinct.",
 };
 const INSTINCT_ALLOW = new Set(['instinct_automation', 'instinct_disk']); // fixed in System Settings: the red line has the button
+const INSTINCT_ERRORS = new Set(['instinct_disk', 'instinct_automation', 'instinct_send', 'instinct_not_sent']); // codes with a red line of their own
 
 // What the page gets of each kind of item. The items here also carry what only this file needs: how a buddy's text
 // goes in the app (`mode`), the fact a "Remembered" line can forget, the message an error can try again, and who a
@@ -176,6 +177,8 @@ function createActions({
   let lane = Promise.resolve(); // Buddy's work in the app, one step after the other (inApp)
   let working = 0; // how many steps in the app are under way or waiting their turn
   let job = null; // the Claude Code job under way, if any: { handle, project, item, chat }
+  let instinctSpeaking = 0; // how many of Instinct's lines are being said now (hush stops the voice only for these)
+  let instinctEpoch = 0; // moves on at every hush: an answer queued before it is never said
 
   /**
    * A chat: the app it is about, its items, the selection the next message uses, the notice about that selection (and
@@ -188,7 +191,7 @@ function createActions({
     return {
       app, items: [], nextId: 1, selection: '', notice: '', noticeFix: '', busy: false, talking: 0, lastPut: null, resumed: false, live: false,
       quiet: false, quietAt: 0, jobFelt: false, spoken: false, follow: false, ignored: false, asking: null, followUps: 0, run: 0, speaking: false, listening: false, cancelWait: null, waitingFor: null, saying: 0, epoch: 0,
-      lastMail: null,
+      lastMail: null, instinctNext: false,
     };
   }
 
@@ -210,7 +213,8 @@ function createActions({
    */
   function hush(c) {
     c.run += 1;
-    if (c.asking !== null || c.speaking || c.listening || c.saying > 0) talkBack?.stop();
+    instinctEpoch += 1; // the Instinct answers waiting to be said are dropped
+    if (c.asking !== null || c.speaking || c.listening || c.saying > 0 || instinctSpeaking > 0) talkBack?.stop();
     c.asking = null;
   }
 
@@ -432,7 +436,7 @@ function createActions({
   /** The chat so far for the AI: the last messages before `you`, the buddy's as its line and its text together. */
   function historyBefore(c, you) {
     return c.items.slice(0, c.items.indexOf(you))
-      .filter((item) => item.type === 'you' || item.type === 'buddy')
+      .filter((item) => (item.type === 'you' || item.type === 'buddy') && !item.instinct) // what is said to Instinct stays out of the AI's reach
       .map((item) => ({ from: item.type, text: item.type === 'you' ? item.text : [item.say, item.text].filter(Boolean).join('\n\n') }))
       .filter((message) => message.text)
       .slice(-HISTORY);
@@ -494,9 +498,17 @@ function createActions({
    * when it stopped short (the reason is in the chat) or the chat was closed meanwhile.
    */
   async function answer(c, you) {
-    // "Ask Instinct …": straight to Instinct, before the instant commands and the AI (naming Instinct is the okay).
-    const forInstinct = instinct ? parseInstinct(you.text, [store.get('buddyName') || '']) : null;
-    if (forInstinct) return askInstinct(c, forInstinct.text);
+    // "Ask Instinct …": straight to Instinct, before the instant commands and the AI (naming Instinct is the okay). After
+    // a bare "ask instinct" the next message is what to ask, whatever it says (even "open youtube").
+    const wasNext = c.instinctNext;
+    c.instinctNext = false; // any other route clears it
+    const words = you.text.trim();
+    const forInstinct = !instinct ? null : wasNext && words ? { text: words[0].toUpperCase() + words.slice(1) } : parseInstinct(you.text, [store.get('buddyName') || '']);
+    if (forInstinct) {
+      you.instinct = true;
+      quick?.forget?.(); // "again" must not repeat an older instant command
+      return askInstinct(c, forInstinct.text);
+    }
     if (quick && c.selection) quick.forget?.(); // not tried as an instant command: "again" must not repeat an older one
     if (quick && !c.selection) {
       // "undo" right after Buddy put text in the app undoes that text, not whatever ⌘Z would reach.
@@ -1476,23 +1488,35 @@ function createActions({
   /**
    * "Ask Instinct …": the words (and the selection, quoted under them) go to Instinct in Messages at once. Its answers
    * come back by themselves (instinctSaid) for as long as instinct.js watches, so the chat is free again right away.
+   * Heard with no wake word, it is asked aloud first and goes only on a spoken yes.
    */
   async function askInstinct(c, text) {
     if (!text) {
       add(c, { type: 'buddy', say: '', text: INSTINCT_LINES.what, notes: [], buttons: [] });
+      c.instinctNext = true; // the next message is what to ask
       return true;
     }
-    const sent = c.selection.trim() ? `${text}\n\n"${c.selection.trim()}"` : text;
+    if (!(await sureAloud(c, 'Send that to Instinct?'))) {
+      if (c === chat) add(c, { type: 'event', text: VOICE_LINES.notSent, buttons: [] });
+      return false;
+    }
+    if (c !== chat) return false;
+    const picked = c.selection;
+    const sent = picked.trim() ? `${text}\n\n"${picked.trim()}"` : text;
     const spoken = c.spoken;
     const r = await instinct.ask(sent, {
       onReply: (said) => instinctSaid(said, spoken),
-      onFail: () => instinctSaid(null, spoken),
+      onFail: (code) => instinctSaid(null, spoken, code),
     });
     if (c !== chat) return false;
     if (!r.ok) {
-      const code = INSTINCT_LINES[r.code] ? r.code : 'instinct_send';
+      const code = INSTINCT_ERRORS.has(r.code) ? r.code : 'instinct_send';
       add(c, { type: 'error', text: INSTINCT_LINES[code], code, buttons: INSTINCT_ALLOW.has(code) ? ['allow-instinct'] : [] });
       return false;
+    }
+    if (c.selection === picked) { // the selection went with this request: the next one goes without it
+      c.selection = '';
+      push(c);
     }
     add(c, { type: 'event', text: INSTINCT_LINES.sent, buttons: [] });
     if (!r.reading) add(c, { type: 'error', text: INSTINCT_LINES.instinct_disk, code: 'instinct_disk', buttons: ['allow-instinct'] });
@@ -1500,23 +1524,44 @@ function createActions({
   }
 
   /**
-   * One message from Instinct (null: Messages could not deliver the request). It goes into the chat open now, into the
-   * speech bubble when the panel is hidden, and out loud when the request was spoken.
+   * One message from Instinct (null: the request did not get through, with the code that says why). It goes into the
+   * chat open now, into the speech bubble when the panel is hidden, and out loud when the request was spoken. These
+   * items are `said` (speakAnswer must not say them again as Buddy's) and `instinct` (they never go to the AI). Nothing
+   * happens while Buddy is off.
    */
-  function instinctSaid(said, spoken) {
+  function instinctSaid(said, spoken, code) {
+    if (!powerOn()) return;
     const c = chat;
     const failed = said === null;
-    const text = failed ? INSTINCT_LINES.instinct_not_sent : said;
+    const why = INSTINCT_ERRORS.has(code) ? code : 'instinct_send';
+    const text = failed ? INSTINCT_LINES[why] : said;
     add(c, failed
-      ? { type: 'error', text, code: 'instinct_not_sent', buttons: [] }
-      : { type: 'buddy', say: 'Instinct:', text, notes: [], buttons: ['copy'] });
+      ? { type: 'error', text, code: why, buttons: INSTINCT_ALLOW.has(why) ? ['allow-instinct'] : [], said: true, instinct: true }
+      : { type: 'buddy', say: 'Instinct:', text, notes: [], buttons: ['copy'], said: true, instinct: true });
     push(c);
-    if (!ui.isPanelVisible()) ui.bubble(failed ? text : `Instinct: ${text}`);
+    const bubbled = !ui.isPanelVisible();
+    if (bubbled) ui.speech?.(bubbleLine(failed ? text : `Instinct: ${text}`));
+    const done = () => { // the bubble is held while the line is said
+      if (!bubbled) return;
+      ui.speechDone?.();
+      if (agent?.running()) agent.reassert?.(); // a question waiting goes back up
+    };
     if (!failed && lastMood !== 'thinking') ui.mood('happy');
-    if (spoken && talkBack) {
-      const line = failed ? text : `Instinct says: ${spokenReply(text)}`;
-      instinctVoice = instinctVoice.then(() => talkBack.say(line)).catch((err) => console.warn('[buddy] could not speak:', err.message));
+    if (!(spoken && talkBack)) {
+      done();
+      return;
     }
+    const line = failed ? text : `Instinct says: ${spokenReply(text)}`;
+    const epoch = instinctEpoch;
+    instinctVoice = instinctVoice.then(async () => {
+      if (epoch !== instinctEpoch) return; // hushed since: never said
+      instinctSpeaking += 1;
+      try {
+        await talkBack.say(line);
+      } finally {
+        instinctSpeaking -= 1;
+      }
+    }).catch((err) => console.warn('[buddy] could not speak:', err.message)).finally(done);
   }
 
   /**

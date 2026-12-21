@@ -158,8 +158,8 @@ const PROGRESS = '(?:looking|checking|working|drafting|pulling|searching|finding
 const RESULT_WORD = '(?:confirmed|good|great|fine|hours?|done|complete|completed|finished|ready|sent|booked|successful)';
 const PROGRESS_NOTE = `(?!\\s+${RESULT_WORD}${WORD_END})`;
 const UNDER_WAY = new RegExp(`^(?:(on it|got it|sure thing)${WORD_END}|working on it${WORD_END}|give me${WORD_END}`
-  + `|one (?:sec|second|moment|min(?:ute)?)${WORD_END}|let me${WORD_END}|i'?ll${WORD_END}|i will${WORD_END}`
-  + `|i'?m (?:on${WORD_END}|(?:${PROGRESS}|getting)${WORD_END}${PROGRESS_NOTE})|${PROGRESS}${WORD_END}${PROGRESS_NOTE}`
+  + `|one (?:sec|second|moment|min(?:ute)?)${WORD_END}|let me${WORD_END}|i['’]?ll${WORD_END}|i will${WORD_END}`
+  + `|i['’]?m (?:on${WORD_END}|(?:${PROGRESS}|getting)${WORD_END}${PROGRESS_NOTE})|${PROGRESS}${WORD_END}${PROGRESS_NOTE}`
   + `|hang on${WORD_END}|hold on${WORD_END})`, 'i');
 const COMPLETION = /\b(?:done|booked|sent|added|here|confirmed|finished|complete|completed|ready)\b/i; // "Got it, booked." is the answer
 const NOTE_MAX = 160; // a progress note is short: a longer message is the answer

@@ -63,7 +63,9 @@ test('the preload offers the three Instinct calls, each on the channel main answ
 });
 
 test('Check again, pressed on a denied answer, asks Allow again; the focus refresh only looks; the denied line is not repeated by the page', () => {
-  assert.match(js, /\$\('instinct-check'\)\.addEventListener\('click', \(\) => \{\s*if \(instinctView\.checkAgainAllows\(lastSending\)\) instinctAction\('allow'\);[^\n]*\s*else renderInstinct\(\);/);
+  assert.match(js, /\$\('instinct-check'\)\.addEventListener\('click', \(\) => \{\s*if \(instinctView\.checkAgainAllows\(lastSending\)\) instinctAction\('allow', \{ recheck: true \}\);[^\n]*\s*else renderInstinct\(\);/);
+  assert.match(js, /allowInstinct\(opts\)/, 'the flag goes to main');
+  assert.match(preload, /allowInstinct: \(opts\) => ipcRenderer\.invoke\('instinct:allow-sending', opts\)/);
   assert.match(js, /if \(!\$\('section-instinct'\)\.hidden\) renderInstinct\(\)/, 'the focus refresh is still status only');
   assert.doesNotMatch(js, /Switch Buddy on under Automation/);
   assert.match(js, /sendProblem = r\.ok \? r\.problem \?\? null : null/, 'the answer to Allow says why it did not work');

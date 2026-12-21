@@ -256,7 +256,7 @@ test('looksUnderWay: an acknowledgement or a progress note is under way; an answ
   for (const text of ['On it. I\'ll pull the founder emails…', 'Drafting one email per company now…', 'Let me check.', 'on it', 'Working on it!',
     'Got it', 'Sure thing, one sec', 'Give me a minute', 'One moment', "I'll look into that", 'I will check', "I'm checking your calendar",
     'Looking at your inbox', 'Checking now', 'Hang on', 'Hold on a sec', 'Pulling the numbers', 'Searching your drive', 'Finding flights', 'Booking it now',
-    'On it.', "On it. I'll pull the founder emails for those companies", 'Drafting one email per company now, in your personal Gmail', 'Looking into it now']) {
+    'On it.', "On it. I'll pull the founder emails for those companies", 'Drafting one email per company now, in your personal Gmail', 'Looking into it now', 'I’m on it', 'I’ll check now', 'I’m checking your calendar', 'I’ll look into that']) {
     assert.strictEqual(looksUnderWay(text), true, text);
   }
   for (const text of ['Delhi is 12 degrees right now with fog.', '17 drafts are sitting in your Gmail', '6:06 on Tuesday morning.',

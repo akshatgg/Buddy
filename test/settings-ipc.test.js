@@ -1979,6 +1979,19 @@ test('instinct:allow-sending that is denied opens the Automation pane in System 
   assert.deepStrictEqual(s.calls, [['instinctAllow'], ['instinctPrivacy', 'instinct_automation'], ['instinctStatus']]);
 });
 
+test('instinct:allow-sending from Check again (recheck) that is still denied checks again but never opens System Settings', async () => {
+  const s = setup({ instinct: { chat: true, reading: true, sending: 'denied' }, allowAnswer: { sending: 'denied', problem: 'denied' } });
+  const r = await s.call('instinct:allow-sending', { recheck: true });
+  assert.strictEqual(r.sending, 'denied');
+  assert.strictEqual(r.problem, 'denied', 'the page still says what to do');
+  assert.deepStrictEqual(s.calls, [['instinctAllow'], ['instinctStatus']], 'System Settings is not opened');
+  for (const odd of [{ recheck: 'yes' }, {}, null, 'recheck']) { // only the flag itself counts: Allow still opens the pane
+    const again = setup({ instinct: { chat: true, reading: true, sending: 'denied' }, allowAnswer: { sending: 'denied', problem: 'denied' } });
+    await again.call('instinct:allow-sending', odd);
+    assert.deepStrictEqual(again.calls[1], ['instinctPrivacy', 'instinct_automation'], JSON.stringify(odd));
+  }
+});
+
 test('instinct:allow-sending when Messages did not answer opens nothing and says so: the Automation pane would be the wrong advice', async () => {
   const s = setup({ instinct: { chat: true, reading: true, sending: 'unknown' }, allowAnswer: { sending: 'unknown', problem: 'no_answer' } });
   const r = await s.call('instinct:allow-sending');

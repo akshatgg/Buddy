@@ -115,8 +115,10 @@ function createInstinct({
   /** macOS let Buddy control Messages ('allowed'), or said no ('denied'): remembered across restarts. Never throws. */
   function setSending(answer) {
     sending = answer;
+    const value = answer === 'allowed' ? 'allowed' : null;
     try {
-      store.set({ instinctSending: answer === 'allowed' ? 'allowed' : null });
+      if ((store.get('instinctSending') ?? null) === value) return; // already remembered: no write at every send
+      store.set({ instinctSending: value });
     } catch (err) {
       warn('[buddy] instinct: could not save the okay for Messages:', err?.message);
     }

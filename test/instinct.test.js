@@ -79,6 +79,7 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
   const log = [];
   const warns = [];
   let data = { ...saved };
+  const sets = []; // every patch the store was asked to write
   let onChange = null;
   let sent = null;
   const working = []; // every value onWorking was told
@@ -92,7 +93,7 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
     },
     watchFolder: (dir, fn) => { log.push(['watch', dir]); onChange = fn; return () => { log.push(['unwatch']); onChange = null; }; },
     folder: '/Users/me/Library/Messages',
-    store: { get: (k) => data[k], set: (p) => { data = { ...data, ...p }; } },
+    store: { get: (k) => data[k], set: (p) => { sets.push(p); data = { ...data, ...p }; } },
     openUrl: (u) => log.push(['openUrl', u]),
     warmVoice: () => log.push(['warm']),
     warn: (...a) => warns.push(a.join(' ')),
@@ -103,7 +104,7 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
   const fails = [];
   const mines = [];
   const ask = (text) => instinct.ask(text, { onReply: (s, meta) => replies.push([s, meta]), onFail: (code) => fails.push(code), onMine: (said, meta) => mines.push([said, meta]) });
-  return { instinct, ...t, ...d, log, working, warns, replies, fails, mines, ask, changed: (name) => onChange?.(name), saved: () => data, sent: () => sent };
+  return { instinct, ...t, ...d, log, sets, working, warns, replies, fails, mines, ask, changed: (name) => onChange?.(name), saved: () => data, sent: () => sent };
 }
 
 test('sendArgs: the handle first, then the text, so a text starting with "-" is never an option', () => {
@@ -664,10 +665,28 @@ test('onWorking: an ask that cannot read Messages (no watch) or cannot send neve
 test('without onWorking nothing changes', async () => {
   const s = createInstinct({
     openDb: () => fakeDb().db, osascript: () => Promise.resolve(), watchFolder: () => () => {}, folder: '/m',
-    store: { get: () => undefined }, openUrl: () => {}, timers: fakeTimers().timers,
+    store: { get: () => undefined, set: () => {} }, openUrl: () => {}, timers: fakeTimers().timers,
   });
   assert.deepStrictEqual(await s.ask('Hi'), { ok: true, reading: true });
   s.stop();
+});
+
+test('a send that macOS lets through writes the okay once, not at every send', async () => {
+  const s = setup();
+  await s.ask('One');
+  await s.ask('Two');
+  assert.deepStrictEqual(s.sets, [{ instinctSending: 'allowed' }]);
+  const kept = setup({ saved: { instinctSending: 'allowed' } });
+  await kept.ask('One');
+  assert.deepStrictEqual(kept.sets, [], 'already remembered: nothing written');
+});
+
+test('the okay is written again when the answer changes', async () => {
+  const s = setup({ saved: { instinctSending: 'allowed' }, sendFails: NOT_ALLOWED });
+  await s.ask('One');
+  assert.deepStrictEqual(s.sets, [{ instinctSending: null }]);
+  await s.ask('Two');
+  assert.strictEqual(s.sets.length, 1, 'denied twice: written once');
 });
 
 // ---- status() and allowSending(): what Settings → Instinct shows ----

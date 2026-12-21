@@ -131,7 +131,7 @@ async function renderInstinct(status) {
 }
 
 /** A button of a row: open Instinct's site, ask macOS for Messages (Allow), or open Full Disk Access; then look again. */
-async function instinctAction(action) {
+async function instinctAction(action, opts) {
   let r = null;
   if (action === 'open-site') r = await window.buddy.openUrl(INSTINCT_URL);
   else if (action === 'open-disk') r = await window.buddy.openInstinctPrivacy('instinct_disk');
@@ -141,7 +141,7 @@ async function instinctAction(action) {
     $('instinct-sending-btn').disabled = true;
     $('instinct-sending-btn').textContent = 'Asking…';
     try {
-      r = await window.buddy.allowInstinct();
+      r = await window.buddy.allowInstinct(opts);
     } finally {
       asking = false;
       $('instinct-sending-btn').disabled = false;
@@ -158,7 +158,7 @@ for (const key of ['chat', 'sending', 'reading']) {
   $(`instinct-${key}-btn`).addEventListener('click', () => instinctAction($(`instinct-${key}-btn`).dataset.action));
 }
 $('instinct-check').addEventListener('click', () => {
-  if (instinctView.checkAgainAllows(lastSending)) instinctAction('allow'); // the person may have turned Buddy on under Automation: macOS cannot ask again, so Allow finds out
+  if (instinctView.checkAgainAllows(lastSending)) instinctAction('allow', { recheck: true }); // System Settings stays closed here; the person may have turned Buddy on under Automation: macOS cannot ask again, so Allow finds out
   else renderInstinct();
 });
 $('instinct-on').addEventListener('change', () => save({ instinctMode: $('instinct-on').checked }, 'instinct-mode-status'));

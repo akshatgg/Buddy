@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { createInstinct, sendArgs, WATCH_MS, CHECK_MS, KICK_MS } = require('../src/main/instinct');
+const { createInstinct, sendArgs, WATCH_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS } = require('../src/main/instinct');
 
 /** Timers the test moves by hand: tick(ms) runs what is due, in order. */
 function fakeTimers() {
@@ -31,7 +31,8 @@ function fakeTimers() {
 
 /** Messages' database as instinct.js reads it, through instinct-messages.js's SQL: rows the test adds as Messages would. */
 function fakeDb({ denied = false, known = false, hello = '+16283048827', findFails = false } = {}) {
-  const rows = []; // { id, handle, mine, text, error }
+  const rows = []; // { id, handle, mine, text, error, delivered }
+  const statusReads = []; // the ids each sentStatus read asked for
   let id = 100;
   const db = {
     closed: false,
@@ -46,9 +47,17 @@ function fakeDb({ denied = false, known = false, hello = '+16283048827', findFai
           }
           return undefined;
         },
-        all: (handle, after) => sql.includes('MIN(f.ROWID)') ? (hello ? [{ handle: hello, text: "Hi. I'm Instinct." }] : []) : rows.filter((r) => r.handle === handle && r.id > after).map((r) => ({
-          id: r.id, text: r.text, body: null, mine: r.mine ? 1 : 0, error: r.error || 0, files: 0, at: 5000,
-        })),
+        all: (...p) => {
+          if (sql.includes('is_delivered')) { // sentStatus: the ids asked for
+            statusReads.push(p);
+            return rows.filter((r) => p.includes(r.id)).map((r) => ({ ROWID: r.id, error: r.error || 0, is_delivered: r.delivered ? 1 : 0 }));
+          }
+          if (sql.includes('MIN(f.ROWID)')) return hello ? [{ handle: hello, text: "Hi. I'm Instinct." }] : [];
+          const [handle, after] = p; // messagesAfter
+          return rows.filter((r) => r.handle === handle && r.id > after).map((r) => ({
+            id: r.id, text: r.text, body: null, mine: r.mine ? 1 : 0, error: r.error || 0, files: 0, at: 5000,
+          }));
+        },
       };
     },
     close() { this.closed = true; },
@@ -56,6 +65,9 @@ function fakeDb({ denied = false, known = false, hello = '+16283048827', findFai
   return {
     db,
     add: (fields) => { id += 1; rows.push({ id, handle: '+16283048827', mine: false, text: '', ...fields }); return id; },
+    // Messages updates a sent row after it wrote it: the error, delivered and sent state change on the same row
+    update: (rowId, fields) => Object.assign(rows.find((r) => r.id === rowId), fields),
+    statusReads,
   };
 }
 
@@ -166,6 +178,57 @@ test('our own message with an error is a failure', async () => {
   s.tick(CHECK_MS);
   assert.deepStrictEqual(s.fails, [true]);
   assert.deepStrictEqual(s.replies, []);
+});
+
+test('an error Messages sets on our sent message after it was first read is still a failure, once', async () => {
+  const s = setup();
+  await s.ask('Book a table');
+  const sent = s.add({ mine: true, text: 'Book a table' }); // written with error 0 first
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(s.fails, []);
+  s.tick(CHECK_MS * 3);
+  assert.deepStrictEqual(s.fails, [], 'still waiting');
+  s.update(sent, { error: 22 });
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(s.fails, [true]);
+  s.tick(CHECK_MS * 5);
+  s.changed('chat.db-wal');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.fails, [true], 'once');
+  assert.ok(s.statusReads.length > 0);
+  const reads = s.statusReads.length;
+  s.tick(CHECK_MS * 3);
+  assert.strictEqual(s.statusReads.length, reads, 'a failed message is not asked about again');
+});
+
+test('a delivered message is dropped from the list and never fails', async () => {
+  const s = setup();
+  await s.ask('Book a table');
+  const sent = s.add({ mine: true, text: 'Book a table' });
+  s.tick(CHECK_MS);
+  s.update(sent, { delivered: true });
+  s.tick(CHECK_MS);
+  const reads = s.statusReads.length;
+  s.update(sent, { error: 22 }); // too late: it was delivered
+  s.tick(CHECK_MS * 3);
+  assert.deepStrictEqual(s.fails, []);
+  assert.strictEqual(s.statusReads.length, reads, 'not asked about again');
+});
+
+test('a sent message still waiting after SENT_WAIT_MS is dropped', async () => {
+  const s = setup();
+  await s.ask('Book a table');
+  const sent = s.add({ mine: true, text: 'Book a table' });
+  s.tick(SENT_WAIT_MS - CHECK_MS);
+  s.add({ text: 'Still looking…' }); // keeps the watch going
+  s.tick(CHECK_MS * 2);
+  s.tick(CHECK_MS * 2);
+  assert.ok(s.statusReads.length > 0, 'asked about while it waited');
+  const reads = s.statusReads.length;
+  s.update(sent, { error: 22 }); // after the wait: nobody is listening for this one any more
+  s.tick(CHECK_MS * 3);
+  assert.deepStrictEqual(s.fails, []);
+  assert.strictEqual(s.statusReads.length, reads, 'not asked about again');
 });
 
 test('no Full Disk Access: still sent to the saved or known handle, but not read', async () => {

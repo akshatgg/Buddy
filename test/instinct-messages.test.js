@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { DatabaseSync } = require('node:sqlite');
 const {
-  findHandle, lastRowid, messagesAfter, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE,
+  findHandle, lastRowid, messagesAfter, sentStatus, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE,
 } = require('../src/main/instinct-messages');
 
 const APPLE_EPOCH_MS = 978307200000;
@@ -15,7 +15,7 @@ function fakeMessages() {
   db.exec(`
     CREATE TABLE chat (ROWID INTEGER PRIMARY KEY, chat_identifier TEXT, style INTEGER);
     CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER);
-    CREATE TABLE message (ROWID INTEGER PRIMARY KEY, text TEXT, attributedBody BLOB, is_from_me INTEGER, error INTEGER DEFAULT 0,
+    CREATE TABLE message (ROWID INTEGER PRIMARY KEY, text TEXT, attributedBody BLOB, is_from_me INTEGER, error INTEGER DEFAULT 0, is_delivered INTEGER DEFAULT 0,
       cache_has_attachments INTEGER DEFAULT 0, associated_message_type INTEGER DEFAULT 0, item_type INTEGER DEFAULT 0, date INTEGER);
   `);
   let nextChat = 1;
@@ -25,9 +25,9 @@ function fakeMessages() {
     return id;
   };
   const msg = (chatId, fields) => {
-    const f = { text: null, body: null, mine: 0, error: 0, files: 0, assoc: 0, item: 0, atMs: APPLE_EPOCH_MS + 1000, ...fields };
-    const r = db.prepare('INSERT INTO message (text, attributedBody, is_from_me, error, cache_has_attachments, associated_message_type, item_type, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(f.text, f.body, f.mine, f.error, f.files, f.assoc, f.item, BigInt(f.atMs - APPLE_EPOCH_MS) * 1000000n);
+    const f = { text: null, body: null, mine: 0, error: 0, delivered: 0, files: 0, assoc: 0, item: 0, atMs: APPLE_EPOCH_MS + 1000, ...fields };
+    const r = db.prepare('INSERT INTO message (text, attributedBody, is_from_me, error, is_delivered, cache_has_attachments, associated_message_type, item_type, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(f.text, f.body, f.mine, f.error, f.delivered, f.files, f.assoc, f.item, BigInt(f.atMs - APPLE_EPOCH_MS) * 1000000n);
     db.prepare('INSERT INTO chat_message_join VALUES (?, ?)').run(chatId, r.lastInsertRowid);
     return Number(r.lastInsertRowid);
   };
@@ -124,6 +124,24 @@ test('messagesAfter: only that chat, after the id, oldest first, with no reactio
     { id: answer, mine: false, error: 0, text: 'On it!', at: APPLE_EPOCH_MS + 9000 },
   ]);
   assert.deepStrictEqual(messagesAfter(m.db, '+16283048827', answer), []);
+});
+
+test('sentStatus: the error and delivered state of the rows asked for, and nothing for none', () => {
+  const m = fakeMessages();
+  const c = m.chat('+16283048827');
+  const waiting = m.msg(c, { text: 'a', mine: 1 });
+  const failed = m.msg(c, { text: 'b', mine: 1, error: 22 });
+  const delivered = m.msg(c, { text: 'c', mine: 1, delivered: 1 });
+  const other = m.msg(c, { text: 'd', mine: 1 });
+  assert.deepStrictEqual(sentStatus(m.db, [waiting, failed, delivered]), [
+    { id: waiting, error: 0, delivered: false },
+    { id: failed, error: 22, delivered: false },
+    { id: delivered, error: 0, delivered: true },
+  ]);
+  assert.deepStrictEqual(sentStatus(m.db, [other, 9999]), [{ id: other, error: 0, delivered: false }]);
+  assert.deepStrictEqual(sentStatus(m.db, []), []);
+  m.db.exec(`UPDATE message SET error = 4, is_delivered = 1 WHERE ROWID = ${waiting}`); // Messages updates the row later
+  assert.deepStrictEqual(sentStatus(m.db, [waiting]), [{ id: waiting, error: 4, delivered: true }]);
 });
 
 test('messageText: the text column, else the attributedBody, without object marks; a lone file says so', () => {

@@ -58,6 +58,17 @@ function messagesAfter(db, handle, after) {
   }));
 }
 
+/**
+ * Where our own sent messages stand. Messages writes a sent row with error 0 and changes error, is_delivered and
+ * is_sent on that same row later, so a failure shows up after the row was first read. One query for all the ids.
+ */
+function sentStatus(db, ids) {
+  if (!ids.length) return [];
+  const marks = ids.map(() => '?').join(', ');
+  return db.prepare(`SELECT ROWID, error, is_delivered FROM message WHERE ROWID IN (${marks})`)
+    .all(...ids).map((r) => ({ id: Number(r.ROWID), error: Number(r.error || 0), delivered: Number(r.is_delivered || 0) !== 0 }));
+}
+
 /** A message's words: the text column, else the attributedBody, without the object marks attachments leave. */
 function messageText({ text, body, files }) {
   const words = (typeof text === 'string' && text ? text : bodyText(body)).replace(/￼/g, '').trim();
@@ -102,4 +113,4 @@ function spokenReply(text) {
   return `${head} The rest is in the chat.`;
 }
 
-module.exports = { findHandle, lastRowid, messagesAfter, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE };
+module.exports = { findHandle, lastRowid, messagesAfter, sentStatus, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE };

@@ -12,10 +12,11 @@
  * Instinct's known number), and ask() says it cannot be read ({ reading: false }).
  */
 
-const { findHandle, lastRowid, messagesAfter, KNOWN_HANDLE } = require('./instinct-messages');
+const { findHandle, lastRowid, messagesAfter, sentStatus, KNOWN_HANDLE } = require('./instinct-messages');
 
 const WATCH_MS = 10 * 60_000;
 const CHECK_MS = 1000;
+const SENT_WAIT_MS = 120_000; // how long a sent message is watched for a failure Messages reports late
 const KICK_MS = 40; // a burst of file changes (the database, its log, its index) is one read
 const PRIVACY = {
   instinct_automation: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
@@ -39,7 +40,7 @@ function createInstinct({
   timers = { setTimeout, clearTimeout, setInterval, clearInterval },
 }) {
   let db = null;
-  let watch = null; // { handle, after, until, onReply, onFail, timer, pending, unwatch, check, kick }
+  let watch = null; // { handle, after, until, onReply, onFail, timer, pending, sent, unwatch, check, kick }
 
   /** The database, opened once and tried with a read; null without Full Disk Access. */
   function database() {
@@ -96,13 +97,19 @@ function createInstinct({
       watch.kick();
       return;
     }
-    const w = { handle, after, onReply, onFail, until: now() + WATCH_MS, timer: null, pending: null, unwatch: () => {} };
+    const w = { handle, after, onReply, onFail, until: now() + WATCH_MS, timer: null, pending: null, sent: [], unwatch: () => {} };
     w.check = () => {
       if (watch !== w) return;
       let rows = [];
+      let status = [];
       try {
         const d = database();
-        if (d) rows = messagesAfter(d, w.handle, w.after);
+        if (d) {
+          rows = messagesAfter(d, w.handle, w.after);
+          // our own new rows are written with error 0: they wait in the list for Messages to say how the send went
+          for (const row of rows) if (row.mine && !row.error) w.sent.push({ id: row.id, since: now() });
+          status = sentStatus(d, w.sent.map((p) => p.id));
+        }
       } catch (err) {
         console.warn('[buddy] instinct: could not read Messages:', err.message);
       }
@@ -116,6 +123,15 @@ function createInstinct({
         w.until = now() + WATCH_MS;
         w.onReply(row.text, { at: row.at });
       }
+      const byId = new Map(status.map((r) => [r.id, r]));
+      w.sent = w.sent.filter((p) => {
+        const r = byId.get(p.id);
+        if (r?.error) {
+          w.onFail();
+          return false;
+        }
+        return !r?.delivered && now() - p.since <= SENT_WAIT_MS;
+      });
       if (now() >= w.until) stop();
     };
     w.kick = () => {
@@ -154,4 +170,4 @@ function createInstinct({
   };
 }
 
-module.exports = { createInstinct, sendArgs, WATCH_MS, CHECK_MS, KICK_MS };
+module.exports = { createInstinct, sendArgs, WATCH_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS };

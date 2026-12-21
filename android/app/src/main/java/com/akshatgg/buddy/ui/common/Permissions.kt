@@ -40,6 +40,9 @@ fun rememberAllowed(): State<Allowed> {
     return allowed
 }
 
+/** Whether Buddy's Notification access is on in Android's settings (what lets it read Instinct's answers and the phone's notifications). */
+fun Context.notificationAccessOn(): Boolean = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+
 private fun Context.open(intent: Intent) {
     try {
         startActivity(intent)

@@ -69,4 +69,10 @@ class InstinctWordsTest {
         assertEquals("✅ Instinct mode is off.", InstinctWords.MODE_OFF)
         assertEquals("I'm not sure it went. Check Messages.", InstinctWords.notSure("Messages"))
     }
+
+    @Test fun aLineForTheBubbleHasInstinctsNameAndIsSaidAsInAChat() {
+        val line = InstinctWords.aloneLine("Booked: https://x.com/t.")
+        assertEquals("Instinct: Booked: https://x.com/t.", line)
+        assertEquals("Instinct says: Booked: a link.", InstinctWords.spokenAlone(line))
+    }
 }

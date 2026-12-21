@@ -28,6 +28,10 @@ object InstinctMatch {
         "org.telegram.messenger", "org.telegram.messenger.web", "org.thoughtcrime.securesms",
     )
 
+    /** Telegram's two apps, and Signal: the apps a person may pick in Settings besides their SMS app. */
+    val TELEGRAM_APPS: Set<String> = setOf("org.telegram.messenger", "org.telegram.messenger.web")
+    const val SIGNAL_APP = "org.thoughtcrime.securesms"
+
     /** What Instinct's own app is called on the phone. */
     const val OWN_APP_LABEL = "Instinct"
     private const val NAME = "instinct"

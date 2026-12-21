@@ -243,6 +243,7 @@ class BubbleService : LifecycleService() {
         AgentStop.request(AgentStop.Reason.NOTIFICATION)
         if (listening) wakeControl.stop()
         claudeWatch.stop()
+        AppGraph.instance.instinct.stop() // nothing of Instinct is watched, held or shown while Buddy is gone
         glide?.cancel()
         overlayWatcher?.let { getSystemService(AppOpsManager::class.java).stopWatchingMode(it) }
         overlayWatcher = null

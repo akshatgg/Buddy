@@ -42,6 +42,20 @@ import com.akshatgg.buddy.calls.PhoneBook
 import com.akshatgg.buddy.calls.RingWatch
 import com.akshatgg.buddy.cloud.CloudClient
 import com.akshatgg.buddy.cloud.MemorySyncer
+import com.akshatgg.buddy.instinct.InstinctAlone
+import com.akshatgg.buddy.instinct.InstinctApp
+import com.akshatgg.buddy.instinct.InstinctChoice
+import com.akshatgg.buddy.instinct.InstinctHub
+import com.akshatgg.buddy.instinct.InstinctSender
+import com.akshatgg.buddy.instinct.InstinctWords
+import com.akshatgg.buddy.instinct.PhoneInstinctApps
+import com.akshatgg.buddy.instinct.ServiceInstinctScreen
+import com.akshatgg.buddy.notify.BuddyNotifications
+import com.akshatgg.buddy.ui.common.notificationAccessOn
+import com.akshatgg.buddy.voice.VoiceWords
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.akshatgg.buddy.core.Shared
 import com.akshatgg.buddy.message.PhoneWhatsApp
 import com.akshatgg.buddy.message.WhatsApp
@@ -379,6 +393,37 @@ class AppGraph(
     /** Notifications heard while Notification access is on, in memory only (notify/Notifs.kt). */
     val notifs = NotifStore()
 
+    /**
+     * Instinct, the person's own assistant, asked from the chat (instinct/InstinctHub.kt): the one watch of the process. BuddyNotifications
+     * hands it Instinct's conversation (and no other); it sends through Instinct's notification, else Instinct's chat. A line no chat takes
+     * goes to the speech bubble, and is said when the request was said, one at a time.
+     */
+    val instinct: InstinctHub by lazy {
+        val apps = PhoneInstinctApps(appContext)
+        val screen = ServiceInstinctScreen(appContext) { title -> instinct.isName(title) } // LookService knows Instinct's chat by the hub's name check
+        val sender = InstinctSender(apps, screen, { InstinctChoice(InstinctApp.of(settings.instinctApp), settings.instinctTelegram) })
+        val voice = Mutex()
+        InstinctHub(
+            scope = scope, sender = sender, settings = settings,
+            notifsOn = { appContext.notificationAccessOn() },
+            defaultSms = apps::defaultSms,
+            alone = InstinctAlone { line, aloud ->
+                BubbleBus.say(VoiceWords.bubbleLine(line))
+                if (aloud) {
+                    scope.launch {
+                        try {
+                            voice.withLock { talkBack.say(InstinctWords.spokenAlone(line)) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w("Buddy", "instinct: could not speak")
+                        }
+                    }
+                }
+            },
+        )
+    }
+
     /** What Buddy knows about the person, as the chat sees it: the memory on this phone (kept with the account too, signed in). */
     val facts: Facts get() = memory
 
@@ -395,6 +440,8 @@ class AppGraph(
     val memorySyncer = MemorySyncer(memory, account.user, cloud::memory, scope)
 
     init {
+        // Instinct's conversation, from the notification listener (the hub is made when its first notification comes).
+        BuddyNotifications.instinct = { instinct }
         memorySyncer.start()
         // Whenever the person is signed out (from Settings, or because the server or Firebase turned the sign-in
         // down), their free-mode settings are forgotten, so that the next person does not inherit them (or the

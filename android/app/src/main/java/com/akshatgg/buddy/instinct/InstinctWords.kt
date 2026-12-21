@@ -75,6 +75,14 @@ object InstinctWords {
         return "a link${url.substring(end)}"
     }
 
+    private const val ALONE = "Instinct: "
+
+    /** An answer of Instinct's as the speech bubble shows it, when no chat takes it. */
+    fun aloneLine(text: String) = "$ALONE$text"
+
+    /** What Buddy says for such a line, when the request was said: "Instinct says: …", as in a chat. */
+    fun spokenAlone(line: String) = "Instinct says: ${spokenReply(line.removePrefix(ALONE))}"
+
     /** What Buddy puts in place of a picture or a file in a chat it reads: where to look for it. */
     fun fileLine(app: String): String = "Sent a picture or a file. It's in $app."
 

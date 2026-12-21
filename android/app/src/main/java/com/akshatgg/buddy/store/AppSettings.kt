@@ -156,6 +156,24 @@ class AppSettings(private val kv: KeyValue) {
         get() = FreeSettings.fromJson(kv.getString("cloud"))
         set(v) = kv.putString("cloud", v?.toJson())
 
+    /**
+     * Instinct mode: what is typed or said goes to Instinct, while quick things ("open YouTube") stay Buddy's. Off until the person
+     * turns it on, by words in the chat or in Settings → Instinct. Local only.
+     */
+    var instinctMode: Boolean
+        get() = flag("instinctMode", false)
+        set(v) = kv.putString("instinctMode", v.toString())
+
+    /** The app the person reaches Instinct in (instinct/InstinctSender.kt's InstinctApp.id): "messages", "telegram", "signal", "app"; "" until picked. */
+    var instinctApp: String
+        get() = kv.getString("instinctApp").orEmpty()
+        set(v) = kv.putString("instinctApp", v)
+
+    /** Instinct's Telegram username without the "@" (it has no number there), or "". */
+    var instinctTelegram: String
+        get() = kv.getString("instinctTelegram").orEmpty()
+        set(v) = kv.putString("instinctTelegram", v)
+
     private fun flag(key: String, default: Boolean): Boolean = when (kv.getString(key)) {
         "true" -> true
         "false" -> false

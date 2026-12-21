@@ -6,6 +6,8 @@ import com.akshatgg.buddy.account.User
 import com.akshatgg.buddy.cloud.CloudClient
 import com.akshatgg.buddy.cloud.FreeSettings
 import com.akshatgg.buddy.core.BuddyError
+import com.akshatgg.buddy.instinct.InstinctApp
+import com.akshatgg.buddy.instinct.telegramUsername
 import com.akshatgg.buddy.store.AppSettings
 import com.akshatgg.buddy.store.BuddySize
 import com.akshatgg.buddy.store.Fact
@@ -55,7 +57,7 @@ private const val TEST_MS = 10_000L
 private const val WAKE_DEBOUNCE_MS = 600L // typing in the name box: the phrase is looked at again this long after the last key
 
 /** Where a status line is: under the account, under the Buddy card, or under What Buddy knows about you. */
-enum class Line { ACCOUNT, BUDDY, MEMORY }
+enum class Line { ACCOUNT, BUDDY, MEMORY, INSTINCT }
 
 /**
  * What Fix where I type says under its switch: the tags the person can type, which are "@buddy" and their buddy's own
@@ -82,6 +84,13 @@ internal fun lookSteps(mayBeBlocked: Boolean): String {
     val steps = "Next: tap Downloaded apps (or Installed apps), then Buddy can see and use your phone, and turn it on."
     return if (mayBeBlocked) "$steps If Android says \"Restricted setting\", come back here: Buddy shows you how to unlock it, once." else steps
 }
+
+/** How to unlock Notification access once Android has blocked it ("Restricted setting"), on Buddy's App info page. */
+internal val UNLOCK_NOTIF_STEPS = listOf(
+    "Tap Open App info below.",
+    "Tap ⋮ at the top right, then Allow restricted settings, and confirm.",
+    "Come back here, tap Allow, and switch Buddy on.",
+)
 
 /** How to unlock Buddy can see and use your phone once Android has blocked it ("Restricted setting"), on Buddy's App info page. */
 internal val UNLOCK_STEPS = listOf(
@@ -163,6 +172,18 @@ data class SettingsState(
     /** The natural voice (voice/NaturalVoice.kt): its switch, what it says under it, and the voice chosen (an id). */
     val natural: NaturalSection = NaturalSection(on = false, ready = false, line = "", problem = false),
     val naturalVoice: String = "",
+    /** Instinct (Settings → Instinct): Notification access is on, so its answers can be read. */
+    val instinctNotifs: Boolean = false,
+    /** The app Instinct is reached in (InstinctApp.id); "" until picked. */
+    val instinctApp: String = "",
+    /** Instinct's Telegram username as typed in its box. */
+    val instinctTelegram: String = "",
+    /** What is typed is not a Telegram username: it is not saved, and the box says so. */
+    val instinctTelegramBad: Boolean = false,
+    /** Instinct's notification is held (a reply action): Buddy replies straight from it. */
+    val instinctReady: Boolean = false,
+    /** Instinct mode: what is typed or said goes to Instinct. */
+    val instinctMode: Boolean = false,
 )
 
 /**
@@ -208,6 +229,12 @@ class SettingsModel(
      */
     private val collectClips: suspend (phrase: String, ms: Long, onClip: suspend (ShortArray?) -> Unit) -> Unit = { _, ms, _ -> delay(ms) },
     private val heavy: CoroutineContext = Dispatchers.Default, // where a voice is worked out
+    /** Instinct: whether Buddy's Notification access is on in Android's settings. */
+    private val instinctAccess: () -> Boolean = { false },
+    /** Instinct: whether its notification's reply is held now (the hub's `ready`). */
+    private val instinctReady: () -> Boolean = { false },
+    /** Instinct: opens the picked app's chat with nothing in its box (the picked app, and the saved Telegram username). */
+    private val openInstinct: (InstinctApp?, String) -> Unit = { _, _ -> },
 ) {
     val user: StateFlow<User?> = account.user
     val free: StateFlow<FreeSettings?> = cloud.free
@@ -253,6 +280,11 @@ class SettingsModel(
             myVoiceOn = settings.myVoiceOn,
             myVoiceLine = restingMyVoiceLine(),
             voiceName = settings.voiceName,
+            instinctNotifs = instinctAccess(),
+            instinctApp = settings.instinctApp,
+            instinctTelegram = settings.instinctTelegram,
+            instinctReady = instinctReady(),
+            instinctMode = settings.instinctMode,
         )
     }
 
@@ -349,6 +381,7 @@ class SettingsModel(
             // a setup in progress keeps its line; one that went wrong keeps what it said until the next thing the person does
             myVoiceLine = if (it.myVoiceSetting) it.myVoiceLine else keptSetupLine ?: restingMyVoiceLine(),
             voices = it.voices, playing = it.playing,
+            instinctTelegram = it.instinctTelegram, instinctTelegramBad = it.instinctTelegramBad, // what is being typed stays
             natural = natural?.section() ?: it.natural, naturalVoice = natural?.voice()?.id ?: it.naturalVoice,
         )
     }.also { scope.launch { loadVoices() } } // voices installed meanwhile (Voice settings), or a slow first start
@@ -389,6 +422,35 @@ class SettingsModel(
         cloud.forget()
         say(Line.ACCOUNT, Status("Signed out."))
     }
+
+    /** Instinct's app, by its id ("" for none yet); an id that is none of the apps changes nothing. */
+    fun setInstinctApp(id: String) {
+        if (id.isNotEmpty() && InstinctApp.of(id) == null) return
+        settings.instinctApp = id
+        current.update { it.copy(instinctApp = id) }
+        say(Line.INSTINCT, Status("Saved ✓", Tone.GOOD))
+    }
+
+    /**
+     * Instinct's Telegram username, as typed: "@name" and t.me links are cleaned. Saved only when it is one (telegramUsername);
+     * a bad one is not saved and the box says so; an empty box clears it.
+     */
+    fun setInstinctTelegram(text: String) {
+        val clean = telegramUsername(text)
+        val empty = text.isBlank()
+        if (clean != null || empty) settings.instinctTelegram = clean.orEmpty()
+        current.update { it.copy(instinctTelegram = text, instinctTelegramBad = clean == null && !empty) }
+    }
+
+    /** Send everything I type to Instinct (quick things stay Buddy's). A chat on screen shows it when the panel next shows. */
+    fun setInstinctMode(on: Boolean) {
+        settings.instinctMode = on
+        current.update { it.copy(instinctMode = on) }
+        say(Line.INSTINCT, Status("Saved ✓", Tone.GOOD))
+    }
+
+    /** "Open chat": Instinct's chat in the picked app, with nothing in its box. It never sends. */
+    fun openInstinctChat() = openInstinct(InstinctApp.of(settings.instinctApp), settings.instinctTelegram)
 
     /** Fix where I type: "@buddy" after some text, in any app, has Buddy rewrite it there. */
     fun setTagOn(on: Boolean) {

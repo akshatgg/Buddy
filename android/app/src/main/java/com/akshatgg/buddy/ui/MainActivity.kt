@@ -38,6 +38,8 @@ import com.akshatgg.buddy.update.UpdateState
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import com.akshatgg.buddy.voice.MicBus
+import com.akshatgg.buddy.instinct.PhoneInstinctApps
+import com.akshatgg.buddy.ui.common.notificationAccessOn
 import kotlinx.coroutines.launch
 
 // The panel's and the Fix sheet's "Open Settings" name the part of Settings that fixes the error: "ai", "account" or
@@ -76,6 +78,9 @@ class MainViewModel(saved: SavedStateHandle) : ViewModel() {
         natural = graph.naturalVoice,
         naturalMb = graph.shared.ttsModelMb,
         myVoice = graph.myVoice,
+        instinctAccess = { graph.appContext.notificationAccessOn() },
+        instinctReady = { graph.instinct.ready.value },
+        openInstinct = { app, telegram -> PhoneInstinctApps(graph.appContext).openChat(app, telegram) },
         collectClips = { phrase, ms, onClip ->
             // the listener hears only this phrase for `ms`, with no voice check; each phrase's audio comes here
             try {

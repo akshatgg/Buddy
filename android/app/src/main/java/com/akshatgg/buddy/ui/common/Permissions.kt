@@ -3,6 +3,7 @@ package com.akshatgg.buddy.ui.common
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -18,6 +19,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.akshatgg.buddy.notify.BuddyNotifications
 import com.akshatgg.buddy.store.AppSettings
 
 /** What Buddy is allowed: to float over other apps, and to show its notification (with "Turn off"). */
@@ -42,6 +44,28 @@ fun rememberAllowed(): State<Allowed> {
 
 /** Whether Buddy's Notification access is on in Android's settings (what lets it read Instinct's answers and the phone's notifications). */
 fun Context.notificationAccessOn(): Boolean = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+
+/** Buddy's own Notification access switch (Android 11 and later; not every phone has that page), then the whole list. */
+internal fun Context.notificationAccessPages(): List<Intent> {
+    val list = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    if (Build.VERSION.SDK_INT < 30) return listOf(list)
+    val mine = ComponentName(this, BuddyNotifications::class.java).flattenToString()
+    val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, mine)
+    return listOf(detail, list)
+}
+
+/** Android's Notification access settings, at Buddy's own switch where the phone has that page: what lets Buddy read Instinct's answers. */
+fun Context.openNotificationAccess() {
+    for (page in notificationAccessPages()) {
+        try {
+            startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (e: ActivityNotFoundException) {
+            Log.w("Buddy", "settings: no page for ${page.action}") // a phone without it: the next one, or nothing
+        }
+    }
+}
 
 private fun Context.open(intent: Intent) {
     try {

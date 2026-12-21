@@ -62,7 +62,7 @@ class InstinctHubTest {
     ) = InstinctPost(key, pkg, label, title, false, emptyList(), m.toList(), conversation, styled)
 
     private fun TestScope.said(text: String, after: Long = 0) = PostMessage(text, t0 + testScheduler.currentTime + after, mine = false)
-    private fun TestScope.mine(text: String) = PostMessage(text, t0 + testScheduler.currentTime, mine = true)
+    private fun TestScope.mine(text: String, after: Long = 0) = PostMessage(text, t0 + testScheduler.currentTime + after, mine = true)
 
     @Test fun askStartsWorkingAndAQuietSendSaysSent() = runTest {
         val hub = hub()
@@ -340,11 +340,111 @@ class InstinctHubTest {
         sender.next = InstinctSent.Ready("It's ready in Messages", "instinct_setup")
         assertEquals(InstinctAsked.Ready("It's ready in Messages", "instinct_setup"), hub.ask("Book a table", chat, spoken = false) {})
         assertFalse(hub.working.value)
-        assertTrue(hub.recent().isEmpty())
-        // the person presses Send in the chat: their message is found, and Instinct is at work
+        // the chat shows the text already; the person presses Send in the chat: it is found, and Instinct is at work
         hub.posted(post(mine("Book a table")), null)
-        assertEquals(listOf("Book a table"), chat.mine)
+        assertTrue("it is Buddy's own text, shown already: not shown again", chat.mine.isEmpty())
         assertTrue(hub.working.value)
+        assertEquals(listOf(InstinctLine(true, "Book a table", t0)), hub.recent())
+    }
+
+    // ---- Buddy's own sends are not shown twice ----
+
+    @Test fun twoQuickSendsAreNeitherShownTwiceAndTheSpokenAnswerIsStillSpoken() = runTest {
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        hub.ask("First one", chat, spoken = false) {}
+        hub.ask("Second  one ", chat, spoken = true) {}
+        val a = mine("First one")
+        val b = mine("Second one") // the app's copy: whitespace collapsed
+        hub.posted(post(a, b), null)
+        assertTrue("both are Buddy's own", chat.mine.isEmpty())
+        hub.posted(post(a, b, said("Done both.", after = 1)), null)
+        assertEquals("the spoken answer is still spoken", listOf("Done both." to true), chat.said)
+        assertEquals(listOf(true, true, false), hub.recent().map { it.fromYou })
+    }
+
+    @Test fun aCopyThatMatchesNothingIsAPhoneMessageAndEachSendIsOneCopy() = runTest {
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        hub.ask("Book a table", chat, spoken = true) {}
+        val own = mine("Book a table")
+        hub.posted(post(own), null)
+        val again = mine("Book a table", after = 1)
+        hub.posted(post(own, again), null) // the same words again, from the phone: a new message, not a second copy of the send
+        assertEquals(listOf("Book a table"), chat.mine)
+        hub.posted(post(own, again, said("Booked.", after = 2)), null)
+        assertEquals("a phone message turns the spoken ask off", listOf("Booked." to false), chat.said)
+    }
+
+    @Test fun aSendThatFailsRemovesItsEntry() = runTest {
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        hub.ask("Book a table", chat, spoken = false) {} // sent
+        sender.next = InstinctSent.Failed("no", null)
+        hub.ask("Book a table", chat, spoken = false) {} // the same words, did not go
+        val first = mine("Book a table")
+        hub.posted(post(first), null) // one copy comes back: it is the first send's
+        assertTrue(chat.mine.isEmpty())
+        hub.posted(post(first, mine("Book a table", after = 1)), null) // a second one is from the phone, as the failed one left no entry
+        assertEquals(listOf("Book a table"), chat.mine)
+    }
+
+    @Test fun ownSendsAreAtMostTwentyAndNothingIsKeptWhenNothingCanBeRead() {
+        val own = OwnSends()
+        for (n in 1..25) own.add("text $n")
+        assertEquals(20, own.size())
+        assertFalse("the oldest were let go of", own.take("text 1"))
+        assertTrue(own.take("  text 25 "))
+        assertFalse("each send is one copy", own.take("text 25"))
+        own.add("a\n b")
+        assertTrue(own.take("a  b"))
+    }
+
+    @Test fun nothingIsKeptWhenNotificationAccessIsOff() = runTest {
+        notifs = false
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        hub.ask("Book a table", chat, spoken = false) {}
+        notifs = true
+        hub.posted(post(mine("Book a table")), null)
+        assertEquals("its copy would never have been read back: a copy now is the person's", listOf("Book a table"), chat.mine)
+    }
+
+    // ---- the listener connecting during a watch ----
+
+    @Test fun connectedDuringAWatchGivesWhatCameMeanwhileAndNotWhatWasBefore() = runTest {
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        hub.ask("Book a table", chat, spoken = true) {}
+        val old = PostMessage("an hour ago", t0 - 3_600_000, mine = false)
+        val answer = said("Booked for 8pm.", after = 5)
+        hub.connected(listOf(post(old, answer) to null))
+        assertEquals(listOf("Booked for 8pm." to true), chat.said)
+        assertFalse(hub.working.value)
+        // a later post of the same conversation does not give it twice
+        hub.posted(post(old, answer, said("Anything else?", after = 6)), null)
+        assertEquals(listOf("Booked for 8pm." to true, "Anything else?" to true), chat.said)
+    }
+
+    @Test fun connectedWithNoWatchOrBuddyOffTakesTheShadeAsHistory() = runTest {
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        val m = said("before any ask")
+        hub.connected(listOf(post(m) to null))
+        assertTrue(chat.said.isEmpty() && alone.isEmpty())
+        hub.ask("Book a table", chat, spoken = false) {}
+        settings.buddyOn = false
+        val n = said("while off", after = 1)
+        hub.connected(listOf(post(m, n) to null))
+        settings.buddyOn = true
+        hub.posted(post(m, n), null)
+        assertTrue("taken as history, never shown later", chat.said.isEmpty())
     }
 
     @Test fun anUnsureSendIsRecordedLikeASentOneAndSaysUnsure() = runTest {

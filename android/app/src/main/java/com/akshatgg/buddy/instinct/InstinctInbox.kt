@@ -1,5 +1,8 @@
 package com.akshatgg.buddy.instinct
 
+import com.akshatgg.buddy.ai.JS_SPACES
+import com.akshatgg.buddy.voice.JsText
+
 /**
  * Which messages of a conversation notification are new. A messaging app re-posts the whole recent conversation for each
  * new message, and again unchanged when a reply is added or a sound is turned off, so a message is taken once, by what it
@@ -32,4 +35,43 @@ class InstinctInbox(private val maxSeen: Int = 300) {
         /** A message by what it is, wherever it was carried: its app, its time, who sent it, its words. */
         internal fun idOf(pkg: String, m: PostMessage) = "$pkg\u0000${m.at}\u0000${if (m.mine) 1 else 0}\u0000${m.text}"
     }
+}
+
+/**
+ * The texts Buddy itself sent to Instinct whose copy has not come back in the notifications yet (at most `max`, the oldest let go
+ * of first). A message of the person's that matches one is Buddy's own send, already in the chat; any other is from their phone.
+ * Whitespace is collapsed and trimmed on both sides when compared, as an app may change a line break or a trailing space.
+ */
+class OwnSends(private val max: Int = 20) {
+    private val texts = ArrayDeque<String>()
+
+    @Synchronized
+    fun add(text: String) {
+        texts.addLast(same(text))
+        while (texts.size > max) texts.removeFirst()
+    }
+
+    /** Whether `text` is one of Buddy's own sends not yet seen come back; if so it is taken off the list (each send is one message). */
+    @Synchronized
+    fun take(text: String): Boolean {
+        val at = texts.indexOf(same(text))
+        if (at < 0) return false
+        texts.removeAt(at)
+        return true
+    }
+
+    /** A send that did not go: no copy will come back for it. */
+    @Synchronized
+    fun forget(text: String) {
+        val at = texts.lastIndexOf(same(text))
+        if (at >= 0) texts.removeAt(at)
+    }
+
+    @Synchronized
+    fun clear() = texts.clear()
+
+    @Synchronized
+    fun size() = texts.size
+
+    private fun same(text: String) = JsText.SPACES.replace(text, " ").trim { it in JS_SPACES }
 }

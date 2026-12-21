@@ -14,6 +14,7 @@ import com.akshatgg.buddy.instinct.InstinctWords
 import com.akshatgg.buddy.quick.QuickResult
 import com.akshatgg.buddy.quick.QuickRunning
 import com.akshatgg.buddy.voice.Heard
+import com.akshatgg.buddy.voice.TurnEnd
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -338,11 +339,10 @@ class PanelInstinctTest {
         assertEquals("the send ran to its end", 1, instinct.finished)
     }
 
-    @Test fun aMessageFromTheShadeIsShownAsTheirsButBuddysOwnSendIsNot() = runTest {
+    @Test fun aMessageFromThePhoneIsShownAsTheirsAndNeverSaid() = runTest {
         val m = chat(this)
         m.type("ask instinct to book a table"); advanceUntilIdle()
-        instinct.chat.instinctMine("Book a table") // the app's echo of Buddy's own send
-        assertEquals(2, m.items.size)
+        assertEquals(2, m.items.size) // Buddy's own send's copy never reaches the chat: the hub keeps it out (InstinctHubTest)
         instinct.chat.instinctMine("Make it 9pm")
         assertEquals(InstinctSaid(3, true, "Make it 9pm"), m.items.last())
         assertTrue(log.none { it.startsWith("say Make") })
@@ -449,28 +449,132 @@ class PanelInstinctTest {
         assertTrue(log.toString(), "say Instinct mode is off." in log)
     }
 
-    @Test fun aSelectionChatIsNotInTheModeButAnExplicitAskStillIs() = runTest {
+    @Test fun inTheModeTypedWordsWithASelectionGoToInstinctWithTheSelectionQuoted() = runTest {
         instinct.modeIsOn = true
         val m = chat(this)
         m.open(selection = "see you at 8")
         m.type("make this polite"); advanceUntilIdle()
-        assertEquals(emptyList<String>(), instinct.asks)
-        assertEquals(listOf("make this polite"), asked.map { it.message })
+        assertEquals(listOf("make this polite\n\n\"see you at 8\""), instinct.asks)
+        assertEquals(emptyList<AskInput>(), asked)
         m.open(selection = "see you at 8")
         m.type("ask instinct to reply to this"); advanceUntilIdle()
-        assertEquals(listOf("Reply to this\n\n\"see you at 8\""), instinct.asks)
+        assertEquals("reply to this", instinct.asks.last().substringBefore("\n").lowercase())
+        assertTrue(instinct.asks.last().endsWith("\n\n\"see you at 8\""))
     }
 
-    @Test fun heardWithoutTheWakeWordTheModeAsksFirst() = runTest {
+    @Test fun inTheModeAnEmptySendOverASelectionIsBuddysOwnFix() = runTest {
         instinct.modeIsOn = true
         val m = chat(this)
-        talkBack.answers += Heard.NO
-        m.converse("what is the weather", heardWithoutName = true); advanceUntilIdle()
+        m.open(selection = "see you at 8")
+        m.send(); advanceUntilIdle() // nothing typed: "Fix this."
         assertEquals(emptyList<String>(), instinct.asks)
-        assertTrue(log.toString(), "say ${InstinctWords.CONFIRM}" in log && "say Okay." in log)
+        assertEquals(listOf("Fix this."), asked.map { it.message })
+        // typed words after it go to Instinct again
+        m.open(selection = "see you at 8")
+        m.type("Fix this."); advanceUntilIdle()
+        assertEquals("the words Fix this. typed are Instinct's: only the empty send is Buddy's own", listOf("Fix this.\n\n\"see you at 8\""), instinct.asks)
+    }
+
+    @Test fun inTheModeAnInstantCommandRunsEvenWithASelection() = runTest {
+        instinct.modeIsOn = true
+        quickSays = { QuickResult.Done(listOf("✅ Opened YouTube")) }
+        val m = chat(this)
+        m.open(selection = "see you at 8")
+        m.type("open youtube"); advanceUntilIdle()
+        assertEquals(listOf("open youtube"), quickRan)
+        assertEquals(emptyList<String>(), instinct.asks)
+        assertEquals(ChatEvent(2, "✅ Opened YouTube"), m.items.last())
+        // with the mode off a selection still means the AI, and the instant commands are not tried
+        instinct.modeIsOn = false
+        quickRan.clear()
+        m.open(selection = "see you at 8")
+        m.type("open youtube"); advanceUntilIdle()
+        assertEquals(emptyList<String>(), quickRan)
+        assertEquals(listOf("open youtube"), asked.map { it.message })
+    }
+
+    /** Instinct has just answered in the chat on screen (the hub gives it). */
+    private fun PanelModel.instinctAnswered() = instinct.chat.instinctSaid("Booked for 8pm.", false)
+
+    @Test fun inTheModeOverheardWordsAreIgnoredSilentlyUnlessSoonAfterInstinctsAnswer() = runTest {
+        instinct.modeIsOn = true
+        val m = chat(this)
+        val before = log.size
+        assertEquals(TurnEnd.IGNORED, m.converse("what is the weather", heardWithoutName = true)); advanceUntilIdle()
+        assertEquals("nothing said, nothing shown, nothing sent", emptyList<String>(), instinct.asks)
+        assertEquals(emptyList<ChatItem>(), m.items)
+        assertEquals(emptyList<String>(), log.drop(before).filter { it.startsWith("say") || it.startsWith("hear") })
+        assertEquals(emptyList<AskInput>(), asked)
+        // Instinct answers: for 30 seconds, overheard words are offered to it
+        m.instinctAnswered()
+        clock += 29_000
         talkBack.answers += Heard.YES
-        m.converse("what is the weather", heardWithoutName = true); advanceUntilIdle()
-        assertEquals(listOf("what is the weather"), instinct.asks)
+        assertEquals(TurnEnd.ANSWERED, m.converse("make it 9pm", heardWithoutName = true)); advanceUntilIdle()
+        assertTrue(log.toString(), "say ${InstinctWords.CONFIRM}" in log)
+        assertEquals(listOf("make it 9pm"), instinct.asks)
+        // later than that: ignored again
+        m.instinctAnswered()
+        clock += 31_000
+        log.clear()
+        assertEquals(TurnEnd.IGNORED, m.converse("and one more thing", heardWithoutName = true)); advanceUntilIdle()
+        assertEquals(1, instinct.asks.size)
+        assertTrue(log.toString(), log.none { it.startsWith("say") })
+    }
+
+    @Test fun aDeclineStopsTheOffersUntilAMessageWithTheWakeWordOrTyped() = runTest {
+        instinct.modeIsOn = true
+        val m = chat(this)
+        m.instinctAnswered()
+        talkBack.answers += Heard.NO
+        assertEquals("the wake loop stays as it was", TurnEnd.IGNORED, m.converse("what is the weather", heardWithoutName = true)); advanceUntilIdle()
+        assertTrue(log.toString(), "say ${InstinctWords.CONFIRM}" in log && "say Okay." in log)
+        assertEquals(emptyList<String>(), instinct.asks)
+        // not offered again, though Instinct answered a moment ago
+        log.clear()
+        talkBack.answers += Heard.YES
+        assertEquals(TurnEnd.IGNORED, m.converse("and tomorrow", heardWithoutName = true)); advanceUntilIdle()
+        assertTrue(log.toString(), log.none { it.startsWith("say") || it.startsWith("hear") })
+        assertEquals(emptyList<String>(), instinct.asks)
+        // a typed message is Instinct's, and lets overheard words be offered again after its next answer
+        m.type("book a table"); advanceUntilIdle()
+        assertEquals(listOf("book a table"), instinct.asks)
+        m.instinctAnswered()
+        log.clear()
+        assertEquals(TurnEnd.ANSWERED, m.converse("make it 9pm", heardWithoutName = true)); advanceUntilIdle() // asks, hears NO as nothing is queued
+    }
+
+    @Test fun theYesQuestionForInstinctListensForSendAndSendItIsAYes() = runTest {
+        val m = chat(this)
+        talkBack.answers += Heard.YES
+        m.converse("ask instinct to book a table", heardWithoutName = true); advanceUntilIdle()
+        assertTrue(log.toString(), "hear send" in log && "hear do" !in log)
+        assertEquals(listOf("Book a table"), instinct.asks)
+        // a screen look keeps its own verb
+        assertTrue(log.indexOf("say ${InstinctWords.CONFIRM}") < log.indexOf("hear send"))
+    }
+
+    @Test fun aBareAskHeardWithNoWakeWordHasItsFollowUpAskedAboutToo() = runTest {
+        val m = chat(this)
+        talkBack.requests += "book a table" // what is heard after "What should I ask Instinct?"
+        talkBack.answers += Heard.NO
+        m.converse("ask instinct", heardWithoutName = true); advanceUntilIdle()
+        assertTrue("it asked what, aloud", "say ${InstinctWords.WHAT}" in log)
+        assertTrue("the follow-up needs a yes: ${log}", "say ${InstinctWords.CONFIRM}" in log && "hear send" in log)
+        assertEquals("a no sends nothing", emptyList<String>(), instinct.asks)
+        // a yes sends it
+        val n = chat(this)
+        talkBack.requests += "book a table"
+        talkBack.answers += Heard.YES
+        n.converse("ask instinct", heardWithoutName = true); advanceUntilIdle()
+        assertEquals(listOf("Book a table"), instinct.asks)
+        // a bare ask that was not heard so (the wake word was said) does not ask about its follow-up
+        val k = chat(this)
+        instinct.asks.clear()
+        log.clear()
+        talkBack.requests += "book a table"
+        k.sendSpoken("hey aarav ask instinct"); advanceUntilIdle()
+        assertEquals(listOf("Book a table"), instinct.asks)
+        assertTrue(log.toString(), "say ${InstinctWords.CONFIRM}" !in log)
     }
 
     @Test fun aJobsWordsStillGoToTheJobInTheMode() = runTest {

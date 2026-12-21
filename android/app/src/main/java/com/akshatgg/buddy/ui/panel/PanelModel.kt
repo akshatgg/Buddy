@@ -139,6 +139,7 @@ class PanelHands(
 )
 
 private const val INSTINCT_NEXT_MS = 120_000L // a typed "ask Instinct" waits this long for what to ask
+private const val INSTINCT_REPLY_MS = 30_000L // Instinct mode: words heard with no wake word are offered to Instinct only this soon after its answer
 private const val INSTINCT_POLL_MS = 100L // an Instinct line waiting for Buddy's own voice to finish
 private const val RESUME_MS = 5 * 60_000L // a panel only hidden comes back on the same chat this long after
 private const val HISTORY = 6
@@ -252,6 +253,9 @@ class PanelModel(
         var heard = false // the last message was heard with no wake word (conversation mode): maybe not meant for Buddy
         var end = TurnEnd.NOTHING // how the last message came out, for the one waiting for it (converse)
         var instinctNext: InstinctNext? = null // set by a bare "ask Instinct"; any message clears it
+        val emptyEnters = HashSet<Int>() // messages made by an empty send over a selection ("Fix this."): Buddy's own, never Instinct's, in the mode
+        var instinctReplyAt = 0L // when Instinct last said something in this chat: words overheard soon after are likely a reply to it
+        var instinctDeclined = false // overheard words were offered to Instinct and refused: not again until a message with the wake word, or typed
     }
 
     private val current = MutableStateFlow(PanelState())
@@ -443,7 +447,8 @@ class PanelModel(
         if (busy) return
         val c = chat
         var text = raw.trim()
-        if (text.isEmpty() && fromBox && c.selection.isNotBlank()) text = "Fix this."
+        val emptyEnter = text.isEmpty() && fromBox && c.selection.isNotBlank() // "Fix this." made here, not typed: Instinct mode leaves it to Buddy
+        if (emptyEnter) text = "Fix this."
         if (text.isEmpty()) return
         // The AI's limits, before the message joins the chat: the person keeps their words to make shorter.
         if (text.length > maxMessage) {
@@ -464,7 +469,9 @@ class PanelModel(
         c.heard = heard
         c.end = TurnEnd.NOTHING
         c.followUps = if (followUp) c.followUps + 1 else 0
+        if (!heard) c.instinctDeclined = false // a message with the wake word, or typed, lets overheard words be offered to Instinct again
         val you = add(c) { YouSaid(it, text) }
+        if (emptyEnter) c.emptyEnters += you.id
         talk(c, you.id)
     }
 
@@ -720,15 +727,18 @@ class PanelModel(
             val answering = next != null && words.isNotEmpty() &&
                 (if (next.spoken) c.spoken && c.followUps > 0 else !c.spoken && now() - next.at <= INSTINCT_NEXT_MS)
             val asked = InstinctParse.parse(you.text, names()) ?: if (answering) InstinctParse.capitalize(words) else null
-            if (asked != null) return askInstinct(c, youId, asked, if (answering) next!!.heard else c.heard)
+            // Heard with no wake word, it is asked aloud first: also when it follows a bare "ask Instinct" that was itself heard so.
+            if (asked != null) return askInstinct(c, youId, asked, c.heard || (answering && next!!.heard))
             // "Instinct mode" / "back to buddy": the words that turn the mode on, or (while it is on) off. Off is the AI's otherwise.
             val modeWords = InstinctParse.mode(you.text, names())
             if (modeWords == InstinctMode.ON || (modeWords == InstinctMode.OFF && inst.modeOn)) return switchInstinctMode(c, youId, inst, modeWords == InstinctMode.ON)
         }
         // An instant command ("open instagram", "volume 40", "play kesariya on youtube") is done at once, with no AI; a message
-        // with a selection is always for the AI. What the phone cannot do by itself goes on to the AI as before.
+        // with a selection is for the AI, except in Instinct mode, where "open youtube" is Buddy's own whatever is selected.
+        // What the phone cannot do by itself goes on to the AI as before.
+        val inMode = inst != null && inst.modeOn
         if (quick != null) {
-            if (c.selection.isNotBlank()) quick.forget()
+            if (c.selection.isNotBlank() && !inMode) quick.forget()
             else when (val done = quick.run(you.text)) {
                 is QuickResult.Done -> {
                     if (c !== chat) return Outcome.GONE
@@ -744,9 +754,15 @@ class PanelModel(
                 QuickResult.Pass -> if (c !== chat) return Outcome.GONE
             }
         }
-        // Instinct mode: whatever was not an instant command is Instinct's, as typed. The AI is not asked. A chat opened on a selection
-        // (Fix with Buddy, Share) is not in the mode; "ask Instinct …" still reaches Instinct from it.
-        if (inst != null && inst.modeOn && c.selection.isBlank()) return askInstinct(c, youId, words, c.heard)
+        // Instinct mode: whatever was not an instant command is Instinct's, as typed (with the selection quoted under it, when the sheet
+        // shows). The AI is not asked. An empty send over a selection ("Fix this.") is Buddy's own fix, as with the mode off.
+        if (inst != null && inst.modeOn && youId !in c.emptyEnters) {
+            // Words heard with no wake word are offered only soon after Instinct's answer (likely a reply to it) and not again after a
+            // decline; anything else is side talk, and ends silently.
+            val replying = c.instinctReplyAt > 0 && now() - c.instinctReplyAt < INSTINCT_REPLY_MS
+            if (c.heard && (!replying || c.instinctDeclined)) return ignoreWords(c, youId)
+            return askInstinct(c, youId, words, c.heard, byMode = true)
+        }
         val base = AskInput(
             message = you.text,
             history = historyBefore(c, youId),
@@ -837,6 +853,11 @@ class PanelModel(
             add(c) { BuddySaid(it, "", "I didn't understand that.", emptyList(), emptyList()) }
             return Outcome.ANSWERED
         }
+        return ignoreWords(c, youId)
+    }
+
+    /** Words heard without the wake word that were not for Buddy: they leave no trace in the chat, and nothing is said or shown. */
+    private fun ignoreWords(c: Chat, youId: Int): Outcome {
         c.items.removeAll { it.id >= youId } // the person's words, and anything added for them
         busy = false
         publish()
@@ -848,7 +869,7 @@ class PanelModel(
      * asked about aloud first and goes on only on a spoken yes. True on a yes, and always true for words after the wake word. A no
      * (or nothing heard) is answered with "Okay."; false too when the chat moved on meanwhile, or the message was not spoken.
      */
-    private suspend fun sureAloud(c: Chat, line: String, heard: Boolean = c.heard): Boolean {
+    private suspend fun sureAloud(c: Chat, line: String, heard: Boolean = c.heard, verb: String = "do"): Boolean {
         if (!heard) return true
         if (!c.spoken) return false
         val epoch = c.voice
@@ -860,7 +881,7 @@ class PanelModel(
             val off = showSpoken && !shown
             if (off) bubble(BubbleEvent.Speech(null)) // the question stays up while the answer is heard
             val heard = try {
-                talkBack.hear("do")
+                talkBack.hear(verb)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -888,7 +909,7 @@ class PanelModel(
      * word, it is asked aloud first and goes only on a spoken yes. The person's message becomes their message to Instinct, with the
      * same id, and never reaches the AI.
      */
-    private suspend fun askInstinct(c: Chat, youId: Int, text: String, heardWithoutName: Boolean): Outcome {
+    private suspend fun askInstinct(c: Chat, youId: Int, text: String, heardWithoutName: Boolean, byMode: Boolean = false): Outcome {
         val inst = instinct ?: return Outcome.ANSWERED
         c.offRecord += youId // what is said to Instinct stays out of the AI's reach, whether or not it goes
         quick?.forget()
@@ -898,7 +919,14 @@ class PanelModel(
             c.instinctNext = InstinctNext(now(), c.spoken, c.heard) // the next message is what to ask
             return Outcome.ANSWERED
         }
-        if (!sureAloud(c, InstinctWords.CONFIRM, heardWithoutName)) return if (c !== chat) Outcome.GONE else Outcome.STOPPED // a no says "Okay." itself
+        if (!sureAloud(c, InstinctWords.CONFIRM, heardWithoutName, verb = "send")) { // a no says "Okay." itself
+            if (c !== chat) return Outcome.GONE
+            if (byMode && heardWithoutName) { // Instinct mode: a follow-up nobody confirmed ends quietly, and the wake loop stays as it was
+                c.instinctDeclined = true // no more offers until a message with the wake word, or typed
+                return Outcome.IGNORED
+            }
+            return Outcome.STOPPED
+        }
         if (c !== chat) return Outcome.GONE
         val picked = if (shown) c.selection.trim() else "" // a hands-free request (the panel hidden) takes nothing the person cannot see in the chip
         val sent = if (picked.isNotEmpty()) "$text\n\n\"$picked\"" else text
@@ -959,13 +987,11 @@ class PanelModel(
     }
 
     /**
-     * A message the person sent Instinct, found in its chat: Buddy's own send (already shown) or one from their notification, shown as
-     * theirs. Never said.
+     * A message the person sent Instinct from somewhere else, found in its chat, shown as theirs. Never said. Buddy's own sends never
+     * come here: the hub knows them and keeps them out (OwnSends).
      */
     private fun instinctMine(text: String) {
         val c = chat
-        val last = c.items.lastOrNull { it is InstinctSaid && it.fromYou } as? InstinctSaid
-        if (last != null && last.text.trim() == text.trim()) return // Buddy's own send
         c.offRecord += add(c) { InstinctSaid(it, fromYou = true, text = text) }.id
         publish()
     }
@@ -979,6 +1005,7 @@ class PanelModel(
         val c = chat
         showQuestion(c)
         c.offRecord += add(c) { InstinctSaid(it, fromYou = false, text = text, buttons = listOf(ChatButton.COPY)) }.id
+        c.instinctReplyAt = now() // overheard words soon after are likely a reply to it (Instinct mode)
         publish()
         if (!busy) mood(Mood.HAPPY)
         val line = InstinctWords.aloneLine(text)

@@ -89,8 +89,7 @@ class InstinctHub(
     private var ownApp: String? = null // the package Instinct's own app was last seen posting from (matched by its label)
     private var learnedTelegram: Pair<String, String>? = null // the Telegram name saved, and the conversation learned to be Instinct's
     private var learning = false // a send was made by opening Telegram's chat: the first matching notification of the watch is that chat
-    private var lastAsked = ""
-    private var sending: String? = null // the text being sent now: its echo may come before the send returns
+    private val ownSends = OwnSends() // what Buddy sent that has not come back in the notifications yet
     private var epoch = 0 // up by one at every stop(): a send that was under way when it happened leaves nothing behind
     private var workingClock: Job? = null
 
@@ -149,18 +148,18 @@ class InstinctHub(
         asker = from
         aloud = spoken
         val reply = held?.takeIf(::usable)
-        sending = text
+        ownSends.add(text) // before the send: its copy can come back before the send returns
         val result = try {
             sender.send(text, reply, aside)
         } catch (e: Throwable) {
+            ownSends.forget(text)
             if (first) endWatch()
             throw e
-        } finally {
-            sending = null
         }
         // A reply that did not do it (its app took it back): the chat was opened instead, and the reply is not used again.
         if (reply != null && !(result is InstinctSent.Done && result.quiet)) drop(reply)
         if (mine != epoch) return afterStop(result) // Buddy was turned off during the send: nothing is recorded, watched or worked on
+        if (result is InstinctSent.Failed || !notifsOn()) ownSends.forget(text) // it never went, or its copy will never be read back
         return when (result) {
             is InstinctSent.Done -> {
                 learnTelegram(opened = !result.quiet)
@@ -175,6 +174,7 @@ class InstinctHub(
             // The person may press Send: the watch stays on, and Instinct is at work only once their message is found.
             // With the screen checked (no code), the chat on it was Instinct's, so it is the one a notification may be learned from.
             is InstinctSent.Ready -> {
+                addLine(fromYou = true, text) // in the chat already; the person's own Send of it is Buddy's copy, not a phone message
                 learnTelegram(opened = result.code == null)
                 InstinctAsked.Ready(result.line, result.code)
             }
@@ -199,7 +199,6 @@ class InstinctHub(
     }
 
     private fun sent(text: String) {
-        lastAsked = text
         addLine(fromYou = true, text)
         setWorking(true)
     }
@@ -244,8 +243,11 @@ class InstinctHub(
             learn(post)
             if (reply != null) keep(reply)
         }
-        val given = inbox.take(post, give = watching && settings.buddyOn, since = since)
-        for (m in given) if (m.mine) fromTheShade(m.text) else fromInstinct(m.text)
+        give(inbox.take(post, give = watching && settings.buddyOn, since = since))
+    }
+
+    private fun give(messages: List<PostMessage>) {
+        for (m in messages) if (m.mine) fromTheShade(m.text) else fromInstinct(m.text)
     }
 
     override fun removed(key: String) {
@@ -266,7 +268,9 @@ class InstinctHub(
         for ((post, reply) in posts) {
             if (!isInstinct(post)) continue
             noteOwnApp(post)
-            inbox.take(post, give = false, since = 0) // what is in the shade now is history
+            // What is in the shade now is history, unless a watch is on and Buddy is on: then what came while the listener was away is
+            // given (a message older than the watch never is), and what was taken before is not given twice.
+            give(inbox.take(post, give = watching && settings.buddyOn, since = since))
             if (reply != null && settings.buddyOn) keep(reply)
         }
     }
@@ -302,16 +306,19 @@ class InstinctHub(
         isReady.value = false
     }
 
-    /** A message of the person's, found in Instinct's chat: Buddy's own send echoed (skipped), or their reply from the shade. */
+    /**
+     * A message of the person's, found in Instinct's chat: Buddy's own send come back (it is in the chat already: not shown again,
+     * and what was said aloud stays so), or one from their phone (shown as theirs; a short closing like "thanks" gives Instinct nothing to do).
+     */
     private fun fromTheShade(text: String) {
-        val t = text.trim()
-        if (t == lastAsked.trim() || t == sending?.trim()) return
-        lastAsked = text
-        aloud = false
-        addLine(fromYou = true, text)
-        if (!InstinctWords.isClosing(text)) setWorking(true) // "thanks" from the phone gives Instinct nothing to do
+        val own = ownSends.take(text)
+        if (!own) {
+            aloud = false
+            addLine(fromYou = true, text)
+        }
+        if (!InstinctWords.isClosing(text)) setWorking(true)
         watch()
-        deliver { it.instinctMine(text) }
+        if (!own) deliver { it.instinctMine(text) }
     }
 
     private fun fromInstinct(text: String) {
@@ -377,7 +384,7 @@ class InstinctHub(
         lines.clear()
         held = null
         isReady.value = false
-        lastAsked = ""
+        ownSends.clear()
         learning = false
         learnedTelegram = null
         ownApp = null

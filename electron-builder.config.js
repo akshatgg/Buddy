@@ -130,8 +130,9 @@ module.exports = {
       // What macOS shows when it asks for the microphone (the panel's voice). Without it, macOS ends the app the
       // moment it uses the microphone.
       NSMicrophoneUsageDescription: 'Buddy listens when you talk to it, to write down what you say.',
-      // Claude mode types what you send into your Claude Code terminal (iTerm2 or Terminal), through AppleScript.
-      NSAppleEventsUsageDescription: 'Buddy does what you ask in your apps: it pauses your music, closes an app, and types into your Claude Code terminal.',
+      // Claude mode types what you send into your Claude Code terminal (iTerm2 or Terminal), through AppleScript; "ask Instinct" sends
+      // your words to Instinct in Messages the same way.
+      NSAppleEventsUsageDescription: 'Buddy does what you ask in your apps: it pauses your music, closes an app, types into your Claude Code terminal, and messages Instinct for you.',
     },
     // The Swift helper (src/native/BuddyHelper.swift, built by `npm run build:native`).
     // main.js's helperPath() looks for it at process.resourcesPath/bin/buddy-helper.

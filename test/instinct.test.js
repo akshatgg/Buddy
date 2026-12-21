@@ -669,3 +669,111 @@ test('without onWorking nothing changes', async () => {
   assert.deepStrictEqual(await s.ask('Hi'), { ok: true, reading: true });
   s.stop();
 });
+
+// ---- status() and allowSending(): what Settings → Instinct shows ----
+
+const NOT_ALLOWED = Object.assign(new Error('Command failed'), { stderr: 'execution error: Not authorized to send Apple events to Messages. (-1743)' });
+const allowedCalls = (s) => s.log.filter((e) => e[0] === 'osascript');
+
+test('status: reading and the chat found, sending not yet known; the database is closed again, and nothing is sent', async () => {
+  const s = setup();
+  assert.deepStrictEqual(await s.instinct.status(), { chat: true, reading: true, sending: 'unknown' });
+  assert.strictEqual(s.db.closed, true, 'no watch is running: closed again');
+  assert.deepStrictEqual(allowedCalls(s), [], 'status never talks to Messages');
+  assert.deepStrictEqual(s.warns, [], 'no noise for a look');
+});
+
+test('status: the chat is found by its known number, or by its first message; neither is no chat', async () => {
+  assert.strictEqual((await setup({ found: { known: true, hello: null } }).instinct.status()).chat, true);
+  assert.strictEqual((await setup({ found: { hello: '+16280000000' } }).instinct.status()).chat, true);
+  assert.deepStrictEqual(await setup({ found: { hello: null } }).instinct.status(), { chat: false, reading: true, sending: 'unknown' });
+});
+
+test('status: without Full Disk Access nothing can be read, so no chat is found either', async () => {
+  for (const opts of [{ denied: true }, { openFails: true }]) {
+    const s = setup(opts);
+    assert.deepStrictEqual(await s.instinct.status(), { chat: false, reading: false, sending: 'unknown' });
+    assert.deepStrictEqual(s.warns, []);
+  }
+});
+
+test('status: a read that fails while looking for the chat is no chat, and still never rejects', async () => {
+  const s = setup({ found: { findFails: true } });
+  assert.deepStrictEqual(await s.instinct.status(), { chat: false, reading: true, sending: 'unknown' });
+  assert.strictEqual(s.db.closed, true);
+});
+
+test('status: while a watch is going the database it uses stays open', async () => {
+  const s = setup();
+  await s.ask('hi');
+  assert.strictEqual(s.instinct.watching(), true);
+  assert.deepStrictEqual((await s.instinct.status()).reading, true);
+  assert.strictEqual(s.db.closed, false);
+  s.instinct.stop();
+  assert.strictEqual(s.db.closed, true);
+});
+
+test('allowSending: a read-only script, nothing sent; allowed when it runs, and status remembers it', async () => {
+  const s = setup();
+  assert.strictEqual(await s.instinct.allowSending(), 'allowed');
+  const [, args] = allowedCalls(s)[0];
+  assert.deepStrictEqual(args, ['-e', 'tell application "Messages" to get id of (1st account whose service type = iMessage)']);
+  assert.ok(!args.join(' ').includes('send '), 'no send in it');
+  assert.strictEqual((await s.instinct.status()).sending, 'allowed');
+  assert.strictEqual(s.instinct.watching(), false, 'no watch for a permission check');
+  assert.deepStrictEqual(s.working, [], 'Instinct is not at work');
+});
+
+test('allowSending: no Automation okay (-1743) is denied, and remembered; any other failure is denied too; it never rejects', async () => {
+  const s = setup({ sendFails: NOT_ALLOWED });
+  assert.strictEqual(await s.instinct.allowSending(), 'denied');
+  assert.strictEqual((await s.instinct.status()).sending, 'denied');
+  for (const err of [new Error('boom'), Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' }), undefined, 'text']) {
+    const t = setup({ sendFails: err === undefined ? Object.assign(new Error('x'), { code: 'ETIMEDOUT' }) : err });
+    assert.strictEqual(await t.instinct.allowSending(), 'denied');
+  }
+});
+
+test('allowSending: an osascript that throws at once is denied', async () => {
+  const instinct = createInstinct({ openDb: () => { throw new Error('x'); }, osascript: () => { throw new Error('spawn failed'); }, watchFolder: () => () => {}, folder: '/m', store: { get: () => null }, openUrl: () => {}, warn: () => {} });
+  assert.strictEqual(await instinct.allowSending(), 'denied');
+  assert.deepStrictEqual(await instinct.status(), { chat: false, reading: false, sending: 'denied' });
+});
+
+test('a real send that goes through makes sending allowed; one with no Automation okay makes it denied', async () => {
+  const ok = setup();
+  await ok.ask('hi');
+  await Promise.resolve();
+  assert.strictEqual((await ok.instinct.status()).sending, 'allowed');
+  const no = setup({ sendFails: NOT_ALLOWED });
+  await no.ask('hi');
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.strictEqual((await no.instinct.status()).sending, 'denied');
+  assert.deepStrictEqual(no.fails, ['instinct_automation']);
+  const other = setup({ sendFails: new Error('boom') });
+  await other.ask('hi');
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.strictEqual((await other.instinct.status()).sending, 'unknown', 'another failure says nothing about the okay');
+});
+
+test('a send that is still waiting (the macOS question is open) leaves sending unknown until it ends', async () => {
+  const s = setup({ hold: true });
+  await s.ask('hi');
+  assert.strictEqual((await s.instinct.status()).sending, 'unknown');
+  s.sent().resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.strictEqual((await s.instinct.status()).sending, 'allowed');
+});
+
+test('a send answered after stop() still says what the okay was', async () => {
+  const s = setup({ hold: true });
+  await s.ask('hi');
+  s.instinct.stop();
+  s.sent().resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.strictEqual((await s.instinct.status()).sending, 'allowed');
+});

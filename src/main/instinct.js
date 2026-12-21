@@ -13,13 +13,17 @@
  * osascript (or the person sends one from elsewhere), still true through its acknowledgements and progress notes
  * (looksUnderWay), false at its answer, at a send that fails, when the watch ends and at stop().
  *
+ * status() tells what Settings → Instinct shows: whether Messages can be read (Full Disk Access), whether Instinct's chat is
+ * there, and the last known answer about Buddy sending through Messages (Automation). It looks only: it never sends and
+ * never makes macOS ask. allowSending() is the click that makes macOS ask (a read-only script, nothing is sent).
+ *
  * ask() hands the text to osascript and returns at once, without waiting for Messages (that took seconds): a send that
  * fails later is told through onFail(code). Without Full Disk Access the database cannot be opened: the request is
  * still sent (to the handle saved before, or Instinct's known number), and ask() says it cannot be read
  * ({ reading: false }).
  */
 
-const { knownHandle, helloHandle, lastRowid, messagesAfter, sentStatus, looksUnderWay, KNOWN_HANDLE } = require('./instinct-messages');
+const { knownHandle, helloHandle, findHandle, lastRowid, messagesAfter, sentStatus, looksUnderWay, KNOWN_HANDLE } = require('./instinct-messages');
 
 const WATCH_MS = 10 * 60_000;
 const CHECK_MS = 1000;
@@ -31,6 +35,8 @@ const PRIVACY = {
   instinct_timeout: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation', // the Automation question may be waiting
   instinct_disk: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
 };
+// What allowSending runs: it only reads, but macOS asks (the first time) the same question as for a send
+const ALLOW_SCRIPT = 'tell application "Messages" to get id of (1st account whose service type = iMessage)';
 const SEND_SCRIPT = [
   'on run argv',
   'tell application "Messages"',
@@ -52,6 +58,7 @@ function createInstinct({
   let db = null;
   let generation = 0; // stop() moves it on: a send that fails after that is not told to anyone
   let working = false; // what onWorking was last told
+  let sending = 'unknown'; // whether macOS lets Buddy control Messages, as last found out: 'allowed', 'denied' or 'unknown'
   let watch = null; // { handle, after, until, onReply, onFail, onMine, timer, pending, sent, unwatch, check, kick, pause }
 
   /** The database, opened once and tried with a read; null without Full Disk Access. `say` is told why it is not. */
@@ -116,8 +123,10 @@ function createInstinct({
    * The code for a send that failed: no Automation permission (-1743), a send that was killed or timed out (the
    * first-run Automation question left unanswered), or any other failure.
    */
+  const notAllowed = (err) => /-1743/.test(`${err?.stderr || ''} ${err?.message || ''}`);
+
   function sendCode(err) {
-    if (/-1743/.test(`${err?.stderr || ''} ${err?.message || ''}`)) return 'instinct_automation';
+    if (notAllowed(err)) return 'instinct_automation';
     if (err?.killed || err?.signal || err?.code === 'ETIMEDOUT') return 'instinct_timeout';
     return 'instinct_send';
   }
@@ -147,7 +156,10 @@ function createInstinct({
     }
     const mine = generation;
     try {
-      Promise.resolve(osascript(sendArgs(handle, text))).catch((err) => {
+      Promise.resolve(osascript(sendArgs(handle, text))).then(() => {
+        sending = 'allowed'; // macOS let it through, whatever has happened to the watch since
+      }, (err) => {
+        if (notAllowed(err)) sending = 'denied';
         if (mine !== generation) return;
         setWorking(false);
         call(onFail, sendCode(err));
@@ -256,9 +268,47 @@ function createInstinct({
     setWorking(false);
   }
 
+  /**
+   * What Settings shows: { chat, reading, sending }. `reading`: Messages' database opens and can be read; `chat`: Instinct's
+   * chat is in it (its known number's, or the one whose first message says "I'm Instinct"); `sending`: the last known
+   * answer for Automation. Never rejects, never sends, never makes macOS ask. A database only opened for this is closed again.
+   */
+  async function status() {
+    const wasOpen = Boolean(db);
+    let reading = false;
+    let chat = false;
+    try {
+      const d = database(noop);
+      reading = Boolean(d);
+      if (d) chat = Boolean(findHandle(d));
+    } catch (err) {
+      warn('[buddy] instinct: could not look for the chat:', err?.message);
+      closeDb();
+    }
+    if (!wasOpen && !watch) closeDb();
+    return { chat, reading, sending };
+  }
+
+  /**
+   * The click on Allow: a script that only reads Messages' account, which makes macOS ask the person (once) whether Buddy may
+   * control Messages. 'allowed' when it ran, else 'denied' (no okay, a question left unanswered, or anything else). Never rejects.
+   */
+  async function allowSending() {
+    try {
+      await osascript(['-e', ALLOW_SCRIPT]);
+      sending = 'allowed';
+    } catch (err) {
+      sending = 'denied';
+      if (!notAllowed(err)) warn('[buddy] instinct: could not check Messages:', err?.message);
+    }
+    return sending;
+  }
+
   return {
     ask,
     stop,
+    status,
+    allowSending,
     watching: () => Boolean(watch),
     openPrivacy: (code) => openUrl(PRIVACY[code] || PRIVACY.instinct_disk),
   };

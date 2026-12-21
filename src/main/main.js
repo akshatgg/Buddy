@@ -679,6 +679,8 @@ async function start(options = {}) {
   const settingsIpc = registerSettingsIpc({
     ipcMain, windows, store, secrets, ai, characters, helper, buddy, power, shortcut, keyWatch, holdToTalk, tagWatch, wake, myVoice, talkBack, natural,
     account, cloud, memory, memorySync, microphone, canSignIn: Boolean(cloudConfig),
+    instinct, // Settings → Instinct (Mac): status, Allow, and Instinct mode
+    onInstinctMode: () => actions.refresh(), // an open panel follows Instinct mode as Settings changed it
     home: buddy, // Settings → Buddy → Where Buddy lives: whether there is a notch, and moving Buddy when it changes
     find, // Claude Code on this computer: the fifth AI choice, with no key
     version: VERSION,

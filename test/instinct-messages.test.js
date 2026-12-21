@@ -1,0 +1,114 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert');
+const { DatabaseSync } = require('node:sqlite');
+const {
+  findHandle, lastRowid, messagesAfter, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE,
+} = require('../src/main/instinct-messages');
+
+const APPLE_EPOCH_MS = 978307200000;
+
+/** A database with the columns of Messages' chat.db that Buddy reads. */
+function fakeMessages() {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`
+    CREATE TABLE chat (ROWID INTEGER PRIMARY KEY, chat_identifier TEXT, style INTEGER);
+    CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER);
+    CREATE TABLE message (ROWID INTEGER PRIMARY KEY, text TEXT, attributedBody BLOB, is_from_me INTEGER, error INTEGER DEFAULT 0,
+      cache_has_attachments INTEGER DEFAULT 0, associated_message_type INTEGER DEFAULT 0, item_type INTEGER DEFAULT 0, date INTEGER);
+  `);
+  let nextChat = 1;
+  const chat = (handle, style = 45) => {
+    const id = nextChat++;
+    db.prepare('INSERT INTO chat VALUES (?, ?, ?)').run(id, handle, style);
+    return id;
+  };
+  const msg = (chatId, fields) => {
+    const f = { text: null, body: null, mine: 0, error: 0, files: 0, assoc: 0, item: 0, atMs: APPLE_EPOCH_MS + 1000, ...fields };
+    const r = db.prepare('INSERT INTO message (text, attributedBody, is_from_me, error, cache_has_attachments, associated_message_type, item_type, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(f.text, f.body, f.mine, f.error, f.files, f.assoc, f.item, BigInt(f.atMs - APPLE_EPOCH_MS) * 1000000n);
+    db.prepare('INSERT INTO chat_message_join VALUES (?, ?)').run(chatId, r.lastInsertRowid);
+    return Number(r.lastInsertRowid);
+  };
+  return { db, chat, msg };
+}
+
+/** An attributedBody as Messages writes it: a typedstream whose NSString holds the text after a '+' and its length. */
+function typedstream(text) {
+  const bytes = Buffer.from(text, 'utf8');
+  const len = bytes.length < 0x80 ? Buffer.from([bytes.length]) : Buffer.concat([Buffer.from([0x81]), Buffer.from([bytes.length & 0xff, bytes.length >> 8])]);
+  return Buffer.concat([Buffer.from('\x04\x0bstreamtyped\x81\xe8\x03\x84\x01@\x84\x84\x84\x12NSAttributedString\x00\x84\x84\x08NSObject\x00\x85\x92\x84\x84\x84\x08NSString\x01\x94\x84\x01', 'latin1'), Buffer.from('+'), len, bytes, Buffer.from([0x86])]);
+}
+
+test('findHandle: the 1:1 chat whose first message from them says "I\'m Instinct"', () => {
+  const m = fakeMessages();
+  const other = m.chat('+15550001111');
+  m.msg(other, { text: 'Instinct is cool, try it' }); // someone talking about it is not Instinct
+  const group = m.chat('chat123', 43);
+  m.msg(group, { text: "Hi all. I'm Instinct, your personal assistant." }); // a group is never it
+  const instinct = m.chat('+16280000000');
+  m.msg(instinct, { text: "Hi Akshat. I'm Instinct, your personal assistant." });
+  assert.strictEqual(findHandle(m.db), '+16280000000');
+});
+
+test('findHandle: the curly apostrophe too, then the known number, then nothing', () => {
+  const curly = fakeMessages();
+  curly.msg(curly.chat('a@b.com'), { text: 'Hi. I’m Instinct.' });
+  assert.strictEqual(findHandle(curly.db), 'a@b.com');
+  const known = fakeMessages();
+  known.msg(known.chat(KNOWN_HANDLE), { text: 'Done!' });
+  assert.strictEqual(findHandle(known.db), KNOWN_HANDLE);
+  assert.strictEqual(findHandle(fakeMessages().db), null);
+});
+
+test('lastRowid: the newest message, or 0', () => {
+  const m = fakeMessages();
+  assert.strictEqual(lastRowid(m.db), 0);
+  const c = m.chat('+1');
+  m.msg(c, { text: 'a' });
+  const b = m.msg(c, { text: 'b' });
+  assert.strictEqual(lastRowid(m.db), b);
+});
+
+test('messagesAfter: only that chat, after the id, oldest first, with no reactions or group events', () => {
+  const m = fakeMessages();
+  const instinct = m.chat('+16283048827');
+  const other = m.chat('+15550001111');
+  const before = m.msg(instinct, { text: 'old' });
+  m.msg(other, { text: 'not this chat' });
+  const mine = m.msg(instinct, { text: 'book a table', mine: 1, atMs: APPLE_EPOCH_MS + 5000 });
+  m.msg(instinct, { text: 'Loved "book a table"', assoc: 2000 }); // a tapback
+  m.msg(instinct, { text: null, item: 1 }); // a group event
+  const answer = m.msg(instinct, { text: 'On it!', atMs: APPLE_EPOCH_MS + 9000 });
+  assert.deepStrictEqual(messagesAfter(m.db, '+16283048827', before), [
+    { id: mine, mine: true, error: 0, text: 'book a table', at: APPLE_EPOCH_MS + 5000 },
+    { id: answer, mine: false, error: 0, text: 'On it!', at: APPLE_EPOCH_MS + 9000 },
+  ]);
+  assert.deepStrictEqual(messagesAfter(m.db, '+16283048827', answer), []);
+});
+
+test('messageText: the text column, else the attributedBody, without object marks; a lone file says so', () => {
+  assert.strictEqual(messageText({ text: 'Booked ✅', body: null, files: 0 }), 'Booked ✅');
+  assert.strictEqual(messageText({ text: null, body: typedstream('Table for 2 at 8 PM'), files: 0 }), 'Table for 2 at 8 PM');
+  assert.strictEqual(messageText({ text: '￼', body: null, files: 1 }), FILE_LINE);
+  assert.strictEqual(messageText({ text: 'Here it is ￼', body: null, files: 1 }), 'Here it is');
+  assert.strictEqual(messageText({ text: null, body: null, files: 0 }), '');
+});
+
+test('bodyText: a long text (two-byte length) and broken input', () => {
+  const long = 'x'.repeat(300);
+  assert.strictEqual(bodyText(typedstream(long)), long);
+  assert.strictEqual(bodyText(null), '');
+  assert.strictEqual(bodyText(Buffer.from('nothing here')), '');
+  assert.strictEqual(bodyText(Buffer.from('NSString+')), '');
+});
+
+test('spokenReply: links are "a link", stars go, and a long answer is cut at a sentence', () => {
+  assert.strictEqual(spokenReply('Booked! See https://opentable.com/r/123 for details.'), 'Booked! See a link for details.');
+  assert.strictEqual(spokenReply('**Done** —  table   for 2'), 'Done — table for 2');
+  const long = `${'This is a sentence of about forty chars. '.repeat(15)}`;
+  const said = spokenReply(long);
+  assert.ok(said.length <= 430, said.length);
+  assert.ok(said.endsWith('chars. The rest is in the chat.'), said);
+});

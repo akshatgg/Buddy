@@ -22,8 +22,13 @@ import com.akshatgg.buddy.instinct.replyOf
  * Each notification posted goes into AppGraph's NotifStore (in memory only), and each one an app takes away leaves it.
  * Nothing is said or shown here: the chat reads the store when the person asks.
  *
- * Instinct's conversation only (instinct/InstinctMatch.kt) is also handed to InstinctHub: its messages while a request is
- * out, and its reply action, in memory. Every other chat is dropped before any of it goes further.
+ * Instinct's conversation only (instinct/InstinctMatch.kt) is also handed to InstinctHub. Which chat that is, is decided on a
+ * notification's app, title, group flag and senders before any message of it is read; for every other chat nothing that was
+ * said is read at all, only its app and the tokens of its actions (to see whether one reply button is shared). Of Instinct's
+ * chat the hub holds, in memory only and never saved or sent anywhere: its reply action while its notification is in the shade;
+ * a fingerprint of each message seen (never its words); the last few lines of the conversation while a request is out,
+ * dropped when it is over; and the texts Buddy sent, until they come back. In Telegram and Signal a chat is read as
+ * Instinct's only while a request is out. Nothing is held or shown while Buddy is off.
  */
 class BuddyNotifications : NotificationListenerService() {
     private val store get() = AppGraph.instance.notifs

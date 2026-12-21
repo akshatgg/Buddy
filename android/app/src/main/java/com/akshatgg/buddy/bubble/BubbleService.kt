@@ -146,11 +146,11 @@ class BubbleService : LifecycleService() {
         if (settings.wakeOn) needsTap()
         AppGraph.instance.ringWatch.start() // who is calling, when asked (calls/Ringing.kt)
         claudeWatch.start()
-        // Where Clawd walks with the head: the admin's choice, from Buddy's server (on the head for someone signed out).
         // Instinct's logo turns on the head while Instinct works on a request, with Clawd when both do.
         lifecycleScope.launch {
             AppGraph.instance.instinct.working.collect { head?.instinct = it }
         }
+        // Where Clawd walks with the head: the admin's choice, from Buddy's server (on the head for someone signed out).
         lifecycleScope.launch {
             AppGraph.instance.cloud.free.collect { head?.clawdLook = Clawd.lookOf(it?.clawdLook) }
         }

@@ -2,15 +2,16 @@ package com.akshatgg.buddy.instinct
 
 import com.akshatgg.buddy.ai.JS_SPACES
 import com.akshatgg.buddy.voice.JsText
+import java.security.MessageDigest
 
 /**
  * Which messages of a conversation notification are new. A messaging app re-posts the whole recent conversation for each
  * new message, and again unchanged when a reply is added or a sound is turned off, so a message is taken once, by what it
- * is (its app, its time, who sent it, its words), never by the notification that carried it. In memory only; only the
- * newest `maxSeen` are remembered.
+ * is (its app, its time, who sent it, its words), never by the notification that carried it. In memory only, and only a
+ * fingerprint of each message (the first 64 bits of its SHA-256) is kept, never its words; only the newest `maxSeen` are remembered.
  */
 class InstinctInbox(private val maxSeen: Int = 300) {
-    private val seen = LinkedHashSet<String>()
+    private val seen = LinkedHashSet<Long>() // fingerprints of the messages taken, never their words
 
     /**
      * The messages of `post` not taken before, in its order; all of them are remembered as taken, and given back only
@@ -20,7 +21,7 @@ class InstinctInbox(private val maxSeen: Int = 300) {
     fun take(post: InstinctPost, give: Boolean, since: Long): List<PostMessage> {
         val out = ArrayList<PostMessage>()
         for (m in post.messages) { // the app's own order: oldest first
-            if (!seen.add(idOf(post.pkg, m))) continue
+            if (!seen.add(fingerprint(idOf(post.pkg, m)))) continue
             if (give && m.at >= since) out += m
         }
         val over = seen.size - maxSeen
@@ -34,6 +35,14 @@ class InstinctInbox(private val maxSeen: Int = 300) {
     companion object {
         /** A message by what it is, wherever it was carried: its app, its time, who sent it, its words. */
         internal fun idOf(pkg: String, m: PostMessage) = "$pkg\u0000${m.at}\u0000${if (m.mine) 1 else 0}\u0000${m.text}"
+
+        /** The first 64 bits of the SHA-256 of an id: two different messages share one in about one in 10^19. */
+        internal fun fingerprint(id: String): Long {
+            val sum = MessageDigest.getInstance("SHA-256").digest(id.toByteArray(Charsets.UTF_8))
+            var out = 0L
+            for (i in 0 until 8) out = (out shl 8) or (sum[i].toLong() and 0xFF)
+            return out
+        }
     }
 }
 

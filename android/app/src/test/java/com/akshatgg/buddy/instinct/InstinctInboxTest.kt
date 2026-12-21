@@ -72,4 +72,22 @@ class InstinctInboxTest {
         inbox.clear()
         assertEquals(listOf(a), inbox.take(post(a), give = true, since = 0))
     }
+
+    @Test fun onlyHashesOfTheMessagesAreKeptNeverTheirWords() {
+        val inbox = InstinctInbox()
+        inbox.take(post(msg("Book a table for two at the Taj", 100), msg("my number is 9876543210", 200)), give = true, since = 0)
+        val seen = InstinctInbox::class.java.getDeclaredField("seen").also { it.isAccessible = true }.get(inbox) as Collection<*>
+        assertEquals(2, seen.size)
+        assertTrue("no text, only numbers", seen.all { it is Long })
+        // the same message is still taken once, and a different one is new
+        assertTrue(inbox.take(post(msg("Book a table for two at the Taj", 100)), give = true, since = 0).isEmpty())
+        assertEquals(1, inbox.take(post(msg("Book a table for two at the Taj", 101)), give = true, since = 0).size)
+    }
+
+    @Test fun onlyTheNewestAreRemembered() {
+        val inbox = InstinctInbox(maxSeen = 3)
+        for (n in 1..5) inbox.take(post(msg("m$n", n.toLong())), give = true, since = 0)
+        assertEquals("the oldest were let go of, so it is new again", 1, inbox.take(post(msg("m1", 1)), give = true, since = 0).size)
+        assertTrue("the newest are still known", inbox.take(post(msg("m5", 5)), give = true, since = 0).isEmpty())
+    }
 }

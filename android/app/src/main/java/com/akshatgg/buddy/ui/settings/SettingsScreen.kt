@@ -719,7 +719,7 @@ private fun InstinctSection(
         color = colors.muted, style = MaterialTheme.typography.bodyMedium,
     )
     Group {
-        PermissionRow("Read Instinct's answers", "Only your Instinct chat, while a request is out. Nothing is kept.", allowed, openAccess)
+        PermissionRow("Read Instinct's answers", INSTINCT_READS, allowed, openAccess)
         if (!allowed && state.lookMayBeBlocked) UnlockHelp(openAppInfo, UNLOCK_NOTIF_STEPS)
         Hairline()
         PermissionRow("Press Send for you", "In your Instinct chat, only when it shows your request.", state.lookOn, pressSend)
@@ -769,6 +769,10 @@ private fun InstinctSection(
     }
     StatusLine(state.lines[Line.INSTINCT])
 }
+
+/** What Settings says Buddy reads of Instinct and keeps (the same as BuddyNotifications' KDoc says). */
+internal const val INSTINCT_READS =
+    "Only your Instinct chat, never another. Its messages and reply button are held in memory only: nothing is saved or sent anywhere."
 
 // "Instinct's app": the ways to reach it that Buddy can send through (never Signal: there is no way to open a given chat there, and a
 // name can be copied); none is picked at first (so the control shows none chosen).

@@ -499,6 +499,17 @@ class InstinctHubTest {
         assertTrue(hub.recent().isEmpty())
     }
 
+    @Test fun theLinesKeptAreDroppedWhenTheWatchEnds() = runTest {
+        val hub = hub()
+        val chat = FakeChat(onScreen = true)
+        hub.attach(chat)
+        hub.ask("Book a table", chat, spoken = false) {}
+        hub.posted(post(said("Booked.")), null)
+        assertEquals(2, hub.keptLines())
+        advanceTimeBy(10 * 60_000L + 1); runCurrent()
+        assertEquals("nothing of the conversation is held after the watch", 0, hub.keptLines())
+    }
+
     @Test fun recentKeepsOnlyTheLastEight() = runTest {
         val hub = hub()
         val chat = FakeChat(onScreen = true)

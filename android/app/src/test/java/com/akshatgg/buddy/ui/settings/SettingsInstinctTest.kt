@@ -116,4 +116,13 @@ class SettingsInstinctTest {
         assertEquals(3, UNLOCK_NOTIF_STEPS.size)
         assertTrue(UNLOCK_NOTIF_STEPS.last().contains("Allow"))
     }
+
+    @Test fun whatSettingsAndTheListenerSayAboutWhatIsReadAndKeptIsTheSame() {
+        assertTrue(INSTINCT_READS.contains("only your Instinct chat", ignoreCase = true) && INSTINCT_READS.contains("memory only") && INSTINCT_READS.contains("nothing is saved or sent"))
+        val kdoc = java.io.File("src/main/java/com/akshatgg/buddy/notify/BuddyNotifications.kt").readText()
+        for (phrase in listOf("in memory only and never saved or sent anywhere", "a fingerprint of each message seen (never its words)", "its reply action while its notification is in the shade", "only while a request is out")) {
+            assertTrue(phrase, kdoc.contains(phrase))
+        }
+        assertFalse("the old line that promised nothing is kept", java.io.File("src/main/java/com/akshatgg/buddy/ui/settings/SettingsScreen.kt").readText().contains("Nothing is kept."))
+    }
 }

@@ -25,7 +25,7 @@ object InstinctBadge {
     const val TURN_MS = 2_400L
 
     /** Its size, of the view's width. */
-    const val SIZE = 0.26f
+    const val SIZE = 0.3f
 
     /** Its distance from the view's edges, of the view's width and height. */
     const val INSET = 0.04f

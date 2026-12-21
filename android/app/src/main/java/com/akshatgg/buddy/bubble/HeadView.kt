@@ -163,7 +163,7 @@ class HeadView(context: Context) : FrameLayout(context) {
         defaultFocusHighlightEnabled = false
     }
 
-    // The badge's own place: a corner of this view, a quarter of its width (the head under it takes the touches).
+    // The badge's own place: a corner of this view, 0.3 of its width (the head under it takes the touches).
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         val box = InstinctBadge.box(right - left, bottom - top, onRight)

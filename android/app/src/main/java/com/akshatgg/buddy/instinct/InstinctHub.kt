@@ -225,6 +225,9 @@ class InstinctHub(
 
     override fun recent(): List<InstinctLine> = if (watching) lines.toList() else emptyList()
 
+    /** How many lines of the conversation are held now (none once the watch is over). */
+    internal fun keptLines(): Int = lines.size
+
     override fun attach(listener: InstinctListener) {
         if (listener !in listeners) listeners += listener
     }
@@ -373,6 +376,7 @@ class InstinctHub(
         watching = false
         asker = null
         learning = false
+        lines.clear() // what was said is no longer kept once the watch is over
         setWorking(false)
     }
 

@@ -8,19 +8,25 @@ import java.io.File
 
 /** Where Instinct's logo sits on the head's view, and when it turns (the drawing itself is checked on a phone). */
 class InstinctBadgeTest {
-    @Test fun theBadgeSitsInTheCornerAwayFromTheEdge() {
-        val onRight = InstinctBadge.box(400, 400, headOnRight = true)
-        assertEquals("the head is on the right edge: the badge is top left", BadgeBox(16f, 16f, 104f), onRight)
-        val onLeft = InstinctBadge.box(400, 400, headOnRight = false)
-        assertEquals("the head is on the left edge: the badge is top right", BadgeBox(280f, 16f, 104f), onLeft)
+    private fun assertBox(why: String, want: BadgeBox, got: BadgeBox) {
+        assertEquals(why, want.left, got.left, 0.001f)
+        assertEquals(why, want.top, got.top, 0.001f)
+        assertEquals(why, want.size, got.size, 0.001f)
     }
 
-    @Test fun itIsAQuarterOfTheWidthInsideTheView() {
+    @Test fun theBadgeSitsInTheCornerAwayFromTheEdge() {
+        val onRight = InstinctBadge.box(400, 400, headOnRight = true)
+        assertBox("the head is on the right edge: the badge is top left", BadgeBox(16f, 16f, 120f), onRight)
+        val onLeft = InstinctBadge.box(400, 400, headOnRight = false)
+        assertBox("the head is on the left edge: the badge is top right", BadgeBox(264f, 16f, 120f), onLeft)
+    }
+
+    @Test fun itIsThreeTenthsOfTheWidthInsideTheView() {
         for (size in listOf(44, 56, 72)) for (density in listOf(2f, 2.75f, 3.5f)) {
             val w = (size * 1.5f * density).toInt() // the window is bigger than the head
             for (right in listOf(true, false)) {
                 val b = InstinctBadge.box(w, w, right)
-                assertEquals(0.26f * w, b.size, 0.001f)
+                assertEquals(0.3f * w, b.size, 0.001f)
                 assertTrue("inside the view", b.left >= 0f && b.top >= 0f && b.left + b.size <= w && b.top + b.size <= w)
             }
         }

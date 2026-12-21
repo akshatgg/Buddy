@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -466,13 +468,23 @@ private fun InstinctLine(item: InstinctSaid, press: (Int, ChatButton) -> Unit) {
     }
 }
 
-/** The header's Instinct button: what the person types goes to Instinct while it is on (accent), as the Mac's. */
+/** What a screen reader says of the Instinct button's state. */
+internal fun instinctButtonState(on: Boolean) = if (on) "On" else "Off"
+
+/**
+ * The header's Instinct button: what the person types goes to Instinct while it is on (accent), as the Mac's. It is a switch for a
+ * screen reader: "Instinct mode: what you type goes to Instinct, On".
+ */
 @Composable
 internal fun InstinctButton(on: Boolean, onClick: () -> Unit) {
     val colors = Buddy.colors
     OutlinedButton(
         onClick,
-        Modifier.height(32.dp).semantics { contentDescription = "Instinct mode: what you type goes to Instinct" },
+        Modifier.height(32.dp).semantics {
+            contentDescription = "Instinct mode: what you type goes to Instinct"
+            stateDescription = instinctButtonState(on)
+            role = Role.Switch
+        },
         shape = ROUNDED,
         contentPadding = PaddingValues(horizontal = 10.dp),
         border = BorderStroke(1.dp, if (on) colors.accent else colors.line),

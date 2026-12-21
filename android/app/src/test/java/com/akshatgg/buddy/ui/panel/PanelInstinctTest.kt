@@ -370,6 +370,13 @@ class PanelInstinctTest {
         assertEquals("the others are where they were", "ai", sectionFor("no_key"))
     }
 
+    @Test fun theHeaderButtonTellsAScreenReaderIfItIsOnOrOff() {
+        assertEquals("On", instinctButtonState(true))
+        assertEquals("Off", instinctButtonState(false))
+        val source = java.io.File("src/main/java/com/akshatgg/buddy/ui/panel/PanelScreen.kt").readText()
+        assertTrue("it is a switch with a state", source.contains("stateDescription = instinctButtonState(on)") && source.contains("role = Role.Switch"))
+    }
+
     @Test fun theBoxAndHeaderSayInstinctWhileTheModeIsOn() {
         val off = PanelState(appName = "WhatsApp", instinctOffered = true)
         val on = off.copy(instinctOn = true)

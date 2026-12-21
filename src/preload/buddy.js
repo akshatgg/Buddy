@@ -17,5 +17,6 @@ contextBridge.exposeInMainWorld('buddy', {
   onPause: (fn) => ipcRenderer.on('buddy:pause', (_event, paused) => fn(paused)),
   onReload: (fn) => ipcRenderer.on('buddy:reload', () => fn()),
   onClaude: (fn) => ipcRenderer.on('buddy:claude', (_event, status) => fn(status)), // Clawd with the buddy (clawd.js)
+  onInstinct: (fn) => ipcRenderer.on('buddy:instinct', (_event, on) => fn(on)), // Instinct's logo circles the head
   onClawdLook: (fn) => ipcRenderer.on('buddy:clawd-look', (_event, name) => fn(name)), // where it walks: head or face
 });

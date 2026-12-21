@@ -9,13 +9,17 @@
  * WATCH_MS after the send or Instinct's last message (it often says "On it" first and has the result minutes later),
  * then ends by itself and closes the database.
  *
+ * onWorking(working) tells when Instinct is at work on a request, once per change: true when a request is handed to
+ * osascript (or the person sends one from elsewhere), still true through its acknowledgements and progress notes
+ * (looksUnderWay), false at its answer, at a send that fails, when the watch ends and at stop().
+ *
  * ask() hands the text to osascript and returns at once, without waiting for Messages (that took seconds): a send that
  * fails later is told through onFail(code). Without Full Disk Access the database cannot be opened: the request is
  * still sent (to the handle saved before, or Instinct's known number), and ask() says it cannot be read
  * ({ reading: false }).
  */
 
-const { knownHandle, helloHandle, lastRowid, messagesAfter, sentStatus, KNOWN_HANDLE } = require('./instinct-messages');
+const { knownHandle, helloHandle, lastRowid, messagesAfter, sentStatus, looksUnderWay, KNOWN_HANDLE } = require('./instinct-messages');
 
 const WATCH_MS = 10 * 60_000;
 const CHECK_MS = 1000;
@@ -42,11 +46,12 @@ const validHandle = (h) => typeof h === 'string' && /^[+\w]/.test(h);
 const noop = () => {};
 
 function createInstinct({
-  openDb, osascript, watchFolder, folder, store, openUrl, warmVoice = () => {}, now = Date.now, warn = console.warn,
+  openDb, osascript, watchFolder, folder, store, openUrl, warmVoice = () => {}, onWorking = noop, now = Date.now, warn = console.warn,
   timers = { setTimeout, clearTimeout, setInterval, clearInterval },
 }) {
   let db = null;
   let generation = 0; // stop() moves it on: a send that fails after that is not told to anyone
+  let working = false; // what onWorking was last told
   let watch = null; // { handle, after, until, onReply, onFail, onMine, timer, pending, sent, unwatch, check, kick, pause }
 
   /** The database, opened once and tried with a read; null without Full Disk Access. `say` is told why it is not. */
@@ -70,6 +75,13 @@ function createInstinct({
     } catch (err) {
       warn('[buddy] instinct: a listener failed:', err?.message);
     }
+  }
+
+  /** Tell onWorking, but only when it changed. */
+  function setWorking(on) {
+    if (on === working) return;
+    working = on;
+    call(onWorking, on);
   }
 
   function savedHandle() {
@@ -136,7 +148,9 @@ function createInstinct({
     const mine = generation;
     try {
       Promise.resolve(osascript(sendArgs(handle, text))).catch((err) => {
-        if (mine === generation) call(onFail, sendCode(err));
+        if (mine !== generation) return;
+        setWorking(false);
+        call(onFail, sendCode(err));
       });
     } catch (err) { // thrown before it could start: no send, so nothing to watch for
       if (!watch) closeDb();
@@ -144,7 +158,14 @@ function createInstinct({
     }
     if (!watch && !d) return { ok: true, reading: false }; // a watch going is never lost to a database error that passed
     follow({ handle, after, onReply, onFail, onMine });
+    setWorking(true);
     return { ok: true, reading: true };
+  }
+
+  /** Messages says a send did not go: not working on it, and the person is told. */
+  function notSent(w) {
+    setWorking(false);
+    call(w.onFail, 'instinct_not_sent');
   }
 
   /** Watch Instinct's chat from `after` on; a watch already going keeps its place and takes the newest listener. */
@@ -181,12 +202,16 @@ function createInstinct({
         if (watch !== w) return; // stop() was called from a listener
         w.after = row.id;
         if (row.mine) {
-          if (row.text) call(w.onMine, row.text, { at: row.at }); // what the person sent, here or from their phone
-          if (row.error) call(w.onFail, 'instinct_not_sent');
+          if (row.text) { // what the person sent, here or from their phone
+            if (!row.error) setWorking(true);
+            call(w.onMine, row.text, { at: row.at });
+          }
+          if (row.error) notSent(w);
           continue;
         }
         if (!row.text) continue;
         w.until = now() + WATCH_MS;
+        if (!looksUnderWay(row.text)) setWorking(false); // an acknowledgement or a progress note leaves it working
         call(w.onReply, row.text, { at: row.at });
       }
       const byId = new Map(status.map((r) => [r.id, r]));
@@ -194,7 +219,7 @@ function createInstinct({
       for (const p of w.sent) {
         if (watch !== w) return;
         const r = byId.get(p.id);
-        if (r?.error) call(w.onFail, 'instinct_not_sent');
+        if (r?.error) notSent(w);
         else if (!r?.delivered && now() - p.since <= SENT_WAIT_MS) waiting.push(p);
       }
       w.sent = waiting;
@@ -228,6 +253,7 @@ function createInstinct({
       try { w.unwatch(); } catch { /* gone */ }
     }
     closeDb(); // also when only a send that failed left it open
+    setWorking(false);
   }
 
   return {

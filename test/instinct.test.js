@@ -81,7 +81,9 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
   let data = { ...saved };
   let onChange = null;
   let sent = null;
+  const working = []; // every value onWorking was told
   const instinct = createInstinct({
+    onWorking: (on) => working.push(on),
     openDb: () => { log.push(['open']); if (openFails) throw new Error('unable to open database file'); return d.db; },
     osascript: (args) => {
       log.push(['osascript', args.slice(-2)]);
@@ -101,7 +103,7 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
   const fails = [];
   const mines = [];
   const ask = (text) => instinct.ask(text, { onReply: (s, meta) => replies.push([s, meta]), onFail: (code) => fails.push(code), onMine: (said, meta) => mines.push([said, meta]) });
-  return { instinct, ...t, ...d, log, warns, replies, fails, mines, ask, changed: (name) => onChange?.(name), saved: () => data, sent: () => sent };
+  return { instinct, ...t, ...d, log, working, warns, replies, fails, mines, ask, changed: (name) => onChange?.(name), saved: () => data, sent: () => sent };
 }
 
 test('sendArgs: the handle first, then the text, so a text starting with "-" is never an option', () => {
@@ -536,4 +538,134 @@ test('openPrivacy gives back what openUrl gives, so the caller can wait for the 
     store: { get: () => undefined, set: () => {} }, openUrl: () => opened,
   });
   assert.strictEqual(instinct.openPrivacy('instinct_disk'), opened);
+});
+
+test('onWorking: true when ask hands the request over; an acknowledgement keeps it; the answer ends it; each change once', async () => {
+  const s = setup();
+  assert.deepStrictEqual(s.working, [], 'nothing before an ask');
+  await s.ask('Draft one email per company');
+  assert.deepStrictEqual(s.working, [true]);
+  s.add({ mine: true, text: 'Draft one email per company' });
+  s.add({ text: 'On it. I\'ll pull the founder emails…' });
+  s.add({ text: 'Drafting one email per company now…' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.strictEqual(s.replies.length, 2);
+  assert.deepStrictEqual(s.working, [true], 'progress notes change nothing, and our own row is not a second change');
+  s.add({ text: '17 drafts are sitting in your Gmail' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false]);
+  s.add({ text: 'Anything else?' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false], 'an answer while not working is not a change');
+});
+
+test('onWorking: a second ask while working is not a second change; a reply is told after the state moved', async () => {
+  const s = setup();
+  await s.ask('One');
+  await s.ask('Two');
+  assert.deepStrictEqual(s.working, [true]);
+  s.add({ text: 'Delhi is 12 degrees right now with fog.' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false]);
+});
+
+test('onWorking: a send that fails turns it off, for every failure code', async () => {
+  const stderr = (code) => Object.assign(new Error('Command failed'), { stderr: `execution error: (${code})` });
+  for (const err of [stderr(-1743), stderr(-1728), Object.assign(new Error('timed out'), { killed: true })]) {
+    const s = setup({ sendFails: err });
+    await s.ask('Hi');
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual(s.working, [true, false], err.message);
+    assert.strictEqual(s.fails.length, 1);
+  }
+  const late = setup();
+  await late.ask('Hi');
+  const id = late.add({ mine: true, text: 'Hi' });
+  late.changed('chat.db');
+  late.tick(KICK_MS);
+  late.update(id, { error: 22 }); // Messages says later that it was not sent
+  late.tick(CHECK_MS);
+  assert.deepStrictEqual(late.fails, ['instinct_not_sent']);
+  assert.deepStrictEqual(late.working, [true, false]);
+});
+
+test('onWorking: a row that Messages already marked failed never turns it on', async () => {
+  const s = setup();
+  await s.ask('Hi'); // true
+  s.tick(0);
+  s.add({ mine: true, text: 'From my phone', error: 22 });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false], 'one change to true by the ask, one back by the failure, no flicker between');
+});
+
+test('onWorking: stop() turns it off, and so does the watch ending by itself', async () => {
+  const a = setup();
+  await a.ask('Hi');
+  a.instinct.stop();
+  assert.deepStrictEqual(a.working, [true, false]);
+  a.instinct.stop();
+  assert.deepStrictEqual(a.working, [true, false], 'stopping again is no change');
+  const b = setup();
+  await b.ask('Hi');
+  b.tick(WATCH_MS + CHECK_MS);
+  assert.strictEqual(b.instinct.watching(), false);
+  assert.deepStrictEqual(b.working, [true, false]);
+  const idle = setup();
+  idle.instinct.stop();
+  assert.deepStrictEqual(idle.working, [], 'nothing was working');
+});
+
+test('onWorking: a message the person sent from their phone turns it on', async () => {
+  const s = setup();
+  await s.ask('Hi'); // starts the watch
+  s.add({ text: 'Hello! Anything you need?' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false]);
+  s.add({ mine: true, text: 'Check my calendar, from my phone' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false, true]);
+  s.add({ mine: true, text: 'And my mail' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false, true], 'already working: no change');
+  s.add({ text: 'You have 2 meetings today.' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false, true, false]);
+});
+
+test('onWorking: an ask that cannot read Messages (no watch) or cannot send never turns it on; a listener that throws is no harm', async () => {
+  const blind = setup({ denied: true });
+  assert.deepStrictEqual(await blind.ask('Hi'), { ok: true, reading: false });
+  assert.deepStrictEqual(blind.working, [], 'no watch: no answer would ever turn it off');
+  const empty = setup();
+  await empty.ask('   ');
+  assert.deepStrictEqual(empty.working, []);
+  const warns = [];
+  const d = fakeDb();
+  const t = fakeTimers();
+  const loud = createInstinct({
+    onWorking: () => { throw new Error('page is gone'); },
+    openDb: () => d.db, osascript: () => Promise.resolve(), watchFolder: () => () => {}, folder: '/m',
+    store: { get: () => undefined }, openUrl: () => {}, warn: (...a) => warns.push(a.join(' ')), now: t.now, timers: t.timers,
+  });
+  assert.deepStrictEqual(await loud.ask('Hi'), { ok: true, reading: true });
+  assert.ok(warns.some((w) => w.includes('page is gone')));
+  loud.stop();
+});
+
+test('without onWorking nothing changes', async () => {
+  const s = createInstinct({
+    openDb: () => fakeDb().db, osascript: () => Promise.resolve(), watchFolder: () => () => {}, folder: '/m',
+    store: { get: () => undefined }, openUrl: () => {}, timers: fakeTimers().timers,
+  });
+  assert.deepStrictEqual(await s.ask('Hi'), { ok: true, reading: true });
+  s.stop();
 });

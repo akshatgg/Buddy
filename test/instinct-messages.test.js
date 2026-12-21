@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { DatabaseSync } = require('node:sqlite');
 const {
-  findHandle, knownHandle, helloHandle, lastRowid, messagesAfter, sentStatus, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE,
+  findHandle, knownHandle, helloHandle, lastRowid, messagesAfter, sentStatus, messageText, bodyText, spokenReply, looksUnderWay, KNOWN_HANDLE, FILE_LINE,
 } = require('../src/main/instinct-messages');
 
 const APPLE_EPOCH_MS = 978307200000;
@@ -250,4 +250,22 @@ test('spokenReply: a quote, > or ] after a link is not part of it, unless the li
   assert.strictEqual(spokenReply('[https://x.example/a]'), '[a link]');
   assert.strictEqual(spokenReply('https://x.example/a[1] is it'), 'a link is it', 'the ] closes a [ of the link');
   assert.strictEqual(spokenReply('see https://x.example/a">'), 'see a link">');
+});
+
+test('looksUnderWay: an acknowledgement or a progress note is under way; an answer is not', () => {
+  for (const text of ['On it. I\'ll pull the founder emails…', 'Drafting one email per company now…', 'Let me check.', 'on it', 'Working on it!',
+    'Got it', 'Sure thing, one sec', 'Give me a minute', 'One moment', "I'll look into that", 'I will check', "I'm checking your calendar",
+    'Looking at your inbox', 'Checking now', 'Hang on', 'Hold on a sec', 'Pulling the numbers', 'Searching your drive', 'Finding flights', 'Booking it now']) {
+    assert.strictEqual(looksUnderWay(text), true, text);
+  }
+  for (const text of ['Delhi is 12 degrees right now with fog.', '17 drafts are sitting in your Gmail', '6:06 on Tuesday morning.',
+    'Sure, here it is: https://x.example', 'Done. I booked it.', 'Your on it list is empty', 'Letter sent', 'Online now', '', '   ']) {
+    assert.strictEqual(looksUnderWay(text), false, text);
+  }
+  for (const odd of [null, undefined, 5, {}]) assert.strictEqual(looksUnderWay(odd), false, String(odd));
+});
+
+test('looksUnderWay: looks at the start only, and not at a leading space or case', () => {
+  assert.strictEqual(looksUnderWay('  LET ME CHECK'), true);
+  assert.strictEqual(looksUnderWay('The weather: let me know'), false);
 });

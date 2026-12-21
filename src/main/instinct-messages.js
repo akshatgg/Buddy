@@ -149,4 +149,13 @@ function spokenReply(text) {
   return `${head} The rest is in the chat.`;
 }
 
-module.exports = { findHandle, knownHandle, helloHandle, lastRowid, messagesAfter, sentStatus, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE };
+// Instinct's first words of a request still being worked on ("On it.", "Drafting one email per company now…", "Let me
+// check"), as against its answer. Only the start of the text is looked at.
+const UNDER_WAY = /^(?:on it|working on it|got it|sure thing|give me|one (?:sec|second|moment|min(?:ute)?)|let me|i'?ll\b|i will\b|i'?m (?:on|looking|checking|working|drafting|pulling|searching|finding|booking|getting)|looking|checking|hang on|hold on|drafting|pulling|searching|finding|booking|working)/i;
+
+/** Whether Instinct's message says it is still on the request (an acknowledgement or a progress note) and is not the answer. */
+function looksUnderWay(text) {
+  return typeof text === 'string' && UNDER_WAY.test(text.trimStart());
+}
+
+module.exports = { looksUnderWay, findHandle, knownHandle, helloHandle, lastRowid, messagesAfter, sentStatus, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE };

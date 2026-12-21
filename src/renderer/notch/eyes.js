@@ -21,6 +21,10 @@
  *   done: a timed mood (happy, celebrate, sad, wave, wake, love) just ended and the eyes are idle again.
  * Idle and left alone the eyes look around now and then (a glance each way, a look up, a double blink): FIDGETS.
  * ease(width, target, dt) → the width of the words' wing, dt ms later, as it grows or shrinks toward `target`.
+ * The right wing's layout, for Claude Code's status (Clawd) and Instinct's logo:
+ *   rightLine({ talk, work, instinct, face }) → { text, icons } or null: the words and how many icons go before them;
+ *   lineWidth(textWidth, icons, sayMax) → the width the words' wing grows to;
+ *   iconPlaces({ wing, face, talking, claude, instinct }) → { claude, instinct }: each icon's centre across the wing, or null.
  */
 const NotchEyes = (() => {
   const BLINK_MS = 120; // a blink: shut, then open again
@@ -269,8 +273,54 @@ const NotchEyes = (() => {
     return Math.abs(target - next) < EASE_SNAP ? target : next;
   }
 
+  // The right wing. With the eyes the icons go before the words, each in ICON_ROOM (the logo of Instinct first, then
+  // Clawd); with the face they take the right eye's place, Clawd's there and the logo's one ICON_ROOM past it. The
+  // words start SAY_IN inside the wing and end SAY_PAD before its edge.
+  const ICON_ROOM = 24;
+  const SAY_IN = 10;
+  const SAY_PAD = 14;
+  const INSTINCT_WORDS = 'Instinct is on it';
+
+  /**
+   * What the right wing says: what Buddy says, else Claude Code's words, else (with the eyes, when only Instinct
+   * works) INSTINCT_WORDS, and the icons before them. The icon alone needs room beside the eyes even with no words
+   * (done, failed). Beside the face Clawd needs none, but the logo past Clawd does.
+   */
+  function rightLine({ talk, work, instinct, face }) {
+    if (talk) return { text: talk.text, icons: 0 };
+    if (face) {
+      if (work && instinct) return { text: work.text, icons: 1 };
+      return work && work.text ? { text: work.text, icons: 0 } : null;
+    }
+    if (work) return { text: work.text, icons: instinct ? 2 : 1 };
+    return instinct ? { text: INSTINCT_WORDS, icons: 1 } : null;
+  }
+
+  /** The width the words take in the wing: their own (`textWidth`, 0 for none) and the room of the icons before them, up to sayMax. */
+  function lineWidth(textWidth, icons, sayMax) {
+    const words = textWidth ? textWidth - SAY_IN + SAY_PAD : 0;
+    return Math.min(words + icons * ICON_ROOM + (icons && !textWidth ? SAY_PAD - SAY_IN : 0), sayMax);
+  }
+
+  /**
+   * Where each icon's centre is across the right wing, or null when it does not show. Beside the eyes both hide while
+   * Buddy talks, as the words are there. Beside the face Clawd stays; the logo past it hides while Buddy talks, as it
+   * would cover the words.
+   */
+  function iconPlaces({ wing, face, talking, claude, instinct }) {
+    if (face) {
+      return {
+        claude: claude ? wing / 2 : null,
+        instinct: instinct && !(claude && talking) ? wing / 2 + (claude ? ICON_ROOM : 0) : null,
+      };
+    }
+    if (talking) return { claude: null, instinct: null };
+    const first = wing - SAY_IN + ICON_ROOM / 2 - 2;
+    return { claude: claude ? first + (instinct ? ICON_ROOM : 0) : null, instinct: instinct ? first : null };
+  }
+
   return {
-    createEyes, ease,
+    createEyes, ease, rightLine, lineWidth, iconPlaces, ICON_ROOM, SAY_IN, SAY_PAD, INSTINCT_WORDS,
     BLINK_MS, BLINK_SLOW_MS, BLINK_MIN_MS, BLINK_SPAN_MS, HAPPY_MS, CELEBRATE_MS, SAD_MS, WINK_MS, RAMP_MS, WIDE_MS,
     LOOK_MAX, LOOK_MAX_X, YAWN_MS, WAKE_MS, LOVE_MS, Z_FOR_MS, FIDGET_MIN_MS, FIDGET_SPAN_MS, FIDGETS,
     SAY_GROW_MS, SAY_HOLD_MS, SAY_SHRINK_MS,

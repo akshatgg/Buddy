@@ -469,6 +469,7 @@ async function start(options = {}) {
     store,
     openUrl: (u) => shell.openExternal(u),
     warmVoice: () => natural?.warm(),
+    onWorking: (working) => buddy.instinct(working), // Instinct's logo turns beside Buddy while it works
   }) : null;
   quit.onQuit(() => instinct?.stop());
   const actions = createActions({

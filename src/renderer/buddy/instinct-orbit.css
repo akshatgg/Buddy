@@ -1,0 +1,32 @@
+/* Instinct's logo circling the head while Instinct works (instinct-orbit.js): a white round badge on the dizzy stars'
+   ring, with the stars' own keyframes (buddy-symbol-orbit, symbols.css). It sits in the symbols' container and takes its
+   place and size from the same variables: --head-x and --head-y, the head's top centre, and --head-w, its width; and
+   from --x and --y, set on it, where the ring starts. It is about a fifth of the head wide. */
+.buddy-instinct {
+  --size: max(10px, calc(var(--head-w) * 0.2));
+  position: absolute;
+  left: calc(var(--head-x) + var(--x, 0) * var(--head-w) - var(--size) / 2);
+  top: calc(var(--head-y) + var(--y, 0) * var(--head-w) - var(--size) / 2);
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  overflow: hidden;
+  background: #fff;
+  /* A faint edge and shadow, so it reads over a dark or a light desktop. */
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  animation: buddy-symbol-orbit 2.4s linear infinite;
+}
+
+.buddy-instinct img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+/* Asked for less motion: it sits still at the ring's front-right point, where the orbit starts. */
+@media (prefers-reduced-motion: reduce) {
+  .buddy-instinct { animation: none; }
+}

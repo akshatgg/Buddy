@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('notch', {
   onMood: (fn) => ipcRenderer.on('notch:mood', (_event, name) => fn(name)),
   onSay: (fn) => ipcRenderer.on('notch:say', (_event, text) => fn(text)),
   onStatus: (fn) => ipcRenderer.on('notch:status', (_event, status) => fn(status)),
+  onInstinct: (fn) => ipcRenderer.on('notch:instinct', (_event, on) => fn(on)), // Instinct's logo turns beside Buddy
   onPause: (fn) => ipcRenderer.on('notch:pause', (_event, paused) => fn(paused)),
   onCursor: (fn) => ipcRenderer.on('notch:cursor', (_event, point) => fn(point)),
   onPanelOpen: (fn) => ipcRenderer.on('notch:panel-open', (_event, open) => fn(open)),

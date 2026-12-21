@@ -79,6 +79,11 @@ function createHome({ floating, notch, bubble, store, helper, screen, platform =
       notch.status(value);
       floating.claude(value);
     },
+    /** Instinct is at work (instinct.js onWorking) or done: its logo turns beside Buddy, in the notch and on the floating buddy. */
+    instinct(working) {
+      notch.instinct(working);
+      floating.instinct(working);
+    },
     /** Settings → Buddy → "In the notch" changed: the notch draws the face or the eyes. */
     restyle: () => notch.relayout(),
     say(text) {

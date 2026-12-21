@@ -452,6 +452,24 @@ test('the status goes to the page; one that lasts is told again to a page that l
   assert.deepStrictEqual(win().sent.at(-1), ['notch:status', null]);
 });
 
+test("Instinct's work goes to the page as a boolean; a page that loads while it works is told again", (t) => {
+  const { notch, win } = setup(t);
+  notch.show(NOTCH, DISPLAY);
+  win().load();
+  assert.ok(!win().sent.some(([channel]) => channel === 'notch:instinct'), 'nothing to tell a page while Instinct is not working');
+  notch.instinct(true);
+  assert.deepStrictEqual(win().sent.at(-1), ['notch:instinct', true]);
+  win().load();
+  assert.deepStrictEqual(win().sent.at(-1), ['notch:instinct', true], 'a page that loads meanwhile');
+  notch.instinct('yes');
+  assert.deepStrictEqual(win().sent.at(-1), ['notch:instinct', false], 'only true counts');
+  win().load();
+  assert.deepStrictEqual(win().sent.at(-1), ['notch:mic-on', false], 'not told again once it ended');
+  notch.instinct(true);
+  notch.instinct(false);
+  assert.deepStrictEqual(win().sent.slice(-2), [['notch:instinct', true], ['notch:instinct', false]]);
+});
+
 test('a pointer left on the shape is taken off when the window hides, reloads after a crash or goes', (t) => {
   t.mock.method(console, 'error', () => {});
   const { notch, win } = setup(t);

@@ -39,10 +39,14 @@ const timingJs = require('../src/renderer/panel/voice-timing');
 const QUESTION_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'question-cases.json');
 const FOLLOW_SHORT_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'follow-short-cases.json');
 const { shortFollowAllowed } = require('../shared/follow-short');
+const INSTINCT_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'instinct-cases.json');
 const QUICK_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'quick-cases.json');
 const quickParse = require('../shared/quick-parse');
 const { CASES: QUICK_CASES, CHAINS: QUICK_CHAINS } = require('../shared/quick-cases');
 const myVoice = require('../shared/my-voice');
+const { parseInstinct, parseInstinctMode } = require('../shared/instinct-parse');
+const { looksUnderWay, spokenReply } = require('../src/main/instinct-messages');
+const instinctCases = require('../shared/instinct-cases');
 const { TTS_MODEL, TTS_VOICES, DEFAULT_TTS_VOICE } = require('../shared/tts-model');
 const ttsChunks = require('../shared/tts-chunks');
 const { FIXED_LINES } = require('../src/main/fixed-lines');
@@ -593,6 +597,22 @@ function buildQuickCases() {
   };
 }
 
+/**
+ * What the Kotlin port of "ask Instinct" (shared/instinct-parse.js, and looksUnderWay and spokenReply of
+ * src/main/instinct-messages.js) is checked against: the words of shared/instinct-cases.js, each with what the JavaScript
+ * answers. A parse answer is { kind: 'instinct', text } or null; a mode answer is 'on', 'off' or null.
+ */
+function buildInstinctCases() {
+  return {
+    note: 'Made by tools/sync-android-shared.js from shared/instinct-cases.js, shared/instinct-parse.js and src/main/instinct-messages.js. Do not edit: run npm run sync:android.',
+    maxLength: instinctCases.MAX,
+    parse: instinctCases.PARSE.map(({ text, names }) => ({ text, names, expected: parseInstinct(text, names) })),
+    mode: instinctCases.MODE.map(({ text, names }) => ({ text, names, expected: parseInstinctMode(text, names) })),
+    underWay: instinctCases.UNDER_WAY.map((text) => ({ text, expected: looksUnderWay(text) })),
+    spoken: instinctCases.SPOKEN.map((text) => ({ text, expected: spokenReply(text) })),
+  };
+}
+
 // What a follow-up of little voice may say (shared/follow-short.js): a goodbye or an instant command is acted on, the rest is dropped.
 const FOLLOW_SHORT_SAID = ['thanks', 'Thank you.', 'bas', 'stop', 'thanks Max', 'Thanks, Max.', 'bye', 'never mind', 'pause', 'next', 'mute', 'unmute', 'volume up',
   'louder', 'quieter', 'softer', 'turn it up', 'a bit louder', 'open youtube', 'Max, pause', 'hey Max next', 'roko', 'yeah', 'what', 'hmm', 'you', 'ok', 'the', 'Max', '', '   ',
@@ -675,7 +695,7 @@ function buildTtsCases() {
 async function main() {
   const agentCases = await buildAgentCases();
   const earlyCases = await buildEarlyCases();
-  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()], [FOLLOW_SHORT_TO, buildFollowShortCases()], [QUESTION_TO, buildQuestionCases()], [AGENT_TO, agentCases], [EARLY_TO, earlyCases],
+  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()], [INSTINCT_TO, buildInstinctCases()], [FOLLOW_SHORT_TO, buildFollowShortCases()], [QUESTION_TO, buildQuestionCases()], [AGENT_TO, agentCases], [EARLY_TO, earlyCases],
     [WAKE_TOKENS_TO, buildTokenCases()], [HEARING_TO, buildHearingCases()], [ECHO_TO, buildEchoCases()], [TTS_TO, buildTtsCases()]]) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, `${JSON.stringify(made, null, 2)}\n`);
@@ -690,4 +710,4 @@ if (require.main === module) {
   main().catch((err) => { console.error(err); process.exitCode = 1; });
 }
 
-module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases, FOLLOW_SHORT_TO, buildFollowShortCases, QUESTION_TO, buildQuestionCases, AGENT_TO, EARLY_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, TTS_TO, buildTtsCases, buildAgentBlock, buildAgentCases, buildEarlyCases };
+module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases, INSTINCT_TO, buildInstinctCases, FOLLOW_SHORT_TO, buildFollowShortCases, QUESTION_TO, buildQuestionCases, AGENT_TO, EARLY_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, TTS_TO, buildTtsCases, buildAgentBlock, buildAgentCases, buildEarlyCases };

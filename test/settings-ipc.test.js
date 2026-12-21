@@ -81,6 +81,8 @@ function setup({
   deviceVoices = [], withVoice = true,
   // Buddy's natural voice (natural-voice.js): a stand-in noting what it is told; null leaves it out.
   natural = null,
+  // "Ask Instinct" (instinct.js): a stand-in noting what it is asked; `instinct` is its status() and `allowAnswer` what allowSending() says. null leaves it out, as on Windows.
+  instinct = null, allowAnswer = 'allowed',
 } = {}) {
   let wakeChanged = null;
   const said = [];
@@ -221,6 +223,12 @@ function setup({
       },
     },
     natural,
+    instinct: instinct && {
+      status: async () => { calls.push(['instinctStatus']); return typeof instinct === 'function' ? instinct() : instinct; },
+      allowSending: async () => { calls.push(['instinctAllow']); return allowAnswer; },
+      openPrivacy: (code) => calls.push(['instinctPrivacy', code]),
+    },
+    onInstinctMode: () => calls.push(['instinctModeChanged']),
     talkBack: withVoice ? { voices: async () => deviceVoices, say: async (text, voiceName) => { said.push([text, voiceName]); } } : null,
     home: withHome ? {
       hasNotch: () => hasNotch, refresh: async () => calls.push(['homeRefresh']), restyle: () => calls.push(['homeRestyle']),
@@ -1935,4 +1943,82 @@ test('Play with a natural voice passes its id on', async () => {
   const s = setup({ natural: fakeNatural() });
   await s.call('settings:voice-play', 'hm_omega');
   assert.strictEqual(s.said.at(-1)[1], 'hm_omega');
+});
+
+// ---- Settings → Instinct ----
+
+const INSTINCT_ALL = { chat: true, reading: true, sending: 'allowed' };
+
+test('instinct:status answers what the section shows; it never makes macOS ask (status only looks)', async () => {
+  const s = setup({ instinct: INSTINCT_ALL });
+  assert.deepStrictEqual(await s.call('instinct:status'), { ok: true, available: true, chat: true, reading: true, sending: 'allowed' });
+  assert.deepStrictEqual(s.calls, [['instinctStatus']]);
+  const none = setup({ instinct: { chat: false, reading: false, sending: 'unknown' } });
+  assert.deepStrictEqual(await none.call('instinct:status'), { ok: true, available: true, chat: false, reading: false, sending: 'unknown' });
+});
+
+test('instinct:status without an Instinct (Windows) says it is not available, and the other calls do nothing', async () => {
+  const s = setup();
+  assert.deepStrictEqual(await s.call('instinct:status'), { ok: true, available: false });
+  assert.deepStrictEqual(await s.call('instinct:allow-sending'), { ok: true, available: false });
+  assert.deepStrictEqual(await s.call('instinct:open-privacy', 'instinct_disk'), { ok: true });
+  assert.deepStrictEqual(s.calls, []);
+});
+
+test('instinct:allow-sending asks macOS through instinct.js and answers the status after it', async () => {
+  const s = setup({ instinct: INSTINCT_ALL });
+  assert.deepStrictEqual(await s.call('instinct:allow-sending'), { ok: true, available: true, ...INSTINCT_ALL });
+  assert.deepStrictEqual(s.calls, [['instinctAllow'], ['instinctStatus']], 'allowed: System Settings is not opened');
+});
+
+test('instinct:allow-sending that is denied opens the Automation pane in System Settings', async () => {
+  const s = setup({ instinct: { chat: true, reading: true, sending: 'denied' }, allowAnswer: 'denied' });
+  const r = await s.call('instinct:allow-sending');
+  assert.strictEqual(r.sending, 'denied');
+  assert.deepStrictEqual(s.calls, [['instinctAllow'], ['instinctPrivacy', 'instinct_automation'], ['instinctStatus']]);
+});
+
+test('instinct:open-privacy opens only the two panes the section has, by code', async () => {
+  const s = setup({ instinct: INSTINCT_ALL });
+  assert.deepStrictEqual(await s.call('instinct:open-privacy', 'instinct_disk'), { ok: true });
+  assert.deepStrictEqual(await s.call('instinct:open-privacy', 'instinct_automation'), { ok: true });
+  for (const code of ['instinct_timeout', 'accessibility', '', null, undefined, {}, 'x-apple.systempreferences:com.apple.preference.security']) {
+    assert.deepStrictEqual(await s.call('instinct:open-privacy', code), refused('bad_request', 'Unknown permission.'), JSON.stringify(code));
+  }
+  assert.deepStrictEqual(s.calls, [['instinctPrivacy', 'instinct_disk'], ['instinctPrivacy', 'instinct_automation']]);
+});
+
+test('the Instinct calls are for the Settings window only', async () => {
+  const s = setup({ instinct: INSTINCT_ALL });
+  for (const channel of ['instinct:status', 'instinct:allow-sending', 'instinct:open-privacy']) {
+    assert.strictEqual((await s.callFromWelcome(channel, 'instinct_disk')).ok, false, channel);
+    assert.strictEqual((await s.handlers[channel]({ sender: ADMIN_PAGE }, 'instinct_disk')).ok, false, channel);
+  }
+  assert.deepStrictEqual(s.calls, []);
+});
+
+test('set: Instinct mode is off unless turned on, takes nothing but true or false, and the open panel is told when it changes', async () => {
+  const s = setup({ instinct: INSTINCT_ALL });
+  assert.strictEqual((await s.call('settings:get')).settings.instinctMode, false);
+  assert.strictEqual((await s.call('settings:set', { instinctMode: true })).settings.instinctMode, true);
+  assert.deepStrictEqual(s.calls, [['instinctModeChanged']]);
+  assert.strictEqual((await s.call('settings:set', { instinctMode: false })).settings.instinctMode, false);
+  for (const instinctMode of ['true', 1, 0, null, undefined, {}, ['on']]) {
+    assert.deepStrictEqual(await s.call('settings:set', { instinctMode, size: 'large' }),
+      refused('bad_request', 'Instinct mode must be on or off.'), JSON.stringify(instinctMode));
+  }
+  assert.strictEqual(s.store.get('instinctMode'), false, 'nothing changed');
+  assert.strictEqual(s.store.get('size'), 'medium');
+  assert.deepStrictEqual(s.calls, [['instinctModeChanged'], ['instinctModeChanged']]);
+  await s.call('settings:set', { size: 'large' });
+  assert.strictEqual(s.calls.filter((c) => c[0] === 'instinctModeChanged').length, 2, 'other settings do not tell the panel');
+});
+
+test('open-url also opens instinct.com, for "Open instinct.com", and still nothing else', async () => {
+  const s = setup();
+  assert.deepStrictEqual(await s.call('settings:open-url', 'https://instinct.com/'), { ok: true });
+  assert.deepStrictEqual(s.opened, ['https://instinct.com/']);
+  for (const url of ['https://instinct.com', 'https://instinct.com/x', 'http://instinct.com/', 'https://evil.example/https://instinct.com/']) {
+    assert.deepStrictEqual(await s.call('settings:open-url', url), refused('not_allowed', 'Not allowed.'), url);
+  }
 });

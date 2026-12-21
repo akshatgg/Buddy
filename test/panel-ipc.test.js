@@ -70,16 +70,27 @@ function setup(actions = {}, { platform = 'darwin', mic = 'granted', openFails =
   return { handlers, listeners, calls, fromPanel: { sender: PANEL_PAGE } };
 }
 
-test('the panel asks through fourteen channels and tells main ten things; the old ones are gone', () => {
+test('the panel asks through fifteen channels and tells main ten things; the old ones are gone', () => {
   const s = setup();
   assert.deepStrictEqual(Object.keys(s.handlers).sort(), [
     'panel:act', 'panel:claude-clear', 'panel:claude-effort', 'panel:claude-model', 'panel:claude-open', 'panel:claude-pick', 'panel:claude-prefs', 'panel:claude-sessions', 'panel:claude-stop', 'panel:claude-talk',
-    'panel:drop-selection', 'panel:mic-access', 'panel:send', 'panel:transcribe',
+    'panel:drop-selection', 'panel:instinct-mode', 'panel:mic-access', 'panel:send', 'panel:transcribe',
   ]);
   assert.deepStrictEqual(Object.keys(s.listeners).sort(), [
     'panel:claude-close', 'panel:close', 'panel:hush', 'panel:listening', 'panel:open-settings', 'panel:resize-end', 'panel:resize-move', 'panel:resize-start',
     'panel:size-toggle', 'panel:stop-job', 'panel:voice-level',
   ]);
+});
+
+test('Instinct mode: the button sends true or false to actions.instinctMode, from the panel only; anything else is false', async () => {
+  const set = [];
+  const s = setup({ instinctMode: (on) => { set.push(on); } });
+  assert.deepStrictEqual(await s.handlers['panel:instinct-mode'](s.fromPanel, true), { ok: true });
+  await s.handlers['panel:instinct-mode'](s.fromPanel, false);
+  await s.handlers['panel:instinct-mode'](s.fromPanel, 'yes');
+  await s.handlers['panel:instinct-mode'](s.fromPanel);
+  assert.strictEqual((await s.handlers['panel:instinct-mode'](SOMEONE_ELSE, true)).ok, false, 'only the panel page');
+  assert.deepStrictEqual(set, [true, false, false, false]);
 });
 
 test('Claude mode: the sessions, one opened, words for its terminal (only text), and closing it, from the panel only', async () => {

@@ -447,6 +447,26 @@ test("Claude Code's status goes to the page as Clawd's kind; a lasting one is to
   }
 });
 
+test("Instinct's work goes to the page as a boolean; a page that loads while it works is told again", (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] }); // show() starts the cursor timer
+  const { buddy, win } = setup();
+  buddy.show();
+  win().load();
+  assert.ok(!win().sent.some(([channel]) => channel === 'buddy:instinct'), 'nothing to tell a page while Instinct is not working');
+  buddy.instinct(true);
+  assert.deepStrictEqual(win().sent.at(-1), ['buddy:instinct', true]);
+  win().handlers['did-navigate']();
+  let before = win().sent.length;
+  win().handlers['did-finish-load']();
+  assert.deepStrictEqual(win().sent.slice(before), [['buddy:pause', false], ['buddy:instinct', true]]);
+  buddy.instinct('yes');
+  assert.deepStrictEqual(win().sent.at(-1), ['buddy:instinct', false], 'only true counts');
+  win().handlers['did-navigate']();
+  before = win().sent.length;
+  win().handlers['did-finish-load']();
+  assert.deepStrictEqual(win().sent.slice(before), [['buddy:pause', false]], 'not told again once it ended');
+});
+
 test('where Clawd walks goes to the page when it changes, and to a page that loads when it is not the head', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] }); // show() starts the cursor timer
   const { buddy, win } = setup();

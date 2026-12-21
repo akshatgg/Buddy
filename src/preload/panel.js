@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('buddy', {
   send: (message, options) => ipcRenderer.invoke('panel:send', message, options),
   act: (id, button) => ipcRenderer.invoke('panel:act', id, button),
   dropSelection: () => ipcRenderer.invoke('panel:drop-selection'),
+  // Instinct mode (the "Instinct" button): on or off; the state that follows says whether it is on.
+  instinctMode: (on) => ipcRenderer.invoke('panel:instinct-mode', on === true),
   close: () => ipcRenderer.send('panel:close'),
   // The panel's size: its grip dragged (the pointer's place on the screen), the header's ⤢, and where the grip goes.
   resizeStart: (point) => ipcRenderer.send('panel:resize-start', point),

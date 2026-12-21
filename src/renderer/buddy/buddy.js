@@ -14,6 +14,7 @@ import { BLEND, blendPose, smoothLevel } from './blend.js';
 import { fitCamera, fromWindow, headMark } from './layout.js';
 import { createPetDetector, createShakeDetector } from './gestures.js';
 import { createSymbols } from './symbols.js';
+import { createInstinctOrbit } from './instinct-orbit.js';
 import { FRAMES, COLUMNS, ROWS, EYES, clawdPose, watching, lookOf } from './clawd.js';
 
 const canvas = document.getElementById('c');
@@ -57,6 +58,7 @@ const pet = createPetDetector();
 const shake = createShakeDetector();
 const symbolsRoot = document.getElementById('symbols');
 const symbols = createSymbols(symbolsRoot);
+const orbit = createInstinctOrbit(symbolsRoot); // Instinct's logo circling the head while Instinct works
 const now = () => performance.now() / 1000;
 
 const IDLE_CLAWD_FPS = 12; // at least this while Clawd shows: its steps are a quarter of a second
@@ -561,6 +563,7 @@ window.buddy.onMicOn((on) => {
 window.buddy.onPause((value) => {
   if (Boolean(value) === paused) return; // main says so again at every load and every show
   paused = Boolean(value);
+  orbit.pause(paused); // no logo, and no animation, on a page nobody sees
   if (paused) {
     stopLoop();
     symbols.stop(); // the "z" letters have a timer of their own
@@ -579,6 +582,9 @@ window.buddy.onClaude((status) => {
   clawd = { kind, since: now() };
   wake();
 });
+// Instinct at work: its logo circles the head, with Clawd walking on it if Claude Code works too (main sends it again
+// to a page that reloads).
+window.buddy.onInstinct((on) => orbit.set(on === true));
 // Where Clawd walks: the admin's choice, from Buddy's server (main sends it at every load and when it changes).
 window.buddy.onClawdLook((name) => {
   clawdLook = lookOf(name);

@@ -13,7 +13,7 @@ Spec: `docs/superpowers/specs/2026-12-18-better-ears-design.md` (read it first).
 ## Global Constraints
 
 - Branch `better-ears`, worktree `~/projects/buddy-ears` (node_modules is a symlink to ../buddy-fast/node_modules: it has sherpa-onnx-node 1.13.8 and electron 44.5.1). Never touch other worktrees.
-- No `Co-Authored-By`, "Generated with Claude Code" or any AI attribution in commits, files or PRs.
+- Commits are plain conventional messages, with no co-author or tool lines.
 - Do not push, do not publish releases, do not run `npm run deploy:*`.
 - `npm test` (eslint + node --test) must pass after every task. Comments in the repo's style: plain sentences saying what and why.
 - Keep the Vosk wake path working unchanged when the hearing engine is unavailable.

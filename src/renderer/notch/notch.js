@@ -14,7 +14,7 @@
  */
 
 const $ = (id) => document.getElementById(id);
-const { createEyes, ease, SAY_GROW_MS, SAY_HOLD_MS } = NotchEyes;
+const { createEyes, ease, rightLine, lineWidth: wingWidth, iconPlaces, ICON_ROOM, SAY_IN, SAY_PAD, SAY_GROW_MS, SAY_HOLD_MS } = NotchEyes;
 
 const FPS = 30;
 const IDLE_FPS = 2;
@@ -22,9 +22,6 @@ const EYE_HEIGHT = 14; // points; up to 2 more when the eyes open wider
 const EYE_WIDER = 2;
 const SHUT_HEIGHT = 2; // a shut eye is a line this thick
 const DROOP_DEPTH = 45; // % of the eye's height the outer top drops by, sad
-const SAY_IN = 10; // the words start this far inside the wing, beside the eye
-const SAY_PAD = 14; // and end this far before the wing's edge
-const ICON_ROOM = 24; // with the eyes, the status icon goes before the words, taking this much room
 const FACE_INSET = 3; // points between the face and the top and bottom of the shape
 const STATUS_FLASH_MS = 4000; // done and failed show this long
 const LOVE_HOVER_MS = 1500; // the pointer resting on Buddy this long: love
@@ -39,13 +36,14 @@ const eyeParts = { left: parts($('eye-left')), right: parts($('eye-right')) };
 const dot = $('eye-right').querySelector('.dot');
 const say = $('say');
 const icon = $('icon');
+const badge = $('instinct');
 const zz = $('zz');
 const face = $('face');
 const ruler = $('ruler');
 
 const eyes = createEyes();
 const now = () => performance.now();
-const NO_LINE = { key: null, text: '', width: 0, icon: false };
+const NO_LINE = { key: null, text: '', width: 0, icons: 0 };
 
 let layout = null; // what main sent: notchWidth, notchHeight, reach, drop, wing, wingHover, sayMax, corner, look
 let timer = null; // the one pending frame; null while the loop is paused
@@ -54,6 +52,7 @@ let hovering = false;
 let loveTimer = null; // the pointer resting on Buddy: love when it fires
 let talk = null; // what Buddy says: { text, until }
 let work = null; // Claude Code's status: { kind, text, until } (until: Infinity for one that lasts)
+let instinct = false; // Instinct is at work: its logo turns beside Buddy
 let line = NO_LINE; // the words being shown, and the width their wing is growing or shrinking to
 let sayWidth = 0; // the words' wing as last drawn
 let lastDraw = null; // when the last frame was drawn, for the wing's easing
@@ -63,22 +62,21 @@ let lastWide = 0; // how wide the eyes were last drawn: the wings follow it, wit
 /** The face is showing (not the eyes): chosen, and drawn at least once (face.js). */
 const faceOn = () => layout?.look === 'face' && document.body.classList.contains('face-ready');
 
-/** The width the words take in the wing, after the eye (and the icon before them, with the eyes), up to sayMax. */
-function lineWidth(text, withIcon) {
+/** The width the words take in the wing, after the eye (and the icons before them, with the eyes), up to sayMax. */
+function lineWidth(text, icons) {
   ruler.textContent = text;
-  const words = text ? Math.ceil(ruler.offsetWidth) - SAY_IN + SAY_PAD : 0;
-  return Math.min(words + (withIcon ? ICON_ROOM + (text ? 0 : SAY_PAD - SAY_IN) : 0), layout.sayMax);
+  return wingWidth(text ? Math.ceil(ruler.offsetWidth) : 0, icons, layout.sayMax);
 }
 
-/** What the right wing should say at `t`: what Buddy says while it holds, else the status's words, else nothing. */
+/**
+ * What the right wing should say at `t` (eyes.js rightLine): what Buddy says while it holds, else Claude Code's words,
+ * else Instinct's, else nothing. Beside the eyes the icons need room in the wing even with no words (done, failed);
+ * beside the face Clawd has the right eye's place.
+ */
 function wanted(t) {
   if (talk && t >= talk.until) talk = null;
   if (work && t >= work.until) work = null;
-  if (talk) return { text: talk.text, icon: false };
-  // Beside the eyes the icon needs room in the wing even with no words (done, failed); beside the face it has the
-  // right eye's place.
-  if (work && (work.text || !faceOn())) return { text: work.text, icon: !faceOn() };
-  return null;
+  return rightLine({ talk, work, instinct, face: faceOn() });
 }
 
 /** Draw one frame at `t`. Returns whether something is still moving, and when the next thing is due if not. */
@@ -91,9 +89,9 @@ function draw(t) {
   // The words: the wing eases to the width of what is wanted now; the old words stay while it shrinks away.
   const want = wanted(t);
   if (want) {
-    const key = `${want.icon ? 'icon:' : ''}${want.text}`;
+    const key = `${want.icons}:${want.text}`;
     if (key !== line.key) {
-      line = { key, text: want.text, width: lineWidth(want.text, want.icon), icon: want.icon };
+      line = { key, text: want.text, width: lineWidth(want.text, want.icons), icons: want.icons };
       say.textContent = want.text;
       say.hidden = false;
     }
@@ -118,18 +116,21 @@ function draw(t) {
   wings.left.style.width = `${wing}px`;
   wings.right.style.width = `${wing + sayWidth}px`;
 
-  // The status icon: in the right eye's place beside the face; before the words beside the eyes, and hidden while
-  // Buddy says something there.
+  // The status icons (eyes.js iconPlaces): Instinct's logo and Clawd. In the right eye's place beside the face (the logo
+  // past Clawd, when both); before the words beside the eyes, the logo first, and hidden while Buddy says something
+  // there. No logo spins on a paused page.
   const withFace = faceOn();
-  const showIcon = Boolean(work) && (withFace || !talk);
-  icon.hidden = !showIcon;
-  if (showIcon) {
+  const places = iconPlaces({ wing, face: withFace, talking: Boolean(talk), claude: Boolean(work), instinct });
+  icon.hidden = places.claude === null;
+  if (places.claude !== null) {
     icon.dataset.kind = work.kind;
-    icon.style.left = withFace ? `${wing / 2}px` : `${wing - SAY_IN + ICON_ROOM / 2 - 2}px`;
+    icon.style.left = `${places.claude}px`;
   }
-  const iconBefore = line.icon && showIcon ? ICON_ROOM : 0;
-  say.style.left = `${wing - SAY_IN + iconBefore}px`;
-  say.style.width = `${Math.max(0, line.width + SAY_IN - SAY_PAD - (line.icon ? ICON_ROOM : 0))}px`;
+  badge.hidden = paused || places.instinct === null;
+  if (places.instinct !== null) badge.style.left = `${places.instinct}px`;
+  const iconsBefore = places.claude !== null || places.instinct !== null ? line.icons : 0;
+  say.style.left = `${wing - SAY_IN + iconsBefore * ICON_ROOM}px`;
+  say.style.width = `${Math.max(0, line.width + SAY_IN - SAY_PAD - line.icons * ICON_ROOM)}px`;
 
   // The face's canvas is centred where the left eye is, and the "z" letters rise beside it.
   face.style.left = `${wing / 2 - parseFloat(face.style.width || 0) / 2}px`;
@@ -219,7 +220,7 @@ window.addEventListener('mousemove', (e) => {
   if (layout) setHover(overShape(e.clientX, e.clientY));
 });
 document.addEventListener('mouseleave', () => setHover(false));
-// A click on Clawd (Claude Code's status) opens Claude mode; anywhere else on the shape, the panel as usual.
+// A click on Clawd (Claude Code's status) opens Claude mode; anywhere else on the shape, Instinct's logo too, the panel as usual.
 shape.addEventListener('click', (e) => {
   if (work && !icon.hidden && e.target.closest('#icon')) window.notch.claude();
   else window.notch.click();
@@ -263,6 +264,12 @@ window.notch.onStatus((next) => {
   wake();
 });
 
+window.notch.onInstinct((on) => {
+  instinct = on === true;
+  line = { ...line, key: null }; // the words and the room for the icons are measured again
+  wake();
+});
+
 window.notch.onCursor(({ dx, dy }) => {
   if (eyes.setLook(dx, dy)) wake();
 });
@@ -270,6 +277,7 @@ window.notch.onCursor(({ dx, dy }) => {
 window.notch.onPause((on) => {
   paused = on;
   if (on) setHover(false); // hidden: the pointer is not on it any more
+  badge.hidden = on || badge.hidden; // the logo does not spin on a page nobody sees (draw shows it again)
   if (on) stopLoop();
   else startLoop();
 });

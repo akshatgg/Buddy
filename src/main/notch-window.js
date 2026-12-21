@@ -42,6 +42,7 @@ function createNotchWindow({ screen, look = () => 'face', BrowserWindow = requir
   let panelOpen = false;
   let micOn = false;
   let status = null;
+  let instinct = false; // Instinct is at work: its logo turns beside Buddy, which a page that loads meanwhile is told too
   let hovered = false; // the page said the pointer is on the shape, and has not said it left
   const hoverLost = []; // told when the pointer can no longer be said to leave: the window hid, went or reloads
 
@@ -135,6 +136,7 @@ function createNotchWindow({ screen, look = () => 'face', BrowserWindow = requir
     send('notch:panel-open', panelOpen);
     send('notch:mic-on', micOn);
     if (status) send('notch:status', status);
+    if (instinct) send('notch:instinct', true);
     if (pendingMood !== null) {
       send('notch:mood', pendingMood);
       pendingMood = null;
@@ -237,6 +239,11 @@ function createNotchWindow({ screen, look = () => 'face', BrowserWindow = requir
       const value = ok ? { kind: next.kind, text: typeof next.text === 'string' ? next.text : '' } : null;
       status = value && LASTING_STATUS.includes(value.kind) ? value : null;
       send('notch:status', value);
+    },
+    /** Instinct at work (true) or not: its logo turns beside Buddy. */
+    instinct(working) {
+      instinct = working === true;
+      send('notch:instinct', instinct);
     },
     /** As the floating buddy's: the face listens while the microphone is on, and does not fidget while the panel is open. */
     panelOpen(open) {

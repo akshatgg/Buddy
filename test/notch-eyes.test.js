@@ -7,6 +7,7 @@ const {
   BLINK_MS, BLINK_SLOW_MS, BLINK_MIN_MS, BLINK_SPAN_MS, HAPPY_MS, CELEBRATE_MS, SAD_MS, WINK_MS, RAMP_MS, WIDE_MS,
   LOOK_MAX, LOOK_MAX_X, YAWN_MS, WAKE_MS, LOVE_MS, Z_FOR_MS, FIDGET_MIN_MS, FIDGET_SPAN_MS, FIDGETS,
   SAY_GROW_MS, SAY_HOLD_MS, SAY_SHRINK_MS,
+  ICON_ROOM, SAY_IN, SAY_PAD, INSTINCT_WORDS, rightLine, lineWidth, iconPlaces,
 } = require('../src/renderer/notch/eyes.js');
 
 const open = { open: 1, arch: 0, curl: 0, heart: 0, droop: 0, tilt: 0 };
@@ -331,4 +332,75 @@ test('a double blink shuts the eyes twice; a look up looks up and back', () => {
   const top = up.frame(FIDGET_MIN_MS + FIDGETS.up / 2);
   near(top.look.y, -LOOK_MAX);
   assert.ok(top.look.x > 0);
+});
+
+// The right wing with Instinct's logo and Clawd: which words, how many icons before them, how wide, and where each icon is.
+const claudeAt = (text = 'Claude · editing code') => ({ kind: 'working', text });
+
+test("the right wing: Claude Code's words and Clawd as they were; Instinct's logo and its words when only Instinct works", () => {
+  const talk = { text: 'Hello' };
+  assert.deepStrictEqual(rightLine({ talk: null, work: null, instinct: false, face: false }), null);
+  assert.deepStrictEqual(rightLine({ talk: null, work: claudeAt(), instinct: false, face: false }), { text: 'Claude · editing code', icons: 1 });
+  assert.deepStrictEqual(rightLine({ talk: null, work: claudeAt(''), instinct: false, face: false }), { text: '', icons: 1 }, 'the icon alone needs room beside the eyes');
+  assert.deepStrictEqual(rightLine({ talk: null, work: claudeAt(), instinct: false, face: true }), { text: 'Claude · editing code', icons: 0 }, 'beside the face Clawd has the right eye\'s place');
+  assert.strictEqual(rightLine({ talk: null, work: claudeAt(''), instinct: false, face: true }), null);
+  assert.strictEqual(INSTINCT_WORDS, 'Instinct is on it');
+  assert.deepStrictEqual(rightLine({ talk: null, work: null, instinct: true, face: false }), { text: 'Instinct is on it', icons: 1 });
+  assert.strictEqual(rightLine({ talk: null, work: null, instinct: true, face: true }), null, 'beside the face the logo has the eye\'s place and no words');
+  for (const face of [false, true]) {
+    for (const [work, instinct] of [[null, false], [claudeAt(), true], [null, true]]) {
+      assert.deepStrictEqual(rightLine({ talk, work, instinct, face }), { text: 'Hello', icons: 0 }, 'what Buddy says comes first');
+    }
+  }
+});
+
+test("the right wing with both: the logo and Clawd before Claude Code's words; beside the face, one icon's room past Clawd", () => {
+  assert.deepStrictEqual(rightLine({ talk: null, work: claudeAt(), instinct: true, face: false }), { text: 'Claude · editing code', icons: 2 });
+  assert.deepStrictEqual(rightLine({ talk: null, work: claudeAt(''), instinct: true, face: false }), { text: '', icons: 2 });
+  assert.deepStrictEqual(rightLine({ talk: null, work: claudeAt(), instinct: true, face: true }), { text: 'Claude · editing code', icons: 1 });
+  assert.deepStrictEqual(rightLine({ talk: null, work: claudeAt(''), instinct: true, face: true }), { text: '', icons: 1 }, 'the logo past Clawd needs room even with no words');
+});
+
+test('the width of the words\' wing: the words, plus ICON_ROOM for each icon, never more than sayMax', () => {
+  assert.strictEqual(ICON_ROOM, 24);
+  const words = 100;
+  const plain = words - SAY_IN + SAY_PAD;
+  assert.strictEqual(lineWidth(words, 0, 300), plain, 'as before: no icon');
+  assert.strictEqual(lineWidth(words, 1, 300), plain + ICON_ROOM, 'as before: one icon (Clawd, or Instinct\'s logo alone)');
+  assert.strictEqual(lineWidth(words, 2, 300), plain + 2 * ICON_ROOM, 'both icons');
+  assert.strictEqual(lineWidth(0, 0, 300), 0);
+  assert.strictEqual(lineWidth(0, 1, 300), ICON_ROOM + SAY_PAD - SAY_IN, 'an icon alone');
+  assert.strictEqual(lineWidth(0, 2, 300), 2 * ICON_ROOM + SAY_PAD - SAY_IN, 'both icons alone');
+  assert.strictEqual(lineWidth(500, 2, 300), 300, 'cut at sayMax');
+  assert.ok(lineWidth(80, 2, 300) > lineWidth(80, 1, 300) && lineWidth(80, 1, 300) > lineWidth(80, 0, 300));
+});
+
+test('the icons\' places: beside the eyes the logo, then Clawd, then the words; beside the face Clawd in the eye\'s place and the logo past it', () => {
+  const wing = 44;
+  const first = wing - SAY_IN + ICON_ROOM / 2 - 2; // where Clawd always was beside the eyes
+  assert.deepStrictEqual(iconPlaces({ wing, face: false, talking: false, claude: true, instinct: false }), { claude: first, instinct: null });
+  assert.deepStrictEqual(iconPlaces({ wing, face: false, talking: false, claude: false, instinct: true }), { claude: null, instinct: first });
+  assert.deepStrictEqual(iconPlaces({ wing, face: false, talking: false, claude: true, instinct: true }), { claude: first + ICON_ROOM, instinct: first });
+  assert.deepStrictEqual(iconPlaces({ wing, face: false, talking: true, claude: true, instinct: true }), { claude: null, instinct: null }, 'beside the eyes both hide while Buddy talks');
+  assert.deepStrictEqual(iconPlaces({ wing, face: false, talking: false, claude: false, instinct: false }), { claude: null, instinct: null });
+  assert.deepStrictEqual(iconPlaces({ wing, face: true, talking: false, claude: true, instinct: false }), { claude: wing / 2, instinct: null });
+  assert.deepStrictEqual(iconPlaces({ wing, face: true, talking: false, claude: false, instinct: true }), { claude: null, instinct: wing / 2 });
+  assert.deepStrictEqual(iconPlaces({ wing, face: true, talking: false, claude: true, instinct: true }), { claude: wing / 2, instinct: wing / 2 + ICON_ROOM });
+  assert.deepStrictEqual(iconPlaces({ wing, face: true, talking: true, claude: true, instinct: false }), { claude: wing / 2, instinct: null }, 'Clawd stays beside the face, as before');
+  assert.deepStrictEqual(iconPlaces({ wing, face: true, talking: true, claude: false, instinct: true }), { claude: null, instinct: wing / 2 });
+  assert.deepStrictEqual(iconPlaces({ wing, face: true, talking: true, claude: true, instinct: true }), { claude: wing / 2, instinct: null }, 'the logo past Clawd would cover the words');
+});
+
+test('the icons never cover each other, the face, or the words', () => {
+  const ICON = 18; // Clawd's width; the logo is 16
+  for (const wing of [44, 56]) {
+    for (const face of [false, true]) {
+      const p = iconPlaces({ wing, face, talking: false, claude: true, instinct: true });
+      assert.ok(Math.abs(p.claude - p.instinct) >= ICON, `${wing} ${face}: apart`);
+      const line = rightLine({ talk: null, work: claudeAt(), instinct: true, face });
+      const wordsStart = wing - SAY_IN + line.icons * ICON_ROOM;
+      assert.ok(Math.max(p.claude, p.instinct) + ICON / 2 <= wordsStart + 2, `${wing} ${face}: before the words`);
+      assert.ok(Math.min(p.claude, p.instinct) - ICON / 2 >= 0, `${wing} ${face}: inside the wing, clear of the notch`);
+    }
+  }
 });

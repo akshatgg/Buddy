@@ -25,6 +25,7 @@
       <button type="button" class="nav-item" data-section="shortcut">Shortcut</button>
       <button type="button" class="nav-item" data-section="ai">AI</button>
       <button type="button" class="nav-item" data-section="claude">Claude Code</button>
+      <button id="nav-instinct" type="button" class="nav-item" data-section="instinct" hidden>Instinct</button>
       <button type="button" class="nav-item" data-section="memory">Memory</button>
       <button type="button" class="nav-item" data-section="permissions">Permissions</button>
       <button type="button" class="nav-item glyph-gear" data-section="general">General</button>
@@ -136,6 +137,50 @@
         </div>
       </div>
       <p id="claude-share-status" class="status small" aria-live="polite"></p>
+    </section>
+    <section id="section-instinct" class="section" hidden>
+      <h1>Instinct</h1>
+      <p class="lead">Your own assistant, in Buddy. Say or type “ask Instinct to book a table”, and its answer comes back here.</p>
+      <div class="group">
+        <div class="group-row">
+          <div class="grow">
+            <p class="row-title">1. Your Instinct chat</p>
+            <p id="instinct-chat-line" class="muted small"></p>
+          </div>
+          <span id="instinct-chat" class="badge"></span>
+          <button id="instinct-chat-btn" class="btn small" type="button" hidden></button>
+        </div>
+        <div class="group-row">
+          <div class="grow">
+            <p class="row-title">2. Send through Messages</p>
+            <p id="instinct-sending-line" class="muted small"></p>
+          </div>
+          <span id="instinct-sending" class="badge"></span>
+          <button id="instinct-sending-btn" class="btn small" type="button" hidden></button>
+        </div>
+        <div class="group-row">
+          <div class="grow">
+            <p class="row-title">3. Read Instinct's answers</p>
+            <p id="instinct-reading-line" class="muted small"></p>
+          </div>
+          <span id="instinct-reading" class="badge"></span>
+          <button id="instinct-reading-btn" class="btn small" type="button" hidden></button>
+        </div>
+      </div>
+      <p id="instinct-status" class="status small" aria-live="polite"></p>
+      <div class="group">
+        <div class="group-row">
+          <div class="grow">
+            <p class="row-title">Send everything I type to Instinct</p>
+            <p class="muted small">Buddy still does quick things itself, like “open YouTube” or “play music”.</p>
+          </div>
+          <input id="instinct-on" class="switch" type="checkbox" role="switch" aria-label="Send everything I type to Instinct">
+        </div>
+      </div>
+      <p id="instinct-mode-status" class="status small" aria-live="polite"></p>
+      <div class="row">
+        <button id="instinct-check" class="btn" type="button">Check again</button>
+      </div>
     </section>
     <section id="section-memory" class="section" hidden>
       <h1>What Buddy knows about you</h1>
@@ -329,6 +374,7 @@
 <script src="../common/ai-form.js"></script>
 <script src="../common/shortcut-keys.js"></script>
 <script src="../common/update-view.js"></script>
+<script src="../common/instinct-view.js"></script>
 <script src="settings.js"></script>
 </body>
 </html>

@@ -32,6 +32,7 @@ function setup({ notches = [ENTRY], displays = [PRIMARY], home = 'notch', platfo
     micOn: (on) => calls.push(['floating.micOn', on]),
     voiceLevel: (level) => calls.push(['floating.voiceLevel', level]),
     claude: (value) => calls.push(['floating.claude', value]),
+    instinct: (working) => calls.push(['floating.instinct', working]),
     setHover: (over) => calls.push(['floating.setHover', over]),
     beginDrag: (p) => calls.push(['floating.beginDrag', p]),
     dragTo: (p) => calls.push(['floating.dragTo', p]),
@@ -56,6 +57,7 @@ function setup({ notches = [ENTRY], displays = [PRIMARY], home = 'notch', platfo
     micOn: (on) => calls.push(['notch.micOn', on]),
     voiceLevel: (level) => calls.push(['notch.voiceLevel', level]),
     status: (value) => calls.push(['notch.status', value]),
+    instinct: (working) => calls.push(['notch.instinct', working]),
     relayout: () => calls.push(['notch.relayout']),
     notch: () => shownAt,
     window: () => 'the notch window',
@@ -312,6 +314,16 @@ test('the character, the panel and the microphone reach both, so the one Buddy m
   assert.deepStrictEqual(s.calls.slice(after), [
     ['notch.voiceLevel', 0.25], ['notch.status', { kind: 'working', text: 'Claude · planning' }],
     ['floating.claude', { kind: 'working', text: 'Claude · planning' }], ['notch.relayout'],
+  ]);
+});
+
+test("Instinct's work goes to the notch and the floating buddy both, whichever is in use", async () => {
+  const s = setup();
+  s.home.instinct(true);
+  await s.home.refresh();
+  s.home.instinct(false);
+  assert.deepStrictEqual(s.calls.filter(([name]) => name.endsWith('.instinct')), [
+    ['notch.instinct', true], ['floating.instinct', true], ['notch.instinct', false], ['floating.instinct', false],
   ]);
 });
 

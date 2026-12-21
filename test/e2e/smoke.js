@@ -350,6 +350,7 @@ async function waitFor(fn, what, ms = 8000) {
       terminal: claudeTerminal,
       talkBack: null, // never a real ear window or a voice: the harness must stay silent
       ear: null, // nor an ear window for "Hey <name>" (so no microphone either)
+      instinct: null, // never a real message to Messages: "ask instinct" goes to the AI here
     });
     ctx.claudeTerminal = claudeTerminal;
     Object.assign(ctx, { helper, clipboard, globalShortcut, loginCalls, systemPreferences });

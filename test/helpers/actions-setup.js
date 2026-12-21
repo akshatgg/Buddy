@@ -4,6 +4,7 @@
 const { BuddyError } = require('../../shared/errors');
 const { createActions } = require('../../src/main/actions');
 const { findApp } = require('../../src/main/apps');
+const { heardAnswer } = require('../../shared/voice-words');
 
 const APP = { pid: 7, bundleId: 'com.google.Chrome', name: 'Google Chrome' };
 const MAIL = { pid: 8, bundleId: 'com.apple.mail', name: 'Mail' };
@@ -19,7 +20,7 @@ const reply = (fields = {}) => ({ kind: 'write', say: '', text: '', notes: [], d
  * recording: the words, or an error it fails with.
  */
 // Buddy's voice, as actions.js uses it: what it says, and the answers it hears, in order.
-function fakeTalkBack(log, { answers = [], requests = [], stubborn = false, holdSay = 0 } = {}) {
+function fakeTalkBack(log, { answers = [], requests = [], stubborn = false, holdSay = 0, heardText = null } = {}) {
   let waiting = null;
   let held = holdSay; // the first `holdSay` lines are not finished until releaseSay(): a slow voice
   const releases = [];
@@ -31,6 +32,7 @@ function fakeTalkBack(log, { answers = [], requests = [], stubborn = false, hold
     releaseSay() { while (releases.length) releases.shift()(); },
     async hear(verb) {
       log.push(['hear', verb]);
+      if (heardText) return heardAnswer(heardText.length ? heardText.shift() : '', verb); // words judged by the real rules, as the recognizer's text would be
       if (answers[0] === 'wait') { answers.shift(); return new Promise((resolve) => { waiting = resolve; }); }
       return answers.length ? answers.shift() : 'no';
     },
@@ -71,8 +73,11 @@ function setup({
   quick = null,
   mail = null,
   powerOn,
+  instinct = null,
+  instinctMode: startInstinctMode = false, // Instinct mode (the store's instinctMode), on or off at the start
 } = {}) {
   const log = [];
+  let instinctOn = startInstinctMode;
   const helper = {
     lastApp,
     async call(cmd, args) {
@@ -198,6 +203,9 @@ function setup({
     ...(powerOn ? { powerOn } : {}),
     eyes,
     quick,
+    instinct,
+    instinctMode: () => instinctOn,
+    setInstinctMode: (on) => { instinctOn = on; log.push(['setInstinctMode', on]); },
     mail,
     lock,
     apps: windows && !windowsApps ? null : { list: () => givenApps, find: (asked) => findApp(givenApps, asked), open: async (p) => { log.push(['openApp', p]); return openFails; } },
@@ -223,6 +231,9 @@ function setup({
     memory,
     started,
     setJustClosed: (v) => { justClosed = v; },
+    instinctMode: () => instinctOn,
+    /** Instinct mode changed from outside the chat (Settings): the store changes, then actions.refresh() tells the page. */
+    changeInstinctMode: (on) => { instinctOn = on; },
     wait: (ms) => { time += ms; },
     /** The panel hides the way a click somewhere else hides it: by itself, not through actions. */
     blur: () => ui.hidePanel(),

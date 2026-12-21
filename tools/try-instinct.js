@@ -17,7 +17,6 @@ const { createInstinct } = require('../src/main/instinct');
 
 const run = promisify(execFile);
 const folder = path.join(os.homedir(), 'Library', 'Messages');
-let saved = {};
 const start = Date.now();
 const since = () => `${String(Date.now() - start).padStart(6)} ms`;
 const instinct = createInstinct({
@@ -25,18 +24,19 @@ const instinct = createInstinct({
   osascript: (args) => run('osascript', args, { timeout: 60_000 }),
   watchFolder: (dir, fn) => {
     const w = fs.watch(dir, (_event, name) => fn(name));
+    w.on('error', () => {}); // a folder that cannot be watched is only a slower check
     return () => w.close();
   },
   folder,
-  store: { get: (k) => saved[k], set: (p) => { saved = { ...saved, ...p }; } },
+  store: { get: () => undefined, set: () => {} },
   openUrl: () => {},
 });
 const text = process.argv[2] || "What's the time in Tokyo right now?";
 instinct.ask(text, {
   onReply: (said, { at }) => console.log(`[${since()}] seen ${Date.now() - at} ms after Messages saved it: ${said}`),
-  onFail: () => console.log(`[${since()}] Messages could not deliver it`),
+  onFail: (code) => console.log(`[${since()}] Messages could not deliver it: ${code}`),
 }).then((r) => {
-  console.log(`[${since()}] send: ${JSON.stringify(r)} to ${saved.instinctHandle || '(known number)'}`);
+  console.log(`[${since()}] send: ${JSON.stringify(r)}`);
   if (!r.ok || !r.reading) process.exit(r.ok ? 0 : 1);
   setTimeout(() => {
     instinct.stop();

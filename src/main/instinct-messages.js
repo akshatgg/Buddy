@@ -14,13 +14,14 @@ const SPOKEN_MAX = 400; // a longer answer is cut at a sentence when said; the c
 // Instinct's hello: "I'm Instinct" as words, in that case, and not "I'm Instinct's ..." (GLOB in SQL only narrows the rows)
 const HELLO = /\bI['’]m Instinct(?![\w'’])/;
 
-/**
- * Instinct's handle. First its known number, if that 1:1 chat (style 45) is here. Else the oldest 1:1 chat whose FIRST
- * message from them says "I'm Instinct": what a friend says later in their chat never counts. Else null.
- */
-function findHandle(db) {
+/** Instinct's known number, when that 1:1 chat (style 45) is here; else null. */
+function knownHandle(db) {
   const known = db.prepare('SELECT chat_identifier AS handle FROM chat WHERE style = 45 AND chat_identifier = ? LIMIT 1').get(KNOWN_HANDLE);
-  if (known?.handle) return String(known.handle);
+  return known?.handle ? String(known.handle) : null;
+}
+
+/** The oldest 1:1 chat whose FIRST message from them says "I'm Instinct": what a friend says later in their chat never counts. Else null. */
+function helloHandle(db) {
   const firsts = db.prepare(`
     SELECT c.chat_identifier AS handle, m.text AS text FROM chat c
     JOIN message m ON m.ROWID = (
@@ -30,6 +31,11 @@ function findHandle(db) {
     ORDER BY m.ROWID`).all("*I'm Instinct*", '*I’m Instinct*');
   const hello = firsts.find((r) => typeof r.text === 'string' && HELLO.test(r.text));
   return hello?.handle ? String(hello.handle) : null;
+}
+
+/** Instinct's handle: its known number's chat if it is here, else the first-message chat, else null. */
+function findHandle(db) {
+  return knownHandle(db) || helloHandle(db);
 }
 
 /** The newest message's ROWID in the whole database, or 0: what was already there before a send. */
@@ -143,4 +149,4 @@ function spokenReply(text) {
   return `${head} The rest is in the chat.`;
 }
 
-module.exports = { findHandle, lastRowid, messagesAfter, sentStatus, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE };
+module.exports = { findHandle, knownHandle, helloHandle, lastRowid, messagesAfter, sentStatus, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE };

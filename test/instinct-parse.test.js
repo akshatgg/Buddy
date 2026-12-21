@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseInstinct } = require('../shared/instinct-parse');
+const { parseInstinct, capitalize } = require('../shared/instinct-parse');
 
 const YES = [
   ['ask instinct to book a table for 2 at 8', 'Book a table for 2 at 8'],
@@ -133,4 +133,12 @@ test('parseInstinct: "instinct." and "instinct.com" stay words, only dots with a
   assert.strictEqual(parseInstinct('ask instinct.com about pricing'), null);
   assert.strictEqual(parseInstinct('ask instinct...com pricing'), null);
   assert.deepStrictEqual(parseInstinct('ask instinct.'), { kind: 'instinct', text: '' });
+});
+
+test('capitalize: the first letter, the rest as it is; nothing stays nothing', () => {
+  assert.strictEqual(capitalize('book a table'), 'Book a table');
+  assert.strictEqual(capitalize('Book A Table'), 'Book A Table');
+  assert.strictEqual(capitalize('3 tickets'), '3 tickets');
+  assert.strictEqual(capitalize(''), '');
+  assert.strictEqual(capitalize(undefined), '');
 });

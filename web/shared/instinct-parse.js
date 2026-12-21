@@ -40,11 +40,16 @@ function withoutName(text, names) {
   return text;
 }
 
+/** The text with a capital first letter ('' for nothing). */
+function capitalize(text) {
+  const s = typeof text === 'string' ? text : '';
+  return s ? s[0].toUpperCase() + s.slice(1) : '';
+}
+
 /** The request as it goes to Instinct: no quotes around it (only when it both starts and ends with one), and a capital first letter. */
 function tidy(text) {
   const t = text.trim();
-  const s = (t.match(/^["'“”]+([\s\S]*?)["'“”]+$/)?.[1] ?? t).trim();
-  return s ? s[0].toUpperCase() + s.slice(1) : '';
+  return capitalize((t.match(/^["'“”]+([\s\S]*?)["'“”]+$/)?.[1] ?? t).trim());
 }
 
 function parseInstinct(text, names = []) {
@@ -59,4 +64,4 @@ function parseInstinct(text, names = []) {
   return null;
 }
 
-module.exports = { parseInstinct };
+module.exports = { parseInstinct, capitalize };

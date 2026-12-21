@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { DatabaseSync } = require('node:sqlite');
 const {
-  findHandle, lastRowid, messagesAfter, sentStatus, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE,
+  findHandle, knownHandle, helloHandle, lastRowid, messagesAfter, sentStatus, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE,
 } = require('../src/main/instinct-messages');
 
 const APPLE_EPOCH_MS = 978307200000;
@@ -84,6 +84,18 @@ test('findHandle: the oldest chat whose first message says it; the curly apostro
   m.msg(m.chat('a@b.com'), { text: 'Hi. I’m Instinct.' });
   m.msg(m.chat('c@d.com'), { text: "Hi. I'm Instinct." });
   assert.strictEqual(findHandle(m.db), 'a@b.com');
+});
+
+test('knownHandle and helloHandle each ask one rule alone', () => {
+  const m = fakeMessages();
+  m.msg(m.chat('+16280000000'), { text: "Hi Akshat. I'm Instinct, your personal assistant." });
+  assert.strictEqual(knownHandle(m.db), null, 'no chat with the known number');
+  assert.strictEqual(helloHandle(m.db), '+16280000000');
+  m.msg(m.chat(KNOWN_HANDLE, 43), { text: 'a group with that number is not the 1:1 chat' });
+  assert.strictEqual(knownHandle(m.db), null);
+  m.msg(m.chat(KNOWN_HANDLE), { text: 'hello' });
+  assert.strictEqual(knownHandle(m.db), KNOWN_HANDLE);
+  assert.strictEqual(helloHandle(m.db), '+16280000000', 'the first-message rule does not look at the known number');
 });
 
 test('findHandle: the known number\'s 1:1 chat wins, even over another chat that says "I\'m Instinct"', () => {

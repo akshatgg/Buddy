@@ -48,7 +48,7 @@ const DEFAULTS = Object.freeze({
   lowerSoundOn: true, // Settings → General's "Lower other sound while I listen": the Mac's volume goes to a quarter while Buddy listens to a request, if something plays (src/main/duck.js)
   duckRestore: null, // the volume to put back while the sound is lowered (so that a crash cannot leave it low); never set from Settings
   agentAgreed: false, // the person said yes to the first job's question (runner.js); never set from Settings
-  instinctHandle: null, // Instinct's handle in Messages, found on the first "ask Instinct" (src/main/instinct.js); never set from Settings
+  instinctHandle: null, // a manual override of Instinct's handle in Messages (src/main/instinct.js); nothing writes it, and Settings does not show it
   home: 'notch', // Settings → Buddy's "Where Buddy lives": 'notch' (on a Mac with one) or 'floating' (src/main/home.js)
   notchLook: 'face', // Settings → Buddy's "In the notch": Buddy's 'face' or two 'eyes' (src/main/notch-window.js)
   projects: [], // the folders Claude Code may work in, as [{ path, name }] (src/main/claude/projects.js)

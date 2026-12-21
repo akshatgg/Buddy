@@ -14,7 +14,7 @@
  * ({ reading: false }).
  */
 
-const { findHandle, lastRowid, messagesAfter, sentStatus, KNOWN_HANDLE } = require('./instinct-messages');
+const { knownHandle, helloHandle, lastRowid, messagesAfter, sentStatus, KNOWN_HANDLE } = require('./instinct-messages');
 
 const WATCH_MS = 10 * 60_000;
 const CHECK_MS = 1000;
@@ -23,6 +23,7 @@ const KICK_MS = 40; // a burst of file changes (the database, its log, its index
 const READ_BACKOFF_MS = 5000; // after a read fails mid-watch, no read (and no reopen) for this long
 const PRIVACY = {
   instinct_automation: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
+  instinct_timeout: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation', // the Automation question may be waiting
   instinct_disk: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
 };
 const SEND_SCRIPT = [
@@ -85,20 +86,28 @@ function createInstinct({
   }
 
   /**
-   * Instinct's handle: saved, else found in the database (and saved), else its known number (not saved: sending to it
-   * starts the chat, and the next ask finds the chat then).
+   * Instinct's handle, in this order: its known number, when that 1:1 chat is here; a saved handle (a manual override:
+   * nothing in Buddy writes it); the 1:1 chat whose first message says "I'm Instinct" (never saved: a message that says
+   * it must not become the handle for good); else its known number, where sending starts the chat.
    */
   function handleFor(d) {
+    const known = d ? knownHandle(d) : null;
+    if (validHandle(known)) return known;
     const saved = savedHandle();
     if (saved) return saved;
-    const found = d ? findHandle(d) : null;
-    if (!validHandle(found)) return KNOWN_HANDLE;
-    store.set({ instinctHandle: found });
-    return found;
+    const hello = d ? helloHandle(d) : null;
+    return validHandle(hello) ? hello : KNOWN_HANDLE;
   }
 
-  /** The code for a send that failed: no Automation permission (-1743), or any other failure. */
-  const sendCode = (err) => (/-1743/.test(`${err?.stderr || ''} ${err?.message || ''}`) ? 'instinct_automation' : 'instinct_send');
+  /**
+   * The code for a send that failed: no Automation permission (-1743), a send that was killed or timed out (the
+   * first-run Automation question left unanswered), or any other failure.
+   */
+  function sendCode(err) {
+    if (/-1743/.test(`${err?.stderr || ''} ${err?.message || ''}`)) return 'instinct_automation';
+    if (err?.killed || err?.signal || err?.code === 'ETIMEDOUT') return 'instinct_timeout';
+    return 'instinct_send';
+  }
 
   /**
    * Never rejects, and does not wait for Messages: it resolves once the text is handed to osascript and the watch is

@@ -22,7 +22,7 @@ const { LIMITS, MESSAGE_ELSEWHERE, ELSEWHERE } = require('../../shared/prompts')
 const { pickChat, pickLine, sameName } = require('../../shared/message-pick');
 const { isPasswordApp } = require('../../shared/agent/safety');
 const { isPlainQuestion } = require('../../shared/question-rules');
-const { parseInstinct } = require('../../shared/instinct-parse');
+const { parseInstinct, capitalize } = require('../../shared/instinct-parse');
 const { spokenReply } = require('./instinct-messages');
 const { echoesPrompt } = require('../../shared/prompt-echo');
 const { AI_TIMEOUT_MS } = require('./ai');
@@ -94,15 +94,24 @@ const SETTINGS_ERRORS = new Set([...AI_ERRORS, ...ACCOUNT_ERRORS, ...PERMISSION_
 // "Ask Instinct" (src/main/instinct.js): what Buddy shows and says around it.
 const INSTINCT_LINES = {
   what: 'What should I ask Instinct?',
+  confirm: 'Send that to Instinct?', // asked aloud when the request was heard with no wake word
   sent: '✅ Sent to Instinct',
   instinct_disk: "I sent it, but I can't read Instinct's answer yet. Allow Buddy in Full Disk Access, then I'll read it to you.",
   instinct_automation: 'Buddy needs your okay to use Messages. Allow Buddy under Automation, then ask me again.',
   instinct_send: "Messages couldn't send it to Instinct. Check that Messages is signed in.",
+  instinct_timeout: "Messages didn't answer in time. If your Mac asked to let Buddy use Messages, allow it, then ask me again.",
   instinct_not_sent: "Messages couldn't deliver that to Instinct.",
 };
-const INSTINCT_ALLOW = new Set(['instinct_automation', 'instinct_disk']); // fixed in System Settings: the red line has the button
+const INSTINCT_ALLOW = new Set(['instinct_automation', 'instinct_timeout', 'instinct_disk']); // fixed in System Settings: the red line has the button
 const INSTINCT_NEXT_MS = 120_000; // a typed "ask instinct" waits this long for what to ask
-const INSTINCT_ERRORS = new Set(['instinct_disk', 'instinct_automation', 'instinct_send', 'instinct_not_sent']); // codes with a red line of their own
+const INSTINCT_ERRORS = new Set(['instinct_disk', 'instinct_automation', 'instinct_send', 'instinct_timeout', 'instinct_not_sent']); // codes with a red line of their own
+const INSTINCT_SEND_FAILS = new Set(['instinct_automation', 'instinct_send', 'instinct_timeout']); // osascript's failures: they belong to the ask that just sent, so they take the place of its "Sent" line (the row check's instinct_not_sent can belong to an earlier ask)
+
+/** The red line for an Instinct code (one that is not known is the send line), with Allow where the fix is in System Settings. */
+function instinctError(code) {
+  const why = INSTINCT_ERRORS.has(code) ? code : 'instinct_send';
+  return { type: 'error', text: INSTINCT_LINES[why], code: why, buttons: INSTINCT_ALLOW.has(why) ? ['allow-instinct'] : [] };
+}
 
 // What the page gets of each kind of item. The items here also carry what only this file needs: how a buddy's text
 // goes in the app (`mode`), the fact a "Remembered" line can forget, the message an error can try again, and who a
@@ -192,7 +201,7 @@ function createActions({
     return {
       app, items: [], nextId: 1, selection: '', notice: '', noticeFix: '', busy: false, talking: 0, lastPut: null, resumed: false, live: false,
       quiet: false, quietAt: 0, jobFelt: false, spoken: false, follow: false, ignored: false, asking: null, followUps: 0, run: 0, speaking: false, listening: false, cancelWait: null, waitingFor: null, saying: 0, epoch: 0,
-      lastMail: null, instinctNext: null,
+      lastMail: null, instinctNext: null, instinctAt: 0,
     };
   }
 
@@ -330,7 +339,10 @@ function createActions({
     // last request, and the panel opened on it shows it whatever the app is now: its words were in the speech bubble.
     const sameApp = (app?.pid ?? null) === (chat.app?.pid ?? null);
     const seen = chat.quiet ? chat.quietAt : ui.panelHiddenAt();
-    const resumed = chat.live && now() - seen < RESUME_MS && (sameApp || (show && chat.quiet));
+    // An Instinct message that landed in it keeps it for the same time, whatever app is in front: that conversation is
+    // not about the app.
+    const instinctFresh = chat.instinctAt > 0 && now() - chat.instinctAt < RESUME_MS;
+    const resumed = instinctFresh || (chat.live && now() - seen < RESUME_MS && (sameApp || (show && chat.quiet)));
     if (!resumed) replaceChat(newChat(app));
     Object.assign(chat, { app, selection, notice, noticeFix, resumed, live: true, quiet: !show, quietAt: show ? 0 : now() });
     if (show) await showPanel(stateOf(chat));
@@ -508,7 +520,7 @@ function createActions({
     const names = [store.get('buddyName') || ''];
     const answering = next && words && (next.spoken ? c.spoken && c.followUps > 0 : !c.spoken && now() - next.at <= INSTINCT_NEXT_MS);
     let forInstinct = null;
-    if (instinct) forInstinct = answering ? parseInstinct(you.text, names) || { text: words[0].toUpperCase() + words.slice(1) } : parseInstinct(you.text, names);
+    if (instinct) forInstinct = answering ? parseInstinct(you.text, names) || { text: capitalize(words) } : parseInstinct(you.text, names);
     if (forInstinct) {
       you.instinct = true;
       quick?.forget?.(); // "again" must not repeat an older instant command
@@ -1389,7 +1401,7 @@ function createActions({
       c.items.splice(c.items.indexOf(item), 1);
       await talk(c, c.items.find((i) => i.id === item.you));
     } else if (button === 'allow-instinct') {
-      instinct?.openPrivacy(item.code); // System Settings, at the pane the red line is about
+      await instinct?.openPrivacy(item.code); // System Settings, at the pane the red line is about
     } else if (button === 'settings') {
       // The same way to Settings as the gear: the panel steps aside (the chat is kept), then Settings opens.
       ui.hidePanel();
@@ -1502,9 +1514,9 @@ function createActions({
       c.instinctNext = { at: now(), spoken: c.spoken, follow: c.follow }; // the next message is what to ask
       return true;
     }
-    if (!(await sureAloud(c, 'Send that to Instinct?', 'send', heardWithoutName))) return false; // a no says "Okay." itself
+    if (!(await sureAloud(c, INSTINCT_LINES.confirm, 'send', heardWithoutName))) return false; // a no says "Okay." itself
     if (c !== chat) return false;
-    const picked = c.selection;
+    const picked = quietly(c) ? '' : c.selection; // a hands-free request (the panel hidden) takes nothing the person cannot see in the chip
     const sent = picked.trim() ? `${text}\n\n"${picked.trim()}"` : text;
     const spoken = c.spoken;
     let sentLine = null; // the "Sent" line: a send that fails later takes its place
@@ -1516,8 +1528,7 @@ function createActions({
     });
     if (c !== chat) return false;
     if (!r.ok) {
-      const code = INSTINCT_ERRORS.has(r.code) ? r.code : 'instinct_send';
-      add(c, { type: 'error', text: INSTINCT_LINES[code], code, buttons: INSTINCT_ALLOW.has(code) ? ['allow-instinct'] : [] });
+      add(c, instinctError(r.code));
       return false;
     }
     if (c.selection === picked) { // the selection went with this request: the next one goes without it
@@ -1527,7 +1538,7 @@ function createActions({
     sentLine = add(c, { type: 'event', text: INSTINCT_LINES.sent, buttons: [] });
     added = true;
     if (early) instinctSaid(null, spoken, early.code, sentLine);
-    else if (!r.reading) add(c, { type: 'error', text: INSTINCT_LINES.instinct_disk, code: 'instinct_disk', buttons: ['allow-instinct'] });
+    else if (!r.reading) add(c, instinctError('instinct_disk'));
     return true;
   }
 
@@ -1541,14 +1552,15 @@ function createActions({
     if (!powerOn()) return;
     const c = chat;
     const failed = said === null;
-    const why = INSTINCT_ERRORS.has(code) ? code : 'instinct_send';
-    const text = failed ? INSTINCT_LINES[why] : said;
+    const red = failed ? { ...instinctError(code), said: true, instinct: true } : null;
+    const text = failed ? red.text : said;
     if (failed) {
-      const red = { type: 'error', text, code: why, buttons: INSTINCT_ALLOW.has(why) ? ['allow-instinct'] : [], said: true, instinct: true };
-      if (sentLine && c.items.includes(sentLine)) swap(c, sentLine, red); // the request did not get through: no "Sent" line
+      // The send of this ask failed: no "Sent" line. A failure that is not about the send itself is a new red line.
+      if (sentLine && INSTINCT_SEND_FAILS.has(red.code) && c.items.includes(sentLine)) swap(c, sentLine, red);
       else add(c, red);
     } else {
       add(c, { type: 'buddy', say: 'Instinct:', text, notes: [], buttons: ['copy'], said: true, instinct: true });
+      c.instinctAt = now(); // the next open() comes back to this chat, with the answer in it
     }
     push(c);
     // With the panel hidden the line is in the speech bubble, held while it is said (or just shown, when it is not said).

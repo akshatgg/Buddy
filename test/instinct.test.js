@@ -109,28 +109,31 @@ test('sendArgs: the handle first, then the text, so a text starting with "-" is 
   assert.ok(args.includes('send (item 2 of argv) to participant (item 1 of argv) of s'));
 });
 
-test('ask: warms the voice, finds and saves the handle, sends, and watches', async () => {
+test('ask: warms the voice, finds the handle, sends, and watches; nothing is saved', async () => {
   const s = setup({ found: { hello: '+16280000000' } });
   const r = await s.ask('Book a table for 2 at 8');
   assert.deepStrictEqual(r, { ok: true, reading: true });
   assert.deepStrictEqual(s.log.slice(0, 3), [['warm'], ['open'], ['osascript', ['+16280000000', 'Book a table for 2 at 8']]]);
   assert.deepStrictEqual(s.log.at(-1), ['watch', '/Users/me/Library/Messages']);
-  assert.strictEqual(s.saved().instinctHandle, '+16280000000');
+  assert.strictEqual(s.saved().instinctHandle, undefined, 'a handle found from a first message is not kept');
   assert.strictEqual(s.instinct.watching(), true);
 });
 
-test('the handle: saved first, then found in the database (and saved), else Instinct\'s known number (not saved)', async () => {
-  const saved = setup({ saved: { instinctHandle: 'me@instinct.example' }, found: { known: true } });
-  await saved.ask('Hi');
-  assert.deepStrictEqual(saved.log.find((e) => e[0] === 'osascript'), ['osascript', ['me@instinct.example', 'Hi']]);
-  const known = setup({ found: { known: true, hello: null } });
-  await known.ask('Hi');
-  assert.deepStrictEqual(known.log.find((e) => e[0] === 'osascript'), ['osascript', ['+16283048827', 'Hi']]);
-  assert.strictEqual(known.saved().instinctHandle, '+16283048827', 'found in the database');
+test("the handle: Instinct's known chat, then a saved override, then the first-message chat, then the known number; nothing is saved", async () => {
+  const sendTo = async (opts) => {
+    const s = setup(opts);
+    await s.ask('Hi');
+    return [s.log.find((e) => e[0] === 'osascript')[1][0], s.saved().instinctHandle];
+  };
+  const known = '+16283048827';
+  assert.deepStrictEqual(await sendTo({ saved: { instinctHandle: 'me@instinct.example' }, found: { known: true, hello: '+16280000000' } }), [known, 'me@instinct.example'], 'the known number\'s chat wins over a saved handle');
+  assert.deepStrictEqual(await sendTo({ saved: { instinctHandle: 'me@instinct.example' }, found: { known: false, hello: '+16280000000' } }), ['me@instinct.example', 'me@instinct.example'], 'a saved override wins over a first-message chat');
+  assert.deepStrictEqual(await sendTo({ found: { known: false, hello: '+16280000000' } }), ['+16280000000', undefined], 'a first-message chat is used, not saved');
+  assert.deepStrictEqual(await sendTo({ found: { known: true, hello: null } }), [known, undefined]);
   const none = setup({ found: { known: false, hello: null } });
   assert.deepStrictEqual(await none.ask('Hi'), { ok: true, reading: true });
-  assert.deepStrictEqual(none.log.find((e) => e[0] === 'osascript'), ['osascript', ['+16283048827', 'Hi']]);
-  assert.strictEqual(none.saved().instinctHandle, undefined, 'a handle that was only guessed is not saved');
+  assert.deepStrictEqual(none.log.find((e) => e[0] === 'osascript'), ['osascript', [known, 'Hi']]);
+  assert.strictEqual(none.saved().instinctHandle, undefined);
   assert.strictEqual(none.instinct.watching(), true);
 });
 
@@ -269,6 +272,25 @@ test('a send that fails later says why through onFail: no Automation okay (-1743
   await plain.ask('Hi');
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepStrictEqual(plain.fails, ['instinct_automation']);
+});
+
+test('a send that was killed or timed out is instinct_timeout (the first-run Automation question left unanswered)', async () => {
+  const kills = [
+    Object.assign(new Error('Command failed'), { killed: true }),
+    Object.assign(new Error('Command failed'), { signal: 'SIGTERM' }),
+    Object.assign(new Error('spawnSync osascript ETIMEDOUT'), { code: 'ETIMEDOUT' }),
+  ];
+  for (const err of kills) {
+    const s = setup({ sendFails: err });
+    assert.deepStrictEqual(await s.ask('Hi'), { ok: true, reading: true });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual(s.fails, ['instinct_timeout']);
+  }
+  const denied = Object.assign(new Error('Command failed'), { killed: true, stderr: 'Not authorized (-1743)' });
+  const s = setup({ sendFails: denied });
+  await s.ask('Hi');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepStrictEqual(s.fails, ['instinct_automation'], 'a clear no is still Automation');
 });
 
 test('ask resolves before osascript settles, and a late failure is told once, with no unhandled rejection', async () => {
@@ -462,9 +484,20 @@ test('stop ends the watch at once; openPrivacy opens the right pane', async () =
   assert.strictEqual(s.instinct.watching(), false);
   assert.strictEqual(s.pending(), 0);
   s.instinct.openPrivacy('instinct_automation');
+  s.instinct.openPrivacy('instinct_timeout');
   s.instinct.openPrivacy('instinct_disk');
   assert.deepStrictEqual(s.log.filter((e) => e[0] === 'openUrl').map((e) => e[1]), [
     'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
+    'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
     'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
   ]);
+});
+
+test('openPrivacy gives back what openUrl gives, so the caller can wait for the pane', async () => {
+  const opened = Promise.resolve('opened');
+  const instinct = createInstinct({
+    openDb: () => { throw new Error('no'); }, osascript: () => Promise.resolve(), watchFolder: () => () => {}, folder: '/x',
+    store: { get: () => undefined, set: () => {} }, openUrl: () => opened,
+  });
+  assert.strictEqual(instinct.openPrivacy('instinct_disk'), opened);
 });

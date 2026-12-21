@@ -30,6 +30,7 @@ import com.akshatgg.buddy.calls.WhatsAppCalling
 import com.akshatgg.buddy.instinct.InstinctAsked
 import com.akshatgg.buddy.instinct.InstinctAsking
 import com.akshatgg.buddy.instinct.InstinctListener
+import com.akshatgg.buddy.instinct.InstinctMode
 import com.akshatgg.buddy.instinct.InstinctParse
 import com.akshatgg.buddy.instinct.InstinctWords
 import com.akshatgg.buddy.core.BuddyError
@@ -325,6 +326,7 @@ class PanelModel(
     /** The panel is on screen again (it came back from behind the app). */
     fun shown() {
         shown = true
+        publish() // the Instinct mode may have been changed in Settings meanwhile
     }
 
     /** The panel went behind the app without being closed: Buddy put text there, or the person went elsewhere. */
@@ -711,14 +713,17 @@ class PanelModel(
         // "Ask Instinct …": straight to Instinct, before the instant commands and the AI (naming Instinct is the okay). After a bare
         // "ask Instinct" the next message is what to ask, whatever it says (even "open youtube").
         val inst = instinct
+        val words = you.text.trim { it in JS_SPACES }
         if (inst != null) {
             val next = c.instinctNext
             c.instinctNext = null // any message clears it
-            val words = you.text.trim { it in JS_SPACES }
             val answering = next != null && words.isNotEmpty() &&
                 (if (next.spoken) c.spoken && c.followUps > 0 else !c.spoken && now() - next.at <= INSTINCT_NEXT_MS)
             val asked = InstinctParse.parse(you.text, names()) ?: if (answering) InstinctParse.capitalize(words) else null
             if (asked != null) return askInstinct(c, youId, asked, if (answering) next!!.heard else c.heard)
+            // "Instinct mode" / "back to buddy": the words that turn the mode on, or (while it is on) off. Off is the AI's otherwise.
+            val modeWords = InstinctParse.mode(you.text, names())
+            if (modeWords == InstinctMode.ON || (modeWords == InstinctMode.OFF && inst.modeOn)) return switchInstinctMode(c, youId, inst, modeWords == InstinctMode.ON)
         }
         // An instant command ("open instagram", "volume 40", "play kesariya on youtube") is done at once, with no AI; a message
         // with a selection is always for the AI. What the phone cannot do by itself goes on to the AI as before.
@@ -739,6 +744,9 @@ class PanelModel(
                 QuickResult.Pass -> if (c !== chat) return Outcome.GONE
             }
         }
+        // Instinct mode: whatever was not an instant command is Instinct's, as typed. The AI is not asked. A chat opened on a selection
+        // (Fix with Buddy, Share) is not in the mode; "ask Instinct …" still reaches Instinct from it.
+        if (inst != null && inst.modeOn && c.selection.isBlank()) return askInstinct(c, youId, words, c.heard)
         val base = AskInput(
             message = you.text,
             history = historyBefore(c, youId),
@@ -929,6 +937,16 @@ class PanelModel(
             }
             is InstinctAsked.Failed -> Unit // handled above
         }
+        publish()
+        return Outcome.ANSWERED
+    }
+
+    /** The person said "instinct mode" or "back to buddy": the mode changes, and the chat says so (said aloud when the request was spoken). */
+    private fun switchInstinctMode(c: Chat, youId: Int, inst: InstinctAsking, on: Boolean): Outcome {
+        quick?.forget()
+        inst.setMode(on)
+        c.offRecord += youId // not a turn of the conversation with the AI
+        c.offRecord += add(c) { ChatEvent(it, if (on) InstinctWords.MODE_ON else InstinctWords.MODE_OFF) }.id
         publish()
         return Outcome.ANSWERED
     }

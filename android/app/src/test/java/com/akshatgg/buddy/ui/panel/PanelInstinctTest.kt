@@ -3,6 +3,9 @@ package com.akshatgg.buddy.ui.panel
 import com.akshatgg.buddy.ai.Answer
 import com.akshatgg.buddy.ai.AskInput
 import com.akshatgg.buddy.ai.ChatReply
+import com.akshatgg.buddy.agent.AgentChat
+import com.akshatgg.buddy.agent.AgentResult
+import com.akshatgg.buddy.agent.AgentRunning
 import com.akshatgg.buddy.bubble.BubbleEvent
 import com.akshatgg.buddy.bubble.Mood
 import com.akshatgg.buddy.instinct.InstinctAsked
@@ -32,10 +35,25 @@ class PanelInstinctTest {
     private val talkBack = FakeTalkBack(log)
     private var clock = 1_000_000L
     private val quickRan = mutableListOf<String>()
+    private var quickSays: (String) -> QuickResult = { QuickResult.Pass }
     private val quick = object : QuickRunning {
-        override suspend fun run(text: String): QuickResult { quickRan += text; return QuickResult.Pass }
+        override suspend fun run(text: String): QuickResult { quickRan += text; return quickSays(text) }
         override fun forget() { log += "forget" }
     }
+
+    /** A phone job under way: it takes the words said while it runs. */
+    private class RunningJob : AgentRunning {
+        override val unavailable = ""
+        override val ready = true
+        override val running = true
+        val replies = mutableListOf<String>()
+        override suspend fun start(goal: String, spoken: Boolean, chat: AgentChat): AgentResult = error("not started here")
+        override fun reply(text: String, spoken: Boolean): Boolean { replies += text; return true }
+        override fun button(name: String, token: String) = Unit
+        override fun stop() = Unit
+    }
+
+    private var job: AgentRunning? = null
 
     private fun chat(scope: CoroutineScope, withInstinct: Boolean = true, showSpoken: Boolean = false) = PanelModel(
         ask = { _, input ->
@@ -44,7 +62,7 @@ class PanelInstinctTest {
         },
         scope = scope, bubble = { events += it }, typeIn = FakeTypeIn(), facts = FakeFacts(), hands = PanelHands(stepAside = { log += "aside" }),
         messaging = FakeMessaging(log), talkBack = talkBack, lock = FakeLock(), now = { clock }, quick = quick, showSpoken = showSpoken,
-        instinct = if (withInstinct) instinct else null, names = { listOf("Aarav") },
+        instinct = if (withInstinct) instinct else null, names = { listOf("Aarav") }, agent = job,
     ).apply { open() }
 
     private val PanelModel.items get() = state.value.items
@@ -372,5 +390,114 @@ class PanelInstinctTest {
         m.setInstinctMode(false)
         assertEquals(true to false, m.state.value.instinctOffered to m.state.value.instinctOn)
         assertEquals(listOf("mode true", "mode false"), log.filter { it.startsWith("mode") })
+    }
+
+    // ---- Instinct mode ----
+
+    @Test fun instinctModeOnSendsWhatIsTypedAndNeverAsksTheAi() = runTest {
+        instinct.modeIsOn = true
+        val m = chat(this)
+        m.type("what is the capital of France"); advanceUntilIdle()
+        assertEquals("as typed: no capital letter is added", listOf("what is the capital of France"), instinct.asks)
+        assertEquals(emptyList<AskInput>(), asked)
+        assertEquals(listOf(InstinctSaid(1, true, "what is the capital of France"), ChatEvent(2, "✅ Sent to Instinct")), m.items)
+    }
+
+    @Test fun instinctModeOnAQuickCommandStaysBuddys() = runTest {
+        instinct.modeIsOn = true
+        quickSays = { QuickResult.Done(listOf("✅ Opened YouTube")) }
+        val m = chat(this)
+        m.type("open youtube"); advanceUntilIdle()
+        assertEquals(emptyList<String>(), instinct.asks)
+        assertEquals(listOf(YouSaid(1, "open youtube"), ChatEvent(2, "✅ Opened YouTube")), m.items)
+        quickSays = { QuickResult.Pass }
+        m.type("tell me a joke"); advanceUntilIdle()
+        assertEquals(listOf("tell me a joke"), instinct.asks)
+    }
+
+    @Test fun theModeWordsTurnItOnAndBackToBuddyTurnsItOff() = runTest {
+        val m = chat(this)
+        m.type("instinct mode"); advanceUntilIdle()
+        assertTrue(instinct.modeIsOn)
+        assertEquals(ChatEvent(2, InstinctWords.MODE_ON), m.items.last())
+        assertTrue(m.state.value.instinctOn)
+        m.type("back to buddy"); advanceUntilIdle()
+        assertFalse(instinct.modeIsOn)
+        assertEquals(ChatEvent(4, InstinctWords.MODE_OFF), m.items.last())
+        assertEquals(emptyList<AskInput>(), asked)
+    }
+
+    @Test fun backToBuddyWithTheModeOffGoesToTheAi() = runTest {
+        val m = chat(this)
+        m.type("back to buddy"); advanceUntilIdle()
+        assertEquals(listOf("back to buddy"), asked.map { it.message })
+        assertFalse(instinct.modeIsOn)
+    }
+
+    @Test fun withTheModeOffEverythingElseGoesToTheAiAsBefore() = runTest {
+        val m = chat(this)
+        m.type("what is the capital of France"); advanceUntilIdle()
+        assertEquals(listOf("what is the capital of France"), asked.map { it.message })
+        assertEquals(emptyList<String>(), instinct.asks)
+    }
+
+    @Test fun theModeWordsLinesAreSpokenForASpokenRequest() = runTest {
+        val m = chat(this)
+        m.sendSpoken("hey aarav instinct mode"); advanceUntilIdle()
+        assertTrue(log.toString(), "say Instinct mode is on. What you type goes to Instinct." in log)
+        m.sendSpoken("back to buddy"); advanceUntilIdle()
+        assertTrue(log.toString(), "say Instinct mode is off." in log)
+    }
+
+    @Test fun aSelectionChatIsNotInTheModeButAnExplicitAskStillIs() = runTest {
+        instinct.modeIsOn = true
+        val m = chat(this)
+        m.open(selection = "see you at 8")
+        m.type("make this polite"); advanceUntilIdle()
+        assertEquals(emptyList<String>(), instinct.asks)
+        assertEquals(listOf("make this polite"), asked.map { it.message })
+        m.open(selection = "see you at 8")
+        m.type("ask instinct to reply to this"); advanceUntilIdle()
+        assertEquals(listOf("Reply to this\n\n\"see you at 8\""), instinct.asks)
+    }
+
+    @Test fun heardWithoutTheWakeWordTheModeAsksFirst() = runTest {
+        instinct.modeIsOn = true
+        val m = chat(this)
+        talkBack.answers += Heard.NO
+        m.converse("what is the weather", heardWithoutName = true); advanceUntilIdle()
+        assertEquals(emptyList<String>(), instinct.asks)
+        assertTrue(log.toString(), "say ${InstinctWords.CONFIRM}" in log && "say Okay." in log)
+        talkBack.answers += Heard.YES
+        m.converse("what is the weather", heardWithoutName = true); advanceUntilIdle()
+        assertEquals(listOf("what is the weather"), instinct.asks)
+    }
+
+    @Test fun aJobsWordsStillGoToTheJobInTheMode() = runTest {
+        instinct.modeIsOn = true
+        val running = RunningJob()
+        job = running
+        val m = chat(this)
+        m.type("yes"); advanceUntilIdle()
+        assertEquals(listOf("yes"), running.replies)
+        assertEquals(emptyList<String>(), instinct.asks)
+    }
+
+    @Test fun withNoInstinctTheModeWordsGoToTheAi() = runTest {
+        val m = chat(this, withInstinct = false)
+        m.type("instinct mode"); advanceUntilIdle()
+        m.type("back to buddy"); advanceUntilIdle()
+        assertEquals(listOf("instinct mode", "back to buddy"), asked.map { it.message })
+        assertEquals(emptyList<String>(), instinct.asks)
+        assertFalse(m.state.value.instinctOn)
+    }
+
+    @Test fun aChangeMadeInSettingsShowsWhenThePanelComesBack() = runTest {
+        val m = chat(this)
+        m.hidden()
+        instinct.modeIsOn = true // turned on in Settings meanwhile
+        assertFalse(m.state.value.instinctOn)
+        m.shown()
+        assertTrue(m.state.value.instinctOn)
     }
 }

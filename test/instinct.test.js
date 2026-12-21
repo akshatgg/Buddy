@@ -33,11 +33,12 @@ function fakeTimers() {
 function fakeDb({ denied = false, known = false, hello = '+16283048827', findFails = false } = {}) {
   const rows = []; // { id, handle, mine, text, error, delivered }
   const statusReads = []; // the ids each sentStatus read asked for
+  const state = { broken: false }; // broken: every read fails, as when Messages' file is busy
   let id = 100;
   const db = {
     closed: false,
     prepare(sql) {
-      if (denied) throw new Error('authorization denied');
+      if (denied || state.broken) throw new Error('authorization denied');
       return {
         get: (...p) => {
           if (sql.includes('MAX(ROWID)')) return { id: rows.length ? rows.at(-1).id : id };
@@ -68,6 +69,7 @@ function fakeDb({ denied = false, known = false, hello = '+16283048827', findFai
     // Messages updates a sent row after it wrote it: the error, delivered and sent state change on the same row
     update: (rowId, fields) => Object.assign(rows.find((r) => r.id === rowId), fields),
     statusReads,
+    breakReads: (broken) => { state.broken = broken; },
   };
 }
 
@@ -75,6 +77,7 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
   const t = fakeTimers();
   const d = fakeDb({ denied, ...found });
   const log = [];
+  const warns = [];
   let data = { ...saved };
   let onChange = null;
   const instinct = createInstinct({
@@ -85,13 +88,14 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
     store: { get: (k) => data[k], set: (p) => { data = { ...data, ...p }; } },
     openUrl: (u) => log.push(['openUrl', u]),
     warmVoice: () => log.push(['warm']),
+    warn: (...a) => warns.push(a.join(' ')),
     now: t.now,
     timers: t.timers,
   });
   const replies = [];
   const fails = [];
   const ask = (text) => instinct.ask(text, { onReply: (s, meta) => replies.push([s, meta]), onFail: () => fails.push(true) });
-  return { instinct, ...t, ...d, log, replies, fails, ask, changed: (name) => onChange?.(name), saved: () => data };
+  return { instinct, ...t, ...d, log, warns, replies, fails, ask, changed: (name) => onChange?.(name), saved: () => data };
 }
 
 test('sendArgs: the handle first, then the text, so a text starting with "-" is never an option', () => {
@@ -235,6 +239,7 @@ test('no Full Disk Access: still sent to the saved or known handle, but not read
   for (const opts of [{ denied: true }, { openFails: true }]) {
     const s = setup(opts);
     const r = await s.ask('Book a table');
+    assert.strictEqual(s.warns.length, 1, 'said once, through warn');
     assert.deepStrictEqual(r, { ok: true, reading: false });
     assert.deepStrictEqual(s.log.find((e) => e[0] === 'osascript'), ['osascript', ['+16283048827', 'Book a table']]);
     assert.strictEqual(s.instinct.watching(), false);
@@ -251,6 +256,83 @@ test('a send that fails says why: no Automation okay (-1743), or anything else',
   const s = setup({ sendFails: other });
   assert.deepStrictEqual(await s.ask('Hi'), { ok: false, code: 'instinct_send' });
   assert.strictEqual(s.instinct.watching(), false);
+});
+
+test('a handler that throws is told through warn and does not stop the next answer or the watch', async () => {
+  const s = setup();
+  const got = [];
+  await s.instinct.ask('Hi', {
+    onReply: (t) => { got.push(t); if (t === 'one') throw new Error('panel is gone'); },
+    onFail: () => { throw new Error('toast failed'); },
+  });
+  s.add({ text: 'one' });
+  s.add({ text: 'two' });
+  s.add({ mine: true, text: 'Hi', error: 22 });
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(got, ['one', 'two']);
+  assert.strictEqual(s.warns.length, 2);
+  assert.ok(s.warns[0].includes('panel is gone') && s.warns[1].includes('toast failed'), s.warns.join('|'));
+  assert.strictEqual(s.instinct.watching(), true);
+});
+
+test('stop() inside onReply ends the check: the rest of the rows are not handled', async () => {
+  const s = setup();
+  const got = [];
+  await s.instinct.ask('Hi', { onReply: (t) => { got.push(t); s.instinct.stop(); }, onFail: () => got.push('fail') });
+  s.add({ text: 'one' });
+  s.add({ text: 'two' });
+  s.add({ mine: true, text: 'Hi', error: 22 });
+  s.tick(CHECK_MS * 3);
+  assert.deepStrictEqual(got, ['one']);
+  assert.strictEqual(s.instinct.watching(), false);
+  assert.strictEqual(s.db.closed, true);
+});
+
+test('stop() closes the database even when no watch is running', async () => {
+  const s = setup({ sendFails: new Error('boom') });
+  await s.ask('Hi'); // the send failed: no watch, but the database was opened
+  assert.strictEqual(s.instinct.watching(), false);
+  assert.strictEqual(s.db.closed, false);
+  s.instinct.stop();
+  assert.strictEqual(s.db.closed, true);
+  setup().instinct.stop(); // nothing open, nothing running: fine
+});
+
+test('ask never rejects: an empty text is not sent, a database that fails falls back to sending, handlers are optional', async () => {
+  const s = setup();
+  for (const empty of ['', '   \n', null, undefined, 5]) {
+    assert.deepStrictEqual(await s.instinct.ask(empty, {}), { ok: false, code: 'instinct_empty' });
+  }
+  assert.ok(!s.log.some((e) => e[0] === 'osascript'), 'nothing was sent');
+  assert.deepStrictEqual(await s.instinct.ask('Hi'), { ok: true, reading: true }, 'no handlers at all');
+  s.add({ text: 'Hello!' });
+  s.tick(CHECK_MS); // a reply with no onReply is dropped, not thrown
+  assert.deepStrictEqual(s.warns, []);
+
+  const locked = setup({ found: { findFails: true } });
+  assert.deepStrictEqual(await locked.ask('Hi'), { ok: true, reading: false });
+  assert.deepStrictEqual(locked.log.find((e) => e[0] === 'osascript'), ['osascript', ['+16283048827', 'Hi']]);
+  assert.strictEqual(locked.instinct.watching(), false);
+  assert.strictEqual(locked.db.closed, true, 'a database that failed is closed for the next try');
+  assert.strictEqual(locked.warns.length, 1);
+});
+
+test('a read error mid-watch closes the database to reopen it, and is said once for the watch', async () => {
+  const s = setup();
+  await s.ask('Hi');
+  const opens = () => s.log.filter((e) => e[0] === 'open').length;
+  const first = opens();
+  s.breakReads(true);
+  s.tick(CHECK_MS * 5);
+  assert.strictEqual(s.warns.length, 1, s.warns.join('|'));
+  assert.ok(opens() > first, 'reopened on the next check');
+  s.breakReads(false);
+  s.add({ text: 'Back again' });
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(s.replies.map((r) => r[0]), ['Back again']);
+  s.breakReads(true);
+  s.tick(CHECK_MS * 3);
+  assert.strictEqual(s.warns.length, 1, 'still once for this watch');
 });
 
 test('stop ends the watch at once; openPrivacy opens the right pane', async () => {

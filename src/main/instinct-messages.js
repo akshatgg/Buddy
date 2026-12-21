@@ -98,14 +98,19 @@ function bodyText(body) {
     if (i + 4 > b.length) return '';
     len = b.readUInt32LE(i);
     i += 4;
+  } else if (len >= 0x80) {
+    return ''; // not a length
   }
   if (i + len > b.length) return '';
   return b.subarray(i, i + len).toString('utf8');
 }
 
-/** An answer as Buddy says it: links as "a link", no markdown stars, and a long one cut at a sentence. */
+// a link, up to the "." "," "!" "?" or ")" that ends the sentence after it
+const URL_RE = /\bhttps?:\/\/\S+?(?=[.,!?)]*(?:\s|$))/gi;
+
+/** An answer as Buddy says it: links as "a link", no markdown stars or backticks, and a long one cut at a sentence. */
 function spokenReply(text) {
-  const s = String(text || '').replace(/\bhttps?:\/\/\S+/gi, 'a link').replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim();
+  const s = String(text || '').replace(URL_RE, 'a link').replace(/[*`]+/g, '').replace(/\s+/g, ' ').trim();
   if (s.length <= SPOKEN_MAX) return s;
   const cut = s.slice(0, SPOKEN_MAX);
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));

@@ -158,11 +158,17 @@ test('bodyText: a long text (two-byte length) and broken input', () => {
   assert.strictEqual(bodyText(null), '');
   assert.strictEqual(bodyText(Buffer.from('nothing here')), '');
   assert.strictEqual(bodyText(Buffer.from('NSString+')), '');
+  // a length byte of 0x80 or more that is not 0x81 or 0x82 is no length: not the first bytes of some other text
+  assert.strictEqual(bodyText(Buffer.concat([Buffer.from('NSString+'), Buffer.from([0x90]), Buffer.from('x'.repeat(200))])), '');
+  assert.strictEqual(bodyText(Buffer.concat([Buffer.from('NSString+'), Buffer.from([0x83]), Buffer.from('x'.repeat(200))])), '');
 });
 
 test('spokenReply: links are "a link", stars go, and a long answer is cut at a sentence', () => {
   assert.strictEqual(spokenReply('Booked! See https://opentable.com/r/123 for details.'), 'Booked! See a link for details.');
   assert.strictEqual(spokenReply('**Done** —  table   for 2'), 'Done — table for 2');
+  assert.strictEqual(spokenReply('Booked: table #5, see snake_case and `code`'), 'Booked: table #5, see snake_case and code');
+  assert.strictEqual(spokenReply('see https://x.example/f.'), 'see a link.');
+  assert.strictEqual(spokenReply('Open (https://x.example/f), or https://y.example/a.html! Then https://z.example?q=1, done?'), 'Open (a link), or a link! Then a link, done?');
   const long = `${'This is a sentence of about forty chars. '.repeat(15)}`;
   const said = spokenReply(long);
   assert.ok(said.length <= 430, said.length);

@@ -22,12 +22,31 @@ const YES = [
   ['kal ka weather instinct se pucho', 'Kal ka weather'],
   ['main late hoon, instinct ko bata do', 'Main late hoon'],
   ['ask instinct', ''],
+  ['can you ask instinct to book a table', 'Book a table'],
+  ['could you tell instinct I am late', 'I am late'],
+  ['will you message instinct to call back', 'Call back'],
+  ['would you text instinct to pay the bill', 'Pay the bill'],
+  ['please can you ping instinct to send the report', 'Send the report'],
+  ['can you please ask instinct to book a cab', 'Book a cab'],
+  ['hi instinct, book a cab', 'Book a cab'],
+  ['hello instinct book a cab', 'Book a cab'],
+  ['ok instinct, book a cab', 'Book a cab'],
+  ['ask instinct to', ''],
+  ['tell instinct that', ''],
+  ["tell instinct I'm going to my cousins'", "I'm going to my cousins'"],
+  ['ask instinct "book a table"', 'Book a table'],
+  ["ask instinct 'book a table'", 'Book a table'],
+  ['ask instinct. book a table', 'Book a table'],
 ];
 
 test('parseInstinct: the request, in the person\'s own words', () => {
   for (const [said, text] of YES) {
     assert.deepStrictEqual(parseInstinct(said), { kind: 'instinct', text }, said);
   }
+});
+
+test('parseInstinct: polite starts after the buddy\'s name', () => {
+  assert.deepStrictEqual(parseInstinct('Buddy, can you ask Instinct to book a cab', ['Aarav']), { kind: 'instinct', text: 'Book a cab' });
 });
 
 test('parseInstinct: the buddy\'s name or "hey Buddy" in front is left out', () => {
@@ -46,10 +65,16 @@ test('parseInstinct: words about Instinct, or for someone else, are not a reques
     'ask rahul to call me',
     'open instinct',
     'instinctive answer please',
+    'ask instinct.com about pricing',
+    'can you open instinct',
+    'can you tell me about instinct',
     '',
   ]) {
     assert.strictEqual(parseInstinct(said), null, said);
   }
+  assert.strictEqual(parseInstinct(`ask instinct ${'x'.repeat(2000)}`), null, 'more than 2000 characters');
+  assert.deepStrictEqual(parseInstinct(`ask instinct ${'x'.repeat(1900)}`)?.kind, 'instinct');
+  assert.strictEqual(parseInstinct(`${'a, '.repeat(900)} instinct se pucho`), null);
   assert.strictEqual(parseInstinct(null), null);
   assert.strictEqual(parseInstinct(undefined), null);
 });

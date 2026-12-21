@@ -20,7 +20,7 @@ const SENT_WAIT_MS = 120_000; // how long a sent message is watched for a failur
 const KICK_MS = 40; // a burst of file changes (the database, its log, its index) is one read
 const PRIVACY = {
   instinct_automation: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
-  disk: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
+  instinct_disk: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
 };
 const SEND_SCRIPT = [
   'on run argv',
@@ -34,24 +34,43 @@ const SEND_SCRIPT = [
 /** osascript's arguments: the script, then the handle, then the text (a text first could start with "-", an option). */
 const sendArgs = (handle, text) => [...SEND_SCRIPT.flatMap((line) => ['-e', line]), handle, text];
 const validHandle = (h) => typeof h === 'string' && /^[+\w]/.test(h);
+const noop = () => {};
 
 function createInstinct({
-  openDb, osascript, watchFolder, folder, store, openUrl, warmVoice = () => {}, now = Date.now,
+  openDb, osascript, watchFolder, folder, store, openUrl, warmVoice = () => {}, now = Date.now, warn = console.warn,
   timers = { setTimeout, clearTimeout, setInterval, clearInterval },
 }) {
   let db = null;
   let watch = null; // { handle, after, until, onReply, onFail, timer, pending, sent, unwatch, check, kick }
 
-  /** The database, opened once and tried with a read; null without Full Disk Access. */
-  function database() {
+  /** The database, opened once and tried with a read; null without Full Disk Access. `say` is told why it is not. */
+  function database(say = warn) {
     if (db) return db;
     try {
       db = openDb();
       lastRowid(db);
       return db;
     } catch (err) {
-      console.warn('[buddy] instinct: cannot read Messages (Full Disk Access?):', err.message);
+      say('[buddy] instinct: cannot read Messages (Full Disk Access?):', err?.message);
       closeDb();
+      return null;
+    }
+  }
+
+  /** A listener of ours (the panel, the voice) is never allowed to break the watch. */
+  function call(fn, ...args) {
+    try {
+      fn(...args);
+    } catch (err) {
+      warn('[buddy] instinct: a listener failed:', err?.message);
+    }
+  }
+
+  function savedHandle() {
+    try {
+      const saved = store.get('instinctHandle');
+      return validHandle(saved) ? saved : null;
+    } catch {
       return null;
     }
   }
@@ -66,19 +85,32 @@ function createInstinct({
    * starts the chat, and the next ask finds the chat then).
    */
   function handleFor(d) {
-    const saved = store.get('instinctHandle');
-    if (validHandle(saved)) return saved;
+    const saved = savedHandle();
+    if (saved) return saved;
     const found = d ? findHandle(d) : null;
     if (!validHandle(found)) return KNOWN_HANDLE;
     store.set({ instinctHandle: found });
     return found;
   }
 
-  async function ask(text, { onReply, onFail = () => {} }) {
-    warmVoice(); // an answer may be said soon: the voice is loaded before it
-    const d = database();
-    const handle = handleFor(d);
-    const after = watch ? watch.after : d ? lastRowid(d) : 0;
+  /** Never rejects: it says in its answer what went wrong. Without an onReply or onFail the answer or failure is not told to anyone. */
+  async function ask(text, handlers = {}) {
+    const onReply = typeof handlers?.onReply === 'function' ? handlers.onReply : noop;
+    const onFail = typeof handlers?.onFail === 'function' ? handlers.onFail : noop;
+    if (typeof text !== 'string' || !text.trim()) return { ok: false, code: 'instinct_empty' };
+    try { warmVoice(); } catch { /* the voice is a nicety */ } // an answer may be said soon: the voice is loaded before it
+    let d = database();
+    let handle;
+    let after = 0;
+    try {
+      handle = handleFor(d);
+      after = watch ? watch.after : d ? lastRowid(d) : 0;
+    } catch (err) {
+      warn('[buddy] instinct: could not read Messages:', err?.message);
+      closeDb(); // the next read opens it again
+      d = null;
+      handle = savedHandle() || KNOWN_HANDLE;
+    }
     try {
       await osascript(sendArgs(handle, text));
     } catch (err) {
@@ -100,10 +132,14 @@ function createInstinct({
     const w = { handle, after, onReply, onFail, until: now() + WATCH_MS, timer: null, pending: null, sent: [], unwatch: () => {} };
     w.check = () => {
       if (watch !== w) return;
+      const once = (...said) => { // a read that keeps failing is said once for this watch, not every second
+        if (!w.warned) warn(...said);
+        w.warned = true;
+      };
       let rows = [];
       let status = [];
       try {
-        const d = database();
+        const d = database(once);
         if (d) {
           rows = messagesAfter(d, w.handle, w.after);
           // our own new rows are written with error 0: they wait in the list for Messages to say how the send went
@@ -111,28 +147,30 @@ function createInstinct({
           status = sentStatus(d, w.sent.map((p) => p.id));
         }
       } catch (err) {
-        console.warn('[buddy] instinct: could not read Messages:', err.message);
+        once('[buddy] instinct: could not read Messages:', err?.message);
+        closeDb(); // the next check opens it again
       }
       for (const row of rows) {
+        if (watch !== w) return; // stop() was called from a listener
         w.after = row.id;
         if (row.mine) {
-          if (row.error) w.onFail();
+          if (row.error) call(w.onFail);
           continue;
         }
         if (!row.text) continue;
         w.until = now() + WATCH_MS;
-        w.onReply(row.text, { at: row.at });
+        call(w.onReply, row.text, { at: row.at });
       }
       const byId = new Map(status.map((r) => [r.id, r]));
-      w.sent = w.sent.filter((p) => {
+      const waiting = [];
+      for (const p of w.sent) {
+        if (watch !== w) return;
         const r = byId.get(p.id);
-        if (r?.error) {
-          w.onFail();
-          return false;
-        }
-        return !r?.delivered && now() - p.since <= SENT_WAIT_MS;
-      });
-      if (now() >= w.until) stop();
+        if (r?.error) call(w.onFail);
+        else if (!r?.delivered && now() - p.since <= SENT_WAIT_MS) waiting.push(p);
+      }
+      w.sent = waiting;
+      if (watch === w && now() >= w.until) stop();
     };
     w.kick = () => {
       if (w.pending) return;
@@ -147,26 +185,27 @@ function createInstinct({
         if (!name || String(name).startsWith('chat.db')) w.kick();
       });
     } catch (err) {
-      console.warn('[buddy] instinct: no folder watch, checking every second:', err.message);
+      warn('[buddy] instinct: no folder watch, checking every second:', err?.message);
     }
     watch = w;
   }
 
   function stop() {
-    if (!watch) return;
     const w = watch;
     watch = null;
-    timers.clearInterval(w.timer);
-    if (w.pending) timers.clearTimeout(w.pending);
-    try { w.unwatch(); } catch { /* gone */ }
-    closeDb();
+    if (w) {
+      timers.clearInterval(w.timer);
+      if (w.pending) timers.clearTimeout(w.pending);
+      try { w.unwatch(); } catch { /* gone */ }
+    }
+    closeDb(); // also when only a send that failed left it open
   }
 
   return {
     ask,
     stop,
     watching: () => Boolean(watch),
-    openPrivacy: (code) => openUrl(PRIVACY[code] || PRIVACY.disk),
+    openPrivacy: (code) => openUrl(PRIVACY[code] || PRIVACY.instinct_disk),
   };
 }
 

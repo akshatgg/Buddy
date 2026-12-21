@@ -28,6 +28,7 @@ const ChatView = (() => {
     deny: 'No',
     'send-message': 'Send', // a message on WhatsApp, on its card "To Priya Sharma: …"
     call: 'Call', // a WhatsApp call, on its card "WhatsApp call Prince Sharma?"
+    'allow-instinct': 'Allow in System Settings', // Messages for "ask Instinct": Automation or Full Disk Access
   };
   // The button that does what the answer is for: put the text in the app, send it, or call.
   const PRIMARY = ['insert', 'replace', 'send', 'send-message', 'call', 'allow', 'open-folder'];

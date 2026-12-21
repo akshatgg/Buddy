@@ -22,6 +22,8 @@ const { LIMITS, MESSAGE_ELSEWHERE, ELSEWHERE } = require('../../shared/prompts')
 const { pickChat, pickLine, sameName } = require('../../shared/message-pick');
 const { isPasswordApp } = require('../../shared/agent/safety');
 const { isPlainQuestion } = require('../../shared/question-rules');
+const { parseInstinct } = require('../../shared/instinct-parse');
+const { spokenReply } = require('./instinct-messages');
 const { echoesPrompt } = require('../../shared/prompt-echo');
 const { AI_TIMEOUT_MS } = require('./ai');
 const { TRANSCRIBE_TIMEOUT_MS } = require('./cloud');
@@ -89,6 +91,17 @@ function sectionFor(code) {
 }
 const SETTINGS_ERRORS = new Set([...AI_ERRORS, ...ACCOUNT_ERRORS, ...PERMISSION_ERRORS]);
 
+// "Ask Instinct" (src/main/instinct.js): what Buddy shows and says around it.
+const INSTINCT_LINES = {
+  what: 'What should I ask Instinct?',
+  sent: '✅ Sent to Instinct',
+  instinct_disk: "I sent it, but I can't read Instinct's answer yet. Allow Buddy in Full Disk Access, then I'll read it to you.",
+  instinct_automation: 'Buddy needs your okay to use Messages. Allow Buddy under Automation, then ask me again.',
+  instinct_send: "Messages couldn't send it to Instinct. Check that Messages is signed in.",
+  instinct_not_sent: "Messages couldn't deliver that to Instinct.",
+};
+const INSTINCT_ALLOW = new Set(['instinct_automation', 'instinct_disk']); // fixed in System Settings: the red line has the button
+
 // What the page gets of each kind of item. The items here also carry what only this file needs: how a buddy's text
 // goes in the app (`mode`), the fact a "Remembered" line can forget, the message an error can try again, and who a
 // WhatsApp card sends to and what (`message`), and who a WhatsApp call card calls and how (`call`): the page shows only
@@ -136,6 +149,7 @@ function createActions({
   eyes = null, // the Mac's hands: look() gives the whole screen and its text (agent/mac-hands.js)
   quick = null,
   mail = null,
+  instinct = null, // "ask Instinct …" on the Mac (instinct.js); null elsewhere, where the words go to the AI
   lock = { locked: () => false, unlocked: async () => true },
   userName = () => '',
   powerOn = () => true, // whether Buddy is on: a message is not taken, and nothing is acted on, while it is off
@@ -480,6 +494,9 @@ function createActions({
    * when it stopped short (the reason is in the chat) or the chat was closed meanwhile.
    */
   async function answer(c, you) {
+    // "Ask Instinct …": straight to Instinct, before the instant commands and the AI (naming Instinct is the okay).
+    const forInstinct = instinct ? parseInstinct(you.text, [store.get('buddyName') || '']) : null;
+    if (forInstinct) return askInstinct(c, forInstinct.text);
     if (quick && c.selection) quick.forget?.(); // not tried as an instant command: "again" must not repeat an older one
     if (quick && !c.selection) {
       // "undo" right after Buddy put text in the app undoes that text, not whatever ⌘Z would reach.
@@ -1353,6 +1370,8 @@ function createActions({
       if (c.busy) throw new BuddyError('bad_request', 'Wait for my answer first.');
       c.items.splice(c.items.indexOf(item), 1);
       await talk(c, c.items.find((i) => i.id === item.you));
+    } else if (button === 'allow-instinct') {
+      instinct?.openPrivacy(item.code); // System Settings, at the pane the red line is about
     } else if (button === 'settings') {
       // The same way to Settings as the gear: the panel steps aside (the chat is kept), then Settings opens.
       ui.hidePanel();
@@ -1450,6 +1469,54 @@ function createActions({
   /** A job that failed: the buddy is sad, which ends by itself. */
   function sadForAWhile() {
     ui.mood('sad');
+  }
+
+  let instinctVoice = Promise.resolve(); // Instinct's answers are said one after the other, never over each other
+
+  /**
+   * "Ask Instinct …": the words (and the selection, quoted under them) go to Instinct in Messages at once. Its answers
+   * come back by themselves (instinctSaid) for as long as instinct.js watches, so the chat is free again right away.
+   */
+  async function askInstinct(c, text) {
+    if (!text) {
+      add(c, { type: 'buddy', say: '', text: INSTINCT_LINES.what, notes: [], buttons: [] });
+      return true;
+    }
+    const sent = c.selection.trim() ? `${text}\n\n"${c.selection.trim()}"` : text;
+    const spoken = c.spoken;
+    const r = await instinct.ask(sent, {
+      onReply: (said) => instinctSaid(said, spoken),
+      onFail: () => instinctSaid(null, spoken),
+    });
+    if (c !== chat) return false;
+    if (!r.ok) {
+      const code = INSTINCT_LINES[r.code] ? r.code : 'instinct_send';
+      add(c, { type: 'error', text: INSTINCT_LINES[code], code, buttons: INSTINCT_ALLOW.has(code) ? ['allow-instinct'] : [] });
+      return false;
+    }
+    add(c, { type: 'event', text: INSTINCT_LINES.sent, buttons: [] });
+    if (!r.reading) add(c, { type: 'error', text: INSTINCT_LINES.instinct_disk, code: 'instinct_disk', buttons: ['allow-instinct'] });
+    return true;
+  }
+
+  /**
+   * One message from Instinct (null: Messages could not deliver the request). It goes into the chat open now, into the
+   * speech bubble when the panel is hidden, and out loud when the request was spoken.
+   */
+  function instinctSaid(said, spoken) {
+    const c = chat;
+    const failed = said === null;
+    const text = failed ? INSTINCT_LINES.instinct_not_sent : said;
+    add(c, failed
+      ? { type: 'error', text, code: 'instinct_not_sent', buttons: [] }
+      : { type: 'buddy', say: 'Instinct:', text, notes: [], buttons: ['copy'] });
+    push(c);
+    if (!ui.isPanelVisible()) ui.bubble(failed ? text : `Instinct: ${text}`);
+    if (!failed && lastMood !== 'thinking') ui.mood('happy');
+    if (spoken && talkBack) {
+      const line = failed ? text : `Instinct says: ${spokenReply(text)}`;
+      instinctVoice = instinctVoice.then(() => talkBack.say(line)).catch((err) => console.warn('[buddy] could not speak:', err.message));
+    }
   }
 
   /**

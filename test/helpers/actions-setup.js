@@ -71,6 +71,7 @@ function setup({
   quick = null,
   mail = null,
   powerOn,
+  instinct = null,
 } = {}) {
   const log = [];
   const helper = {
@@ -198,6 +199,7 @@ function setup({
     ...(powerOn ? { powerOn } : {}),
     eyes,
     quick,
+    instinct,
     mail,
     lock,
     apps: windows && !windowsApps ? null : { list: () => givenApps, find: (asked) => findApp(givenApps, asked), open: async (p) => { log.push(['openApp', p]); return openFails; } },

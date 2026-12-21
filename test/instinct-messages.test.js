@@ -229,3 +229,13 @@ test('spokenReply: a long run of link-like characters is read in linear time', (
   spokenReply(`https://x.example/${'a.'.repeat(10000)}`);
   assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 50);
 });
+
+test('spokenReply: a quote, > or ] after a link is not part of it, unless the link opened that [', () => {
+  assert.strictEqual(spokenReply('see "https://x.example/a".'), 'see "a link".');
+  assert.strictEqual(spokenReply('<https://x.example/a>'), '<a link>');
+  assert.strictEqual(spokenReply("it's 'https://x.example/a'!"), "it's 'a link'!");
+  assert.strictEqual(spokenReply('[the page](https://x.example/a)'), '[the page](a link)');
+  assert.strictEqual(spokenReply('[https://x.example/a]'), '[a link]');
+  assert.strictEqual(spokenReply('https://x.example/a[1] is it'), 'a link is it', 'the ] closes a [ of the link');
+  assert.strictEqual(spokenReply('see https://x.example/a">'), 'see a link">');
+});

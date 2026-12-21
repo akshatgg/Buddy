@@ -108,19 +108,25 @@ function bodyText(body) {
 // a link: from "http(s)://" to the next space (linear: no nested quantifiers). The end of the sentence is trimmed after.
 const URL_RE = /\bhttps?:\/\/\S+/gi;
 
-/** "a link" for a URL found by URL_RE, with the . , ! ? ) that ended the sentence put back: a ")" closing a "(" of the URL stays in it. */
+/**
+ * "a link" for a URL found by URL_RE, with what ended the sentence or quoted it ( . , ! ? " ' > ) ] ) put back after it.
+ * A ")" or "]" that closes a "(" or "[" of the URL stays in it.
+ */
 function linkWord(url) {
-  let opens = 0;
-  let closes = 0;
+  const open = { ')': 0, ']': 0 };
+  const shut = { ')': 0, ']': 0 };
   for (let i = 0; i < url.length; i++) {
-    if (url[i] === '(') opens++;
-    else if (url[i] === ')') closes++;
+    const ch = url[i];
+    if (ch === '(') open[')']++;
+    else if (ch === '[') open[']']++;
+    else if (ch === ')' || ch === ']') shut[ch]++;
   }
   let end = url.length;
-  while (end > 0 && '.,!?)'.includes(url[end - 1])) {
-    if (url[end - 1] === ')') {
-      if (closes <= opens) break;
-      closes--;
+  while (end > 0 && '.,!?)]"\'>'.includes(url[end - 1])) {
+    const ch = url[end - 1];
+    if (ch === ')' || ch === ']') {
+      if (shut[ch] <= open[ch]) break;
+      shut[ch]--;
     }
     end--;
   }

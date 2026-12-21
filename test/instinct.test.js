@@ -294,30 +294,55 @@ test('ask resolves before osascript settles, and a late failure is told once, wi
     ok.sent().resolve();
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepStrictEqual(ok.fails, [], 'a send that works says nothing');
-    const broken = setup();
+    const broken = setup({ sendFails: new Error('Messages got an error') });
     await broken.instinct.ask('Hi', { onFail: () => { throw new Error('toast failed'); } }); // a throwing listener is not unhandled either
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(broken.warns.some((w) => w.includes('toast failed')), 'onFail really threw, and was told through warn');
     assert.deepStrictEqual(unhandled, []);
   } finally {
     process.off('unhandledRejection', onUnhandled);
   }
 });
 
-test('a send that throws at once (not a promise) is told the same way, and ask still resolves', async () => {
-  const t = fakeTimers();
-  const fails = [];
-  const instinct = createInstinct({
-    openDb: () => fakeDb().db,
-    osascript: () => { throw new Error('spawn failed'); },
-    watchFolder: () => () => {},
-    folder: '/x',
-    store: { get: () => undefined, set: () => {} },
-    openUrl: () => {},
-    now: t.now,
-    timers: t.timers,
-    warn: () => {},
-  });
-  assert.deepStrictEqual(await instinct.ask('Hi', { onFail: (code) => fails.push(code) }), { ok: true, reading: true });
-  assert.deepStrictEqual(fails, ['instinct_send']);
+test('a send that throws at once (not a promise) is an answer of ask: { ok: false, code }, no onFail, no watch', async () => {
+  for (const [thrown, code] of [[new Error('spawn failed'), 'instinct_send'], [Object.assign(new Error('x'), { stderr: 'not allowed (-1743)' }), 'instinct_automation']]) {
+    const t = fakeTimers();
+    const fails = [];
+    const db = fakeDb().db;
+    const instinct = createInstinct({
+      openDb: () => db,
+      osascript: () => { throw thrown; },
+      watchFolder: () => () => {},
+      folder: '/x',
+      store: { get: () => undefined, set: () => {} },
+      openUrl: () => {},
+      now: t.now,
+      timers: t.timers,
+      warn: () => {},
+    });
+    assert.deepStrictEqual(await instinct.ask('Hi', { onFail: (c) => fails.push(c) }), { ok: false, code });
+    assert.deepStrictEqual(fails, []);
+    assert.strictEqual(instinct.watching(), false);
+    assert.strictEqual(t.pending(), 0);
+    assert.strictEqual(db.closed, true, 'the database opened for it is closed again');
+  }
+});
+
+test('a send that fails after stop() is not told: nobody is listening any more', async () => {
+  const s = setup({ hold: true });
+  await s.ask('Hi');
+  s.instinct.stop();
+  s.sent().reject(Object.assign(new Error('Command failed'), { stderr: '(-1743)' }));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepStrictEqual(s.fails, []);
+  // but a new ask after the stop is told as usual
+  const again = setup({ hold: true });
+  await again.ask('One');
+  again.instinct.stop();
+  await again.ask('Two');
+  again.sent().reject(new Error('boom'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepStrictEqual(again.fails, ['instinct_send']);
 });
 
 test('stop() right after ask resolves leaves no watch and no timers', async () => {

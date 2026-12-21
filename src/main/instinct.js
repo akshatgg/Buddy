@@ -44,6 +44,7 @@ function createInstinct({
   timers = { setTimeout, clearTimeout, setInterval, clearInterval },
 }) {
   let db = null;
+  let generation = 0; // stop() moves it on: a send that fails after that is not told to anyone
   let watch = null; // { handle, after, until, onReply, onFail, timer, pending, sent, unwatch, check, kick, pause }
 
   /** The database, opened once and tried with a read; null without Full Disk Access. `say` is told why it is not. */
@@ -102,7 +103,7 @@ function createInstinct({
   /**
    * Never rejects, and does not wait for Messages: it resolves once the text is handed to osascript and the watch is
    * going. A send that fails after that is told through onFail(code). Without an onReply or onFail the answer or
-   * failure is not told to anyone. { ok: false } only for an empty text.
+   * failure is not told to anyone. { ok: false, code } for an empty text, or a send that could not even start.
    */
   async function ask(text, handlers = {}) {
     const onReply = typeof handlers?.onReply === 'function' ? handlers.onReply : noop;
@@ -121,10 +122,14 @@ function createInstinct({
       d = null;
       handle = savedHandle() || KNOWN_HANDLE;
     }
+    const mine = generation;
     try {
-      Promise.resolve(osascript(sendArgs(handle, text))).catch((err) => call(onFail, sendCode(err)));
-    } catch (err) {
-      call(onFail, sendCode(err));
+      Promise.resolve(osascript(sendArgs(handle, text))).catch((err) => {
+        if (mine === generation) call(onFail, sendCode(err));
+      });
+    } catch (err) { // thrown before it could start: no send, so nothing to watch for
+      if (!watch) closeDb();
+      return { ok: false, code: sendCode(err) };
     }
     if (!watch && !d) return { ok: true, reading: false }; // a watch going is never lost to a database error that passed
     follow({ handle, after, onReply, onFail });
@@ -202,6 +207,7 @@ function createInstinct({
   }
 
   function stop() {
+    generation += 1;
     const w = watch;
     watch = null;
     if (w) {

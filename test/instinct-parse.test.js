@@ -104,17 +104,29 @@ test('parseInstinct: "tell instinct is ..." is a statement about Instinct, not s
     'can you tell instinct is slow today?',
     'could you tell instinct was wrong',
     'tell instinct seems off',
-    'please ask instinct says hello again',
     "tell instinct isn't working",
-    "ask instinct wasn't there",
     'tell instinct has gone quiet',
-    'ask instinct is the shop open',
   ]) {
     assert.strictEqual(parseInstinct(said), null, said);
   }
   assert.deepStrictEqual(parseInstinct("tell instinct I'm late"), { kind: 'instinct', text: "I'm late" });
   assert.deepStrictEqual(parseInstinct('tell instinct issues with the cab'), { kind: 'instinct', text: 'Issues with the cab' }, 'a word that only starts with is');
   assert.deepStrictEqual(parseInstinct('tell instinct that it is late'), { kind: 'instinct', text: 'It is late' });
+});
+
+test('parseInstinct: a yes/no question to Instinct goes through (only "tell instinct is ..." is about it)', () => {
+  for (const [said, text] of [
+    ['ask instinct is my flight on time', 'Is my flight on time'],
+    ['ask instinct has the package arrived', 'Has the package arrived'],
+    ['message instinct is the table confirmed?', 'Is the table confirmed?'],
+    ['can you ask instinct is the shop open', 'Is the shop open'],
+    ['ask instinct, is my flight on time?', 'Is my flight on time?'],
+    ['tell instinct, is it done?', 'Is it done?'],
+    ['tell instinct: was the cab booked', 'Was the cab booked'],
+    ['please text instinct was the bill paid', 'Was the bill paid'],
+  ]) {
+    assert.deepStrictEqual(parseInstinct(said), { kind: 'instinct', text }, said);
+  }
 });
 
 test('parseInstinct: "instinct." and "instinct.com" stay words, only dots with a space or the end after are separators', () => {

@@ -41,6 +41,9 @@ interface InstinctAsking {
 
     /** The header's Instinct button shows: Instinct's app picked in Settings, or the mode on. */
     val offered: Boolean
+
+    /** The name of the app Instinct is reached in, as the person knows it ("Messages" until they pick one): for "Check Messages". */
+    val appLabel: String
     suspend fun ask(text: String, from: InstinctListener, spoken: Boolean, aside: suspend () -> Unit): InstinctAsked
     fun recent(): List<InstinctLine>
     fun attach(listener: InstinctListener)
@@ -92,6 +95,8 @@ class InstinctHub(
     }
 
     override val offered: Boolean get() = settings.instinctMode || InstinctApp.of(settings.instinctApp) != null
+
+    override val appLabel: String get() = (InstinctApp.of(settings.instinctApp) ?: InstinctApp.MESSAGES).label
 
     private fun telegramName(): String? = telegramUsername(settings.instinctTelegram)
 

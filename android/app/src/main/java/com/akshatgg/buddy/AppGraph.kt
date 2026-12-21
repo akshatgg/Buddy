@@ -348,6 +348,8 @@ class AppGraph(
             showSpoken = true,
             quick = quick,
             agent = phoneJobs,
+            instinct = instinct,
+            names = { listOf(settings.buddyName) },
         )
         model
     }

@@ -94,6 +94,7 @@ object InstinctWords {
     const val MODE_OFF = "✅ Instinct mode is off."
     const val READING_OFF = "I sent it, but I can't read Instinct's answer yet. Turn on Notification access for Buddy, then I'll read it to you."
     const val READY_THERE = "📝 It's in your Instinct chat, ready to send"
+    const val UNEXPECTED = "Something went wrong sending that to Instinct. Try again."
     fun notSure(app: String) = "I'm not sure it went. Check $app."
 
     // What the sender says when it could not send by itself (InstinctSender): `label` is the app's name, as the person knows it.

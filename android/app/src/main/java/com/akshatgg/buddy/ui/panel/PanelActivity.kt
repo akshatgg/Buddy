@@ -68,6 +68,7 @@ open class PanelActivity : ComponentActivity(), ChatHost {
             close = ::finish,
             claude = if (signedIn) ::openClaude else null,
             setFull = ::fillScreen,
+            setInstinct = model::setInstinctMode,
         )
         setContent {
             BuddyTheme {

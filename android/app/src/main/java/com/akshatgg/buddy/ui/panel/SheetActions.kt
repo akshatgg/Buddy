@@ -18,10 +18,11 @@ import com.akshatgg.buddy.ui.MainActivity
 private const val SECTION = "section"
 private val AI_ERRORS = setOf("no_key", "bad_key", "no_credit", "bad_model", "no_vision", "need_key", "free_off")
 
-private fun sectionFor(code: String?) = when (code) {
+internal fun sectionFor(code: String?) = when (code) {
     in AI_ERRORS -> "ai"
     "signed_out", "not_set_up" -> "account"
     "buddy_off", "no_type", "no_agent" -> "buddy"
+    "instinct_setup" -> "instinct"
     else -> null
 }
 

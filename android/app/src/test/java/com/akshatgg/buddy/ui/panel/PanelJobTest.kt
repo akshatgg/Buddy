@@ -87,6 +87,7 @@ class PanelJobTest {
             is BuddySaid -> "buddy: ${it.say}${it.text}"
             is ChatEvent -> "event: ${it.text}"
             is ChatError -> "error: ${it.text}"
+            is InstinctSaid -> "instinct: ${it.text}"
         }
     }
 

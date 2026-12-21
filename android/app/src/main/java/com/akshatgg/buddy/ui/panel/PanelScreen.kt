@@ -33,7 +33,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -102,9 +107,22 @@ class PanelCallbacks(
     val claude: (() -> Unit)? = null,
     /** The card to the whole screen (true) or back (false): its handle, and the header's button. Null: it keeps its size. */
     val setFull: ((Boolean) -> Unit)? = null,
+    /** The header's Instinct button: Instinct mode on (true) or off (false). Null where there is none (the Fix sheet). */
+    val setInstinct: ((Boolean) -> Unit)? = null,
 )
 
 internal const val PLACEHOLDER = "Tell me what to do…"
+
+/** What the box asks while Instinct mode is on: what is typed goes to Instinct. */
+internal const val INSTINCT_PLACEHOLDER = "Message Instinct…"
+
+internal fun placeholderFor(state: PanelState) = if (state.instinctOn) INSTINCT_PLACEHOLDER else PLACEHOLDER
+
+/** The part of the header after the buddy's name: "Instinct" while the mode is on, else the app the person is in. */
+internal fun headerApp(state: PanelState) = if (state.instinctOn) "Instinct" else state.appName
+
+/** Whether the header shows the Instinct button: Instinct is offered (an app picked, or the mode on) and this screen can turn the mode. */
+internal fun instinctButtonShown(state: PanelState, on: PanelCallbacks) = state.instinctOffered && on.setInstinct != null
 
 /** The examples under the greeting of an empty chat, as on the Mac. */
 const val EXAMPLES = "“boss ko mail, kal chutti chahiye” · “fix this” · “what does this mean?”"
@@ -174,11 +192,11 @@ fun PanelScreen(
     micButton: @Composable () -> Unit = {},
 ) {
     Sheet(on.close, full, on.setFull) { body ->
-        Header(buddyName, state.appName, on.settings, on.close, on.claude, full, on.setFull)
+        Header(buddyName, headerApp(state), on.settings, on.close, on.claude, full, on.setFull, on.setInstinct.takeIf { instinctButtonShown(state, on) }?.let { set -> state.instinctOn to set })
         Messages(state, body, on.press)
         if (state.busy) Busy(buddyName)
         if (state.selection.isNotBlank()) SelectionCard(state.selection, on.dropSelection)
-        InputRow(state.draft, PLACEHOLDER, canSend(state), on.setDraft, on.send, micButton)
+        InputRow(state.draft, placeholderFor(state), canSend(state), on.setDraft, on.send, micButton)
         state.boxError?.let { Text(it, color = Buddy.colors.error, style = MaterialTheme.typography.bodySmall) }
     }
 }
@@ -330,6 +348,7 @@ private fun Header(
     onClaude: (() -> Unit)?,
     full: Boolean,
     setFull: ((Boolean) -> Unit)?,
+    instinct: Pair<Boolean, (Boolean) -> Unit>? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(buddyName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, maxLines = 1)
@@ -341,6 +360,7 @@ private fun Header(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        instinct?.let { (on, set) -> InstinctButton(on) { set(!on) } }
         onClaude?.let { ClaudeButton(it) }
         setFull?.let { set ->
             IconButton(onClick = { set(!full) }) {
@@ -375,6 +395,7 @@ private fun Messages(state: PanelState, modifier: Modifier, press: (Int, ChatBut
                 is BuddySaid -> BuddyLine(item, press)
                 is ChatEvent -> EventLine(item, press)
                 is ChatError -> ErrorLine(item, press)
+                is InstinctSaid -> InstinctLine(item, press)
             }
         }
     }
@@ -414,6 +435,49 @@ private fun EventLine(item: ChatEvent, press: (Int, ChatButton) -> Unit) {
             TextButton({ press(item.id, button) }, shape = ROUNDED) { Text(LABELS.getValue(button)) }
         }
     }
+}
+
+/**
+ * The chat with Instinct. What the person sent it: on the right, on the accent tint, under a small "To Instinct". Instinct's
+ * own words: on the left on the card colour with an accent edge, under "Instinct" in the accent, with Copy.
+ */
+@Composable
+private fun InstinctLine(item: InstinctSaid, press: (Int, ChatButton) -> Unit) {
+    val colors = Buddy.colors
+    if (item.fromYou) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Column(
+                Modifier.widthIn(max = 300.dp).background(colors.accentSoft, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text("To Instinct", color = colors.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(item.text, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        return
+    }
+    Row(Modifier.fillMaxWidth().background(colors.card, RoundedCornerShape(8.dp)).height(IntrinsicSize.Min)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(colors.accent))
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Instinct", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(item.text, style = MaterialTheme.typography.bodyLarge)
+            Buttons(item.id, item.buttons, press)
+        }
+    }
+}
+
+/** The header's Instinct button: what the person types goes to Instinct while it is on (accent), as the Mac's. */
+@Composable
+internal fun InstinctButton(on: Boolean, onClick: () -> Unit) {
+    val colors = Buddy.colors
+    OutlinedButton(
+        onClick,
+        Modifier.height(32.dp).semantics { contentDescription = "Instinct mode: what you type goes to Instinct" },
+        shape = ROUNDED,
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        border = BorderStroke(1.dp, if (on) colors.accent else colors.line),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (on) colors.accent else colors.fg),
+    ) { Text("Instinct", fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
 }
 
 /** What went wrong, in the error colour on its soft tint, with Try again and the way to Settings when they help. */

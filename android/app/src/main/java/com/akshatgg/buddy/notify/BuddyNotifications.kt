@@ -7,14 +7,23 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.akshatgg.buddy.AppGraph
+import com.akshatgg.buddy.instinct.InstinctFeed
+import com.akshatgg.buddy.instinct.InstinctPost
+import com.akshatgg.buddy.instinct.ReplyHandle
+import com.akshatgg.buddy.instinct.postOf
+import com.akshatgg.buddy.instinct.replyOf
 
 /**
  * Buddy can read your notifications: on only when the person turns it on in Android's Notification access settings.
  * Each notification posted goes into AppGraph's NotifStore (in memory only), and each one an app takes away leaves it.
  * Nothing is said or shown here: the chat reads the store when the person asks.
+ *
+ * Instinct's conversation only (instinct/InstinctMatch.kt) is also handed to InstinctHub: its messages while a request is
+ * out, and its reply action, in memory. Every other chat is dropped before any of it goes further.
  */
 class BuddyNotifications : NotificationListenerService() {
     private val store get() = AppGraph.instance.notifs
+    private val feed: InstinctFeed? get() = instinct?.invoke()
 
     override fun onListenerConnected() {
         store.clear()
@@ -27,14 +36,45 @@ class BuddyNotifications : NotificationListenerService() {
             null
         }
         shown?.forEach(::keep)
+        tellInstinct { f -> f.connected(shown.orEmpty().mapNotNull { instinctOf(it, f) }) }
     }
 
     // Notification access turned off (or Android let go of the listener): nothing heard before is kept.
-    override fun onListenerDisconnected() = store.clear()
+    override fun onListenerDisconnected() {
+        store.clear()
+        tellInstinct { it.disconnected() }
+    }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) = keep(sbn)
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        keep(sbn)
+        tellInstinct { f -> instinctOf(sbn, f)?.let { (post, reply) -> f.posted(post, reply) } }
+    }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification) = store.remove(sbn.key)
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        store.remove(sbn.key)
+        tellInstinct { it.removed(sbn.key) }
+    }
+
+    /** Runs `what` on the hub, apart from the store: a bad parcel or a hub that throws only logs a fixed line and never stops NotifStore. */
+    private fun tellInstinct(what: (InstinctFeed) -> Unit) {
+        val f = feed ?: return
+        try {
+            what(f)
+        } catch (e: RuntimeException) {
+            Log.w("Buddy", "notifications: Instinct could not read one")
+        }
+    }
+
+    /**
+     * Instinct's conversation in `sbn` with its reply action, or null for any other chat (Buddy's own included): the hub's
+     * matcher is asked before the reply is looked at, and nothing of another chat is passed on.
+     */
+    private fun instinctOf(sbn: StatusBarNotification, f: InstinctFeed): Pair<InstinctPost, ReplyHandle?>? {
+        if (sbn.packageName == packageName) return null
+        val post = postOf(sbn, labelOf(sbn.packageName)) ?: return null
+        if (!f.isInstinct(post)) return null
+        return post to replyOf(this, sbn)
+    }
 
     /**
      * Keeps one notification. Reading one can throw (a bad parcel in its extras, its app gone): that one is skipped, and
@@ -70,5 +110,10 @@ class BuddyNotifications : NotificationListenerService() {
         packageManager.getApplicationLabel(info).toString()
     } catch (e: PackageManager.NameNotFoundException) {
         pkg
+    }
+
+    companion object {
+        /** Where Instinct's conversation goes: set once by the app's graph to its InstinctHub, null until then (nothing of Instinct is read). */
+        @Volatile var instinct: (() -> InstinctFeed)? = null
     }
 }

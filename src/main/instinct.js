@@ -10,22 +10,30 @@
  * then ends by itself and closes the database.
  *
  * onWorking(working) tells when Instinct is at work on a request, once per change: true when a request is handed to
- * osascript (or the person sends one from elsewhere), still true through its acknowledgements and progress notes
- * (looksUnderWay), false at its answer, at a send that fails, when the watch ends and at stop().
+ * osascript (or the person sends one from elsewhere, other than a short closing like "thanks"), still true through its
+ * acknowledgements and progress notes (looksUnderWay), false at its answer, at a send that fails, WORKING_MAX_MS after the
+ * last thing that turned or kept it on, when the watch ends and at stop().
  *
  * status() tells what Settings → Instinct shows: whether Messages can be read (Full Disk Access), whether Instinct's chat is
  * there, and the last known answer about Buddy sending through Messages (Automation). It looks only: it never sends and
- * never makes macOS ask. allowSending() is the click that makes macOS ask (a read-only script, nothing is sent).
+ * never makes macOS ask. allowSending() is the click that makes macOS ask (a read-only script, nothing is sent): it answers
+ * { sending, problem }, where problem is null, 'denied' (macOS said no: Automation is where to turn Buddy on) or 'no_answer'
+ * (Messages did not answer: it may not be signed in).
  *
  * ask() hands the text to osascript and returns at once, without waiting for Messages (that took seconds): a send that
  * fails later is told through onFail(code). Without Full Disk Access the database cannot be opened: the request is
- * still sent (to the handle saved before, or Instinct's known number), and ask() says it cannot be read
+ * still sent (to Instinct's known number, or a handle the person set by hand), and ask() says it cannot be read
  * ({ reading: false }).
+ *
+ * What is saved are settings only: that Buddy may control Messages (`instinctSending`: 'allowed' after a send or an Allow that
+ * went through, cleared when macOS says no), so that Settings shows the step done after a restart. The handle is not saved:
+ * `instinctHandle` is a manual override that nothing in Buddy writes.
  */
 
 const { knownHandle, helloHandle, findHandle, lastRowid, messagesAfter, sentStatus, looksUnderWay, KNOWN_HANDLE } = require('./instinct-messages');
 
 const WATCH_MS = 10 * 60_000;
+const WORKING_MAX_MS = 180_000; // "working" ends by itself this long after the last send, phone message or progress note
 const CHECK_MS = 1000;
 const SENT_WAIT_MS = 120_000; // how long a sent message is watched for a failure Messages reports late
 const KICK_MS = 40; // a burst of file changes (the database, its log, its index) is one read
@@ -50,6 +58,8 @@ const SEND_SCRIPT = [
 const sendArgs = (handle, text) => [...SEND_SCRIPT.flatMap((line) => ['-e', line]), handle, text];
 const validHandle = (h) => typeof h === 'string' && /^[+\w]/.test(h);
 const noop = () => {};
+// A short thing sent from the phone that closes a conversation: Instinct has nothing to work on after it
+const CLOSING = /^(?:thanks|thank you|thx|ok|okay|k|great|cool|nice|perfect|got it|yes|no|yep|nope)[\s.!]*$/i;
 
 function createInstinct({
   openDb, osascript, watchFolder, folder, store, openUrl, warmVoice = () => {}, onWorking = noop, now = Date.now, warn = console.warn,
@@ -58,7 +68,8 @@ function createInstinct({
   let db = null;
   let generation = 0; // stop() moves it on: a send that fails after that is not told to anyone
   let working = false; // what onWorking was last told
-  let sending = 'unknown'; // whether macOS lets Buddy control Messages, as last found out: 'allowed', 'denied' or 'unknown'
+  let workingAt = 0; // when that was last turned on or kept on
+  let sending = savedSending(); // whether macOS lets Buddy control Messages, as last found out: 'allowed', 'denied' or 'unknown'
   let watch = null; // { handle, after, until, onReply, onFail, onMine, timer, pending, sent, unwatch, check, kick, pause }
 
   /** The database, opened once and tried with a read; null without Full Disk Access. `say` is told why it is not. */
@@ -84,11 +95,33 @@ function createInstinct({
     }
   }
 
-  /** Tell onWorking, but only when it changed. */
+  /** Tell onWorking, but only when it changed. Turning it on (again) restarts the WORKING_MAX_MS clock. */
   function setWorking(on) {
+    if (on) workingAt = now();
     if (on === working) return;
     working = on;
     call(onWorking, on);
+  }
+
+  /** What Settings remembers of the okay for Messages: only 'allowed' is kept; anything else starts as not known yet. */
+  function savedSending() {
+    try {
+      return store.get('instinctSending') === 'allowed' ? 'allowed' : 'unknown';
+    } catch {
+      return 'unknown';
+    }
+  }
+
+  /** macOS let Buddy control Messages ('allowed'), or said no ('denied'): remembered across restarts. Never throws. */
+  function setSending(answer) {
+    sending = answer;
+    const value = answer === 'allowed' ? 'allowed' : null;
+    try {
+      if ((store.get('instinctSending') ?? null) === value) return; // already remembered: no write at every send
+      store.set({ instinctSending: value });
+    } catch (err) {
+      warn('[buddy] instinct: could not save the okay for Messages:', err?.message);
+    }
   }
 
   function savedHandle() {
@@ -157,9 +190,9 @@ function createInstinct({
     const mine = generation;
     try {
       Promise.resolve(osascript(sendArgs(handle, text))).then(() => {
-        sending = 'allowed'; // macOS let it through, whatever has happened to the watch since
+        setSending('allowed'); // macOS let it through, whatever has happened to the watch since
       }, (err) => {
-        if (notAllowed(err)) sending = 'denied';
+        if (notAllowed(err)) setSending('denied');
         if (mine !== generation) return;
         setWorking(false);
         call(onFail, sendCode(err));
@@ -215,7 +248,7 @@ function createInstinct({
         w.after = row.id;
         if (row.mine) {
           if (row.text) { // what the person sent, here or from their phone
-            if (!row.error) setWorking(true);
+            if (!row.error && !CLOSING.test(row.text.trim())) setWorking(true); // "thanks" from the phone gives Instinct nothing to do
             call(w.onMine, row.text, { at: row.at });
           }
           if (row.error) notSent(w);
@@ -223,7 +256,8 @@ function createInstinct({
         }
         if (!row.text) continue;
         w.until = now() + WATCH_MS;
-        if (!looksUnderWay(row.text)) setWorking(false); // an acknowledgement or a progress note leaves it working
+        if (!looksUnderWay(row.text)) setWorking(false);
+        else if (working) workingAt = now(); // an acknowledgement or a progress note leaves it working, and keeps the clock going
         call(w.onReply, row.text, { at: row.at });
       }
       const byId = new Map(status.map((r) => [r.id, r]));
@@ -235,6 +269,7 @@ function createInstinct({
         else if (!r?.delivered && now() - p.since <= SENT_WAIT_MS) waiting.push(p);
       }
       w.sent = waiting;
+      if (working && now() - workingAt >= WORKING_MAX_MS) setWorking(false); // no answer and no note for this long: not working any more
       if (watch === w && now() >= w.until) stop();
     };
     w.kick = () => {
@@ -291,17 +326,26 @@ function createInstinct({
 
   /**
    * The click on Allow: a script that only reads Messages' account, which makes macOS ask the person (once) whether Buddy may
-   * control Messages. 'allowed' when it ran, else 'denied' (no okay, a question left unanswered, or anything else). Never rejects.
+   * control Messages. Answers { sending, problem }: 'allowed' when it ran (problem null); 'denied' when macOS said no (-1743:
+   * problem 'denied', Automation is where to turn Buddy on); 'unknown' for anything else (a question left unanswered, no iMessage
+   * account, Messages not answering: problem 'no_answer'). Never rejects.
    */
   async function allowSending() {
+    let problem = null;
     try {
       await osascript(['-e', ALLOW_SCRIPT]);
-      sending = 'allowed';
+      setSending('allowed');
     } catch (err) {
-      sending = 'denied';
-      if (!notAllowed(err)) warn('[buddy] instinct: could not check Messages:', err?.message);
+      if (notAllowed(err)) {
+        setSending('denied');
+        problem = 'denied';
+      } else {
+        sending = 'unknown'; // nothing is known now; a remembered okay is only cleared by macOS saying no
+        problem = 'no_answer';
+        warn('[buddy] instinct: could not check Messages:', err?.message);
+      }
     }
-    return sending;
+    return { sending, problem };
   }
 
   return {
@@ -314,4 +358,4 @@ function createInstinct({
   };
 }
 
-module.exports = { createInstinct, sendArgs, WATCH_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS, READ_BACKOFF_MS };
+module.exports = { createInstinct, sendArgs, WATCH_MS, WORKING_MAX_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS, READ_BACKOFF_MS };

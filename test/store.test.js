@@ -107,3 +107,8 @@ test('the computer agent: on by default, and not yet agreed to', (t) => {
   assert.strictEqual(store.get('agentOn'), true);
   assert.strictEqual(store.get('agentAgreed'), false);
 });
+
+test('the okay for Messages starts as not known, and the handle override as none', () => {
+  assert.strictEqual(DEFAULTS.instinctSending, null);
+  assert.strictEqual(DEFAULTS.instinctHandle, null);
+});

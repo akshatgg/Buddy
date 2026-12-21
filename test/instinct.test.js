@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { createInstinct, sendArgs, WATCH_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS, READ_BACKOFF_MS } = require('../src/main/instinct');
+const { createInstinct, sendArgs, WATCH_MS, WORKING_MAX_MS, CHECK_MS, KICK_MS, SENT_WAIT_MS, READ_BACKOFF_MS } = require('../src/main/instinct');
 
 /** Timers the test moves by hand: tick(ms) runs what is due, in order. */
 function fakeTimers() {
@@ -79,6 +79,7 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
   const log = [];
   const warns = [];
   let data = { ...saved };
+  const sets = []; // every patch the store was asked to write
   let onChange = null;
   let sent = null;
   const working = []; // every value onWorking was told
@@ -92,7 +93,7 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
     },
     watchFolder: (dir, fn) => { log.push(['watch', dir]); onChange = fn; return () => { log.push(['unwatch']); onChange = null; }; },
     folder: '/Users/me/Library/Messages',
-    store: { get: (k) => data[k], set: (p) => { data = { ...data, ...p }; } },
+    store: { get: (k) => data[k], set: (p) => { sets.push(p); data = { ...data, ...p }; } },
     openUrl: (u) => log.push(['openUrl', u]),
     warmVoice: () => log.push(['warm']),
     warn: (...a) => warns.push(a.join(' ')),
@@ -103,7 +104,7 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
   const fails = [];
   const mines = [];
   const ask = (text) => instinct.ask(text, { onReply: (s, meta) => replies.push([s, meta]), onFail: (code) => fails.push(code), onMine: (said, meta) => mines.push([said, meta]) });
-  return { instinct, ...t, ...d, log, working, warns, replies, fails, mines, ask, changed: (name) => onChange?.(name), saved: () => data, sent: () => sent };
+  return { instinct, ...t, ...d, log, sets, working, warns, replies, fails, mines, ask, changed: (name) => onChange?.(name), saved: () => data, sent: () => sent };
 }
 
 test('sendArgs: the handle first, then the text, so a text starting with "-" is never an option', () => {
@@ -664,10 +665,28 @@ test('onWorking: an ask that cannot read Messages (no watch) or cannot send neve
 test('without onWorking nothing changes', async () => {
   const s = createInstinct({
     openDb: () => fakeDb().db, osascript: () => Promise.resolve(), watchFolder: () => () => {}, folder: '/m',
-    store: { get: () => undefined }, openUrl: () => {}, timers: fakeTimers().timers,
+    store: { get: () => undefined, set: () => {} }, openUrl: () => {}, timers: fakeTimers().timers,
   });
   assert.deepStrictEqual(await s.ask('Hi'), { ok: true, reading: true });
   s.stop();
+});
+
+test('a send that macOS lets through writes the okay once, not at every send', async () => {
+  const s = setup();
+  await s.ask('One');
+  await s.ask('Two');
+  assert.deepStrictEqual(s.sets, [{ instinctSending: 'allowed' }]);
+  const kept = setup({ saved: { instinctSending: 'allowed' } });
+  await kept.ask('One');
+  assert.deepStrictEqual(kept.sets, [], 'already remembered: nothing written');
+});
+
+test('the okay is written again when the answer changes', async () => {
+  const s = setup({ saved: { instinctSending: 'allowed' }, sendFails: NOT_ALLOWED });
+  await s.ask('One');
+  assert.deepStrictEqual(s.sets, [{ instinctSending: null }]);
+  await s.ask('Two');
+  assert.strictEqual(s.sets.length, 1, 'denied twice: written once');
 });
 
 // ---- status() and allowSending(): what Settings → Instinct shows ----
@@ -715,7 +734,7 @@ test('status: while a watch is going the database it uses stays open', async () 
 
 test('allowSending: a read-only script, nothing sent; allowed when it runs, and status remembers it', async () => {
   const s = setup();
-  assert.strictEqual(await s.instinct.allowSending(), 'allowed');
+  assert.deepStrictEqual(await s.instinct.allowSending(), { sending: 'allowed', problem: null });
   const [, args] = allowedCalls(s)[0];
   assert.deepStrictEqual(args, ['-e', 'tell application "Messages" to get id of (1st account whose service type = iMessage)']);
   assert.ok(!args.join(' ').includes('send '), 'no send in it');
@@ -724,20 +743,74 @@ test('allowSending: a read-only script, nothing sent; allowed when it runs, and 
   assert.deepStrictEqual(s.working, [], 'Instinct is not at work');
 });
 
-test('allowSending: no Automation okay (-1743) is denied, and remembered; any other failure is denied too; it never rejects', async () => {
+test('allowSending: no Automation okay (-1743) is denied, and remembered', async () => {
   const s = setup({ sendFails: NOT_ALLOWED });
-  assert.strictEqual(await s.instinct.allowSending(), 'denied');
+  assert.deepStrictEqual(await s.instinct.allowSending(), { sending: 'denied', problem: 'denied' });
   assert.strictEqual((await s.instinct.status()).sending, 'denied');
+});
+
+test('allowSending: any other failure says nothing about the okay: unknown, and Messages did not answer; it never rejects', async () => {
   for (const err of [new Error('boom'), Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' }), undefined, 'text']) {
     const t = setup({ sendFails: err === undefined ? Object.assign(new Error('x'), { code: 'ETIMEDOUT' }) : err });
-    assert.strictEqual(await t.instinct.allowSending(), 'denied');
+    assert.deepStrictEqual(await t.instinct.allowSending(), { sending: 'unknown', problem: 'no_answer' });
+    assert.strictEqual((await t.instinct.status()).sending, 'unknown');
   }
 });
 
-test('allowSending: an osascript that throws at once is denied', async () => {
+test('allowSending: an osascript that throws at once is "Messages did not answer", not denied', async () => {
   const instinct = createInstinct({ openDb: () => { throw new Error('x'); }, osascript: () => { throw new Error('spawn failed'); }, watchFolder: () => () => {}, folder: '/m', store: { get: () => null }, openUrl: () => {}, warn: () => {} });
-  assert.strictEqual(await instinct.allowSending(), 'denied');
-  assert.deepStrictEqual(await instinct.status(), { chat: false, reading: false, sending: 'denied' });
+  assert.deepStrictEqual(await instinct.allowSending(), { sending: 'unknown', problem: 'no_answer' });
+  assert.deepStrictEqual(await instinct.status(), { chat: false, reading: false, sending: 'unknown' });
+});
+
+test('allowSending: a check that works again after a denial turns the row allowed', async () => {
+  let fail = NOT_ALLOWED;
+  const s = setup();
+  const allow = createInstinct({ openDb: () => s.db, osascript: async () => { if (fail) throw fail; }, watchFolder: () => () => {}, folder: '/m', store: { get: () => null, set: () => {} }, openUrl: () => {}, warn: () => {} });
+  assert.strictEqual((await allow.allowSending()).problem, 'denied');
+  fail = null;
+  assert.deepStrictEqual(await allow.allowSending(), { sending: 'allowed', problem: null });
+});
+
+// ---- The okay is remembered across restarts ----
+
+test('the okay for Messages is saved when an Allow or a real send goes through, and cleared when macOS says no', async () => {
+  const a = setup();
+  assert.strictEqual(a.saved().instinctSending, undefined);
+  await a.instinct.allowSending();
+  assert.strictEqual(a.saved().instinctSending, 'allowed');
+  const b = setup();
+  await b.ask('hi');
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.strictEqual(b.saved().instinctSending, 'allowed', 'a real send that went through');
+  const c = setup({ saved: { instinctSending: 'allowed' }, sendFails: NOT_ALLOWED });
+  assert.strictEqual((await c.instinct.allowSending()).problem, 'denied');
+  assert.strictEqual(c.saved().instinctSending, null, 'cleared by a no');
+  const d = setup({ saved: { instinctSending: 'allowed' }, sendFails: NOT_ALLOWED });
+  await d.ask('hi');
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.strictEqual(d.saved().instinctSending, null, 'cleared by a send macOS refused');
+});
+
+test('another failure leaves what was saved alone', async () => {
+  const s = setup({ saved: { instinctSending: 'allowed' }, sendFails: new Error('boom') });
+  await s.instinct.allowSending();
+  assert.strictEqual(s.saved().instinctSending, 'allowed');
+});
+
+test('after a restart status reports the saved okay, and a store that cannot save is no harm', async () => {
+  const s = setup({ saved: { instinctSending: 'allowed' } });
+  assert.deepStrictEqual(await s.instinct.status(), { chat: true, reading: true, sending: 'allowed' });
+  for (const saved of [{ instinctSending: null }, { instinctSending: 'denied' }, {}]) {
+    assert.strictEqual((await setup({ saved }).instinct.status()).sending, 'unknown', JSON.stringify(saved));
+  }
+  const warns = [];
+  const broken = createInstinct({ openDb: () => setup().db, osascript: async () => {}, watchFolder: () => () => {}, folder: '/m', store: { get: () => { throw new Error('x'); }, set: () => { throw new Error('disk full'); } }, openUrl: () => {}, warn: (...a) => warns.push(a.join(' ')) });
+  assert.strictEqual((await broken.status()).sending, 'unknown');
+  assert.deepStrictEqual(await broken.allowSending(), { sending: 'allowed', problem: null });
+  assert.strictEqual(warns.length, 1);
 });
 
 test('a real send that goes through makes sending allowed; one with no Automation okay makes it denied', async () => {
@@ -776,4 +849,82 @@ test('a send answered after stop() still says what the okay was', async () => {
   await Promise.resolve();
   await Promise.resolve();
   assert.strictEqual((await s.instinct.status()).sending, 'allowed');
+});
+
+// ---- "Working" does not linger ----
+
+test('onWorking: no answer and no note for WORKING_MAX_MS ends it by itself, and the watch goes on', async () => {
+  const s = setup();
+  await s.ask('Draft one email per company');
+  assert.deepStrictEqual(s.working, [true]);
+  s.tick(WORKING_MAX_MS - CHECK_MS);
+  assert.deepStrictEqual(s.working, [true], 'not yet');
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(s.working, [true, false]);
+  assert.strictEqual(s.instinct.watching(), true, 'the answer can still come');
+  s.add({ text: '17 drafts are sitting in your Gmail' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false], 'a late answer is not a change');
+});
+
+test('onWorking: a progress note keeps it on for another WORKING_MAX_MS from the note', async () => {
+  const s = setup();
+  await s.ask('Draft one email per company');
+  s.tick(100_000);
+  s.add({ text: 'Drafting one email per company now…' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  s.tick(WORKING_MAX_MS - 100_000); // 180 s since the send, 80 s since the note
+  assert.deepStrictEqual(s.working, [true]);
+  s.tick(100_000 - KICK_MS + CHECK_MS);
+  assert.deepStrictEqual(s.working, [true, false]);
+});
+
+test('onWorking: a phone message turns it on and starts the clock from then', async () => {
+  const s = setup();
+  await s.ask('Hi');
+  s.add({ text: 'Hello! Anything you need?' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false]);
+  s.tick(10_000);
+  s.add({ mine: true, text: 'Check my calendar' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false, true]);
+  s.tick(WORKING_MAX_MS - CHECK_MS);
+  assert.deepStrictEqual(s.working, [true, false, true]);
+  s.tick(2 * CHECK_MS);
+  assert.deepStrictEqual(s.working, [true, false, true, false]);
+});
+
+test('onWorking: a short closing from the phone ("thanks", "ok") does not turn it on', async () => {
+  const s = setup();
+  await s.ask('Hi');
+  s.add({ text: 'Hello! Anything you need?' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  for (const closing of ['Thanks', 'thank you!', 'thx', 'ok', 'Okay.', 'k', 'Great!', 'cool', 'nice', 'Perfect', 'got it', 'yes', 'No', 'yep', 'nope']) {
+    s.add({ mine: true, text: closing });
+    s.changed('chat.db');
+    s.tick(KICK_MS);
+  }
+  assert.deepStrictEqual(s.working, [true, false], 'none of them is a request');
+  assert.strictEqual(s.mines.length, 15, 'each is still shown as the person\'s');
+  s.add({ mine: true, text: 'thanks, now check my mail' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  assert.deepStrictEqual(s.working, [true, false, true], 'a request that starts with thanks is a request');
+});
+
+test('onWorking: a closing while it works does not keep the clock going', async () => {
+  const s = setup();
+  await s.ask('Hi');
+  s.tick(100_000);
+  s.add({ mine: true, text: 'thanks' });
+  s.changed('chat.db');
+  s.tick(KICK_MS);
+  s.tick(WORKING_MAX_MS - 100_000);
+  assert.deepStrictEqual(s.working, [true, false]);
 });

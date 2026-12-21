@@ -56,6 +56,6 @@ contextBridge.exposeInMainWorld('buddy', {
   claudeShare: () => ipcRenderer.invoke('claude:share'),
   // Settings → Instinct (Mac): how it stands, the Allow click (macOS asks once), and the System Settings pane for a code.
   instinctStatus: () => ipcRenderer.invoke('instinct:status'),
-  allowInstinct: () => ipcRenderer.invoke('instinct:allow-sending'),
+  allowInstinct: (opts) => ipcRenderer.invoke('instinct:allow-sending', opts),
   openInstinctPrivacy: (code) => ipcRenderer.invoke('instinct:open-privacy', code),
 });

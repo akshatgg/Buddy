@@ -117,6 +117,17 @@ test('sent but not readable (no Full Disk Access): Sent, then a red line to allo
   assert.deepStrictEqual(line.buttons, ['allow-instinct']);
 });
 
+test('sent but not readable: the text is no longer waiting for a row that will never be seen', async () => {
+  const log = [];
+  const instinct = fakeInstinct(log, { ok: true, reading: false });
+  const s = setup({ instinct });
+  await s.actions.open();
+  await s.actions.send('ask instinct to book a table');
+  instinct.mine('Book a table'); // a row for the same words later is the person's own, from elsewhere
+  const mine = chatOf(s).filter((i) => i.type === 'instinct' && i.from === 'you');
+  assert.strictEqual(mine.length, 2, 'not taken for Buddy\'s own send');
+});
+
 test('Messages could not deliver it: a red line in the chat', async () => {
   const log = [];
   const instinct = fakeInstinct(log);
@@ -825,8 +836,57 @@ test("the row of Buddy's own send is not shown twice", async () => {
   await s.actions.send('ask instinct to book a table');
   instinct.mine('Book a table');
   assert.deepStrictEqual(instinctItems(s).length, 1);
-  instinct.mine('Book a table'); // and again: still not
-  assert.deepStrictEqual(instinctItems(s).length, 1);
+  instinct.mine('Book a table'); // the same words again: Buddy's send was seen, so this one is from the phone
+  assert.deepStrictEqual(instinctItems(s).map((i) => i.text), ['Book a table', 'Book a table']);
+});
+
+test('two quick sends, both rows back in one read: neither is shown twice', async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct });
+  await s.actions.open();
+  await s.actions.send('ask instinct to book a table');
+  await s.actions.send('ask instinct to book a cab');
+  instinct.mine('Book a table');
+  instinct.mine('Book a cab');
+  assert.deepStrictEqual(instinctItems(s).map((i) => i.text), ['Book a table', 'Book a cab']);
+  instinct.mine('Book a cab'); // a third, from the phone, is shown
+  assert.strictEqual(instinctItems(s).length, 3);
+});
+
+test("a row is Buddy's own when its words match with the whitespace collapsed, a selection's lines included", async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct, replies: { captureSelection: { text: 'Dear Sir,\nthanks' } } });
+  await s.actions.open();
+  await s.actions.send('ask instinct to shorten this');
+  instinct.mine('  Shorten this \n\n "Dear Sir,   thanks"\n');
+  assert.strictEqual(instinctItems(s).length, 1);
+});
+
+test("only the last 20 sends are remembered as Buddy's own", async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct });
+  await s.actions.open();
+  for (let n = 1; n <= 21; n += 1) await s.actions.send(`ask instinct to do thing ${n}`);
+  const before = instinctItems(s).length;
+  instinct.mine('Do thing 1'); // the oldest was dropped: this one looks like the phone's
+  assert.strictEqual(instinctItems(s).length, before + 1);
+  instinct.mine('Do thing 21');
+  assert.strictEqual(instinctItems(s).length, before + 1);
+});
+
+test('a send that fails leaves no entry behind for a later phone message with the same words', async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct });
+  await s.actions.open();
+  await s.actions.send('ask instinct to book a table');
+  instinct.fail('instinct_send');
+  const before = instinctItems(s).length;
+  instinct.mine('Book a table');
+  assert.strictEqual(instinctItems(s).length, before + 1);
 });
 
 test('a message from the phone with the same words as one in an older chat is shown in the new chat', async () => {
@@ -835,6 +895,7 @@ test('a message from the phone with the same words as one in an older chat is sh
   const s = setup({ instinct });
   await s.actions.open();
   await s.actions.send('ask instinct to book a table');
+  instinct.mine('Book a table'); // Buddy's own row, seen
   await s.actions.dismiss();
   await s.actions.open();
   instinct.mine('Book a table');
@@ -951,16 +1012,120 @@ test('mode on: "undo" right after Buddy put text in the app undoes that text, as
   assert.deepStrictEqual(log, [['instinctAsk', 'and now?']]);
 });
 
-test('mode on: words heard with no wake word are asked about aloud first, and a no sends nothing', async () => {
-  for (const [answers, sent] of [[['yes'], [['instinctAsk', 'what is the weather']]], [['no'], []]]) {
-    const log = [];
-    const s = setup({ instinct: fakeInstinct(log), instinctMode: true, talk: { answers } });
-    await s.actions.voice('what is the weather', { follow: true });
-    await settle();
-    assert.ok(entries(s.log, 'say').some((e) => e[1] === 'Send that to Instinct?'), 'asked aloud');
-    assert.deepStrictEqual(log, sent);
-    assert.deepStrictEqual(asked(s.log), []);
-  }
+/** Instinct mode on, and Instinct has just answered a typed message (so overheard words are likely a reply to it). */
+async function modeAfterAnswer({ answers = [], result } = {}) {
+  const log = [];
+  const instinct = fakeInstinct(log, result);
+  const s = setup({ instinct, instinctMode: true, talk: { answers } });
+  await s.actions.open();
+  await s.actions.send('what is on today');
+  instinct.reply('Lunch with Priya at 1.');
+  log.length = 0; // only what happens next
+  return { log, instinct, s };
+}
+
+test('mode on: words heard with no wake word and no recent Instinct answer are ignored: nothing said, nothing sent', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true, talk: { answers: ['yes'] } });
+  const out = await s.actions.voice('what is the weather', { follow: true });
+  await settle();
+  assert.deepStrictEqual(out, { ignored: true });
+  assert.deepStrictEqual(entries(s.log, 'hear'), [], 'no question asked');
+  assert.deepStrictEqual(entries(s.log, 'say'), []);
+  assert.deepStrictEqual(log, []);
+  assert.deepStrictEqual(chatOf(s), [], 'nothing shown');
+});
+
+test('mode on: Instinct answered 5 s ago, overheard words are asked about aloud first, and a yes sends them', async () => {
+  const { log, s } = await modeAfterAnswer({ answers: ['yes'] });
+  s.wait(5_000);
+  const out = await s.actions.voice('what is the weather', { follow: true });
+  await settle();
+  assert.deepStrictEqual(out, {});
+  assert.ok(entries(s.log, 'say').some((e) => e[1] === 'Send that to Instinct?'), 'asked aloud');
+  assert.deepStrictEqual(log, [['instinctAsk', 'what is the weather']]);
+  assert.deepStrictEqual(asked(s.log), []);
+});
+
+test('mode on: Instinct answered 5 s ago, a no sends nothing, and the next overheard sentence is ignored without asking', async () => {
+  const { log, s } = await modeAfterAnswer({ answers: ['no', 'yes'] });
+  s.wait(5_000);
+  const first = await s.actions.voice('what is the weather', { follow: true });
+  await settle();
+  assert.deepStrictEqual(first, { ignored: true });
+  assert.deepStrictEqual(log, []);
+  const asks = entries(s.log, 'hear').length;
+  s.wait(1_000);
+  const second = await s.actions.voice('and what about tomorrow', { follow: true });
+  await settle();
+  assert.deepStrictEqual(second, { ignored: true });
+  assert.strictEqual(entries(s.log, 'hear').length, asks, 'not asked again');
+  assert.strictEqual(entries(s.log, 'say').filter((e) => e[1] === 'Send that to Instinct?').length, 1);
+  assert.deepStrictEqual(log, []);
+});
+
+test('mode on: silence is a decline too', async () => {
+  const { s } = await modeAfterAnswer({ answers: [] }); // nothing heard
+  s.wait(5_000);
+  await s.actions.voice('what is the weather', { follow: true });
+  await settle();
+  const asks = entries(s.log, 'hear').length;
+  const out = await s.actions.voice('hmm', { follow: true });
+  assert.deepStrictEqual(out, { ignored: true });
+  assert.strictEqual(entries(s.log, 'hear').length, asks);
+});
+
+test('mode on: after a decline, a wake-word message and a fresh Instinct answer, overheard words are offered again', async () => {
+  const { log, instinct, s } = await modeAfterAnswer({ answers: ['no', 'yes'] });
+  s.wait(5_000);
+  await s.actions.voice('what is the weather', { follow: true }); // declined
+  await settle();
+  await s.actions.voice('what is two plus two'); // with the wake word: clears the mark, and goes to Instinct
+  await settle();
+  instinct.reply('Four.');
+  s.wait(5_000);
+  const out = await s.actions.voice('and three plus three', { follow: true });
+  await settle();
+  assert.deepStrictEqual(out, {});
+  assert.deepStrictEqual(log.map((e) => e[1]), ['what is two plus two', 'and three plus three']);
+  assert.strictEqual(entries(s.log, 'say').filter((e) => e[1] === 'Send that to Instinct?').length, 2);
+});
+
+test('mode on: a typed message clears the decline too', async () => {
+  const { log, instinct, s } = await modeAfterAnswer({ answers: ['no', 'yes'] });
+  s.wait(5_000);
+  await s.actions.voice('what is the weather', { follow: true }); // declined
+  await settle();
+  await s.actions.send('thanks');
+  instinct.reply('Welcome.');
+  s.wait(5_000);
+  const out = await s.actions.voice('one more thing', { follow: true });
+  await settle();
+  assert.deepStrictEqual(out, {});
+  assert.deepStrictEqual(log.map((e) => e[1]), ['thanks', 'one more thing']);
+});
+
+test('mode on: Instinct answered 40 s ago, overheard words are ignored without asking', async () => {
+  const { log, s } = await modeAfterAnswer({ answers: ['yes'] });
+  s.wait(40_000);
+  const out = await s.actions.voice('what is the weather', { follow: true });
+  await settle();
+  assert.deepStrictEqual(out, { ignored: true });
+  assert.deepStrictEqual(entries(s.log, 'hear'), []);
+  assert.deepStrictEqual(log, []);
+});
+
+test('mode on: a failure line from Instinct is not an answer: overheard words stay ignored', async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct, instinctMode: true, talk: { answers: ['yes'] } });
+  await s.actions.open();
+  await s.actions.send('what is on today');
+  instinct.fail('instinct_not_sent');
+  s.wait(2_000);
+  const out = await s.actions.voice('what is the weather', { follow: true });
+  assert.deepStrictEqual(out, { ignored: true });
+  assert.deepStrictEqual(entries(s.log, 'hear'), []);
 });
 
 test('mode on: an instant command heard with no wake word runs as it does today, with no question', async () => {
@@ -1067,4 +1232,236 @@ test('instinctMode(on) does nothing without an Instinct', async () => {
   const s = setup({});
   await s.actions.instinctMode(true);
   assert.deepStrictEqual(entries(s.log, 'setInstinctMode'), []);
+});
+
+// ---- A chat that comes back only because Instinct answered never carries app actions into another app ----
+
+const { MAIL, APP } = require('./helpers/actions-setup');
+const pressesOf = (s) => entries(s.log, 'helper').filter((e) => e[1] === 'press');
+
+/** Text put in app A (Undo and a "Send it?" card offered), a question to Instinct, the panel hidden, Instinct answers. */
+async function textInAppThenInstinctAnswers(options = {}) {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const quick = { try: () => null, forget: () => {}, isUndo: (t) => t === 'undo' };
+  const s = setup({ instinct, quick, answers: [reply({ text: 'Dear Sir,', doIt: true, send: true })], ...options });
+  await s.actions.open();
+  await s.actions.send('write it here');
+  assert.ok(chatOf(s).some((i) => i.text === 'Send it?'), 'a Send card is offered');
+  await s.actions.send('ask instinct what is on my calendar');
+  s.blur();
+  instinct.reply('Lunch with Priya at 1.');
+  return { s, log, instinct };
+}
+
+test('an Instinct answer resumes the chat in another app as the Instinct conversation only: no Undo, no cards, no old selection', async () => {
+  const { s } = await textInAppThenInstinctAnswers({ replies: { captureSelection: { text: '' } } });
+  s.helper.lastApp = MAIL;
+  await s.actions.open();
+  assert.strictEqual(s.actions.state().appName, 'Mail');
+  assert.strictEqual(s.actions.state().resumed, false, 'the page keeps no old draft in the new app\'s chat');
+  assert.deepStrictEqual(chatOf(s).map((i) => [i.type, i.from, i.text]), [
+    ['instinct', 'you', 'What is on my calendar'],
+    ['instinct', 'instinct', 'Lunch with Priya at 1.'],
+  ]);
+  assert.deepStrictEqual(chatOf(s).map((i) => i.id), [1, 2], 'fresh ids, in order');
+  assert.ok(!chatOf(s).some((i) => i.buttons?.includes('undo') || i.text === 'Send it?'));
+  const before = pressesOf(s).length;
+  await s.actions.send('undo'); // a fresh chat's undo: the AI's, not ⌘Z in Mail
+  assert.strictEqual(pressesOf(s).length, before, 'nothing pressed in Mail');
+});
+
+test('that chat keeps the time the Instinct answer landed: it is not renewed by being carried over', async () => {
+  const { s } = await textInAppThenInstinctAnswers();
+  s.helper.lastApp = MAIL;
+  s.wait(2 * 60_000);
+  await s.actions.open();
+  assert.strictEqual(chatOf(s).length, 2);
+  s.blur();
+  s.wait(2 * 60_000); // four minutes since the answer: still fresh, in the first app again
+  s.helper.lastApp = APP;
+  await s.actions.open();
+  assert.ok(chatOf(s).some((i) => i.text === 'Lunch with Priya at 1.'));
+  s.blur();
+  s.wait(2 * 60_000); // six minutes since the answer
+  s.helper.lastApp = MAIL;
+  await s.actions.open();
+  assert.deepStrictEqual(chatOf(s), []);
+});
+
+test('the same app in front keeps the whole chat as it is: Undo, the card, the draft', async () => {
+  const { s } = await textInAppThenInstinctAnswers();
+  await s.actions.open();
+  assert.strictEqual(s.actions.state().resumed, true);
+  assert.ok(chatOf(s).some((i) => i.text === 'Send it?'));
+  assert.ok(chatOf(s).some((i) => i.buttons?.includes('undo')));
+  await s.actions.send('undo');
+  assert.deepStrictEqual(pressesOf(s).at(-1), ['helper', 'press', { pid: 7, key: 'z', modifiers: ['cmd'] }]);
+});
+
+// ---- Instinct mode with a selection ----
+
+function quickOnly() {
+  const { createQuick } = require('../src/main/quick');
+  const urls = [];
+  return { urls, quick: createQuick({ apps: null, openUrl: async (u) => { urls.push(u); }, osascript: async () => {}, system: 'darwin' }) };
+}
+
+test('mode on, text selected: a typed instant command is Buddy\'s, and nothing goes to Instinct', async () => {
+  const { urls, quick } = quickOnly();
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true, quick, replies: { captureSelection: { text: 'Dear Sir' } } });
+  await s.actions.open();
+  await s.actions.send('open insta');
+  assert.deepStrictEqual(urls, ['https://www.instagram.com']);
+  assert.deepStrictEqual(log, []);
+  assert.deepStrictEqual(asked(s.log), []);
+});
+
+test('mode on, text selected: a hands-free instant command is Buddy\'s too', async () => {
+  const { urls, quick } = quickOnly();
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true, quick, talk: {}, replies: { captureSelection: { text: 'Dear Sir' } } });
+  await s.actions.voice('open insta');
+  await settle();
+  assert.deepStrictEqual(urls, ['https://www.instagram.com']);
+  assert.deepStrictEqual(log, []);
+});
+
+test('mode on, text selected: "undo" still undoes what Buddy put in the app', async () => {
+  const log = [];
+  const quick = { try: () => null, forget: () => {}, isUndo: (t) => t === 'undo' };
+  const s = setup({ instinct: fakeInstinct(log), quick, replies: { captureSelection: { text: 'Dear Sir' } }, answers: [reply({ text: 'Dear Madam,', doIt: true })] });
+  await s.actions.open();
+  await s.actions.send('write it here');
+  s.changeInstinctMode(true);
+  await s.actions.open(); // a selection again
+  await s.actions.send('undo');
+  assert.deepStrictEqual(pressesOf(s).at(-1), ['helper', 'press', { pid: 7, key: 'z', modifiers: ['cmd'] }]);
+  assert.deepStrictEqual(log, []);
+});
+
+test('mode on, text selected, the box empty: Enter is Buddy\'s own fix (the AI is asked), nothing goes to Instinct', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true, replies: { captureSelection: { text: 'Dear Sir' } }, answers: [reply({ text: 'Dear Madam', doIt: false })] });
+  await s.actions.open();
+  await s.actions.send('');
+  assert.deepStrictEqual(log, []);
+  assert.strictEqual(asked(s.log).length, 1);
+  assert.strictEqual(asked(s.log)[0][2].message, 'Fix this.');
+  assert.strictEqual(asked(s.log)[0][2].selection, 'Dear Sir');
+});
+
+test('mode on, text selected: the words "Fix this." typed by the person go to Instinct with the quote, as before', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true, replies: { captureSelection: { text: 'Dear Sir' } } });
+  await s.actions.open();
+  await s.actions.send('Fix this.');
+  assert.deepStrictEqual(log, [['instinctAsk', 'Fix this.\n\n"Dear Sir"']]);
+  assert.deepStrictEqual(asked(s.log), []);
+});
+
+test('mode on, text selected: typed words go to Instinct with the quoted selection (the panel showing)', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true, replies: { captureSelection: { text: 'Dear Sir' } } });
+  await s.actions.open();
+  await s.actions.send('make it warmer');
+  assert.deepStrictEqual(log, [['instinctAsk', 'make it warmer\n\n"Dear Sir"']]);
+});
+
+test('mode off, text selected: an instant command is not tried (as before)', async () => {
+  const { urls, quick } = quickOnly();
+  const s = setup({ instinct: fakeInstinct([]), quick, replies: { captureSelection: { text: 'Dear Sir' } } });
+  await s.actions.open();
+  await s.actions.send('open insta');
+  assert.deepStrictEqual(urls, []);
+  assert.strictEqual(asked(s.log).length, 1);
+});
+
+// ---- Conversation mode: a follow-up nobody confirms ends quietly ----
+
+test('mode on: a follow-up heard with no wake word that gets a no, or nothing, is ignored and nothing is sent', async () => {
+  for (const answers of [['no'], []]) {
+    const { log, s } = await modeAfterAnswer({ answers });
+    s.wait(5_000);
+    const out = await s.actions.voice('what is the weather', { follow: true });
+    await settle();
+    assert.deepStrictEqual(out, { ignored: true });
+    assert.deepStrictEqual(log, []);
+    assert.deepStrictEqual(asked(s.log), []);
+    assert.deepStrictEqual(chatOf(s).filter((i) => i.type === 'event').map((i) => i.text), ['✅ Sent to Instinct'], 'no extra "Okay, …" line from the Instinct code');
+    assert.strictEqual(chatOf(s).filter((i) => i.say === 'Okay.').length, 1, 'only sureAloud\'s own "Okay."');
+  }
+});
+
+test('mode on: a confirmed follow-up is sent and not ignored', async () => {
+  const { log, s } = await modeAfterAnswer({ answers: ['yes'] });
+  s.wait(5_000);
+  const out = await s.actions.voice('what is the weather', { follow: true });
+  await settle();
+  assert.deepStrictEqual(out, {});
+  assert.deepStrictEqual(log, [['instinctAsk', 'what is the weather']]);
+});
+
+test('"ask instinct …" heard with no wake word and answered no is not marked ignored (the explicit route)', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), talk: { answers: ['no'] } });
+  const out = await s.actions.voice('ask instinct to book a table', { follow: true });
+  await settle();
+  assert.deepStrictEqual(out, {});
+  assert.deepStrictEqual(log, []);
+});
+
+// ---- Small ones ----
+
+test('mode on: sending to Instinct forgets the older instant command, as the explicit route does', async () => {
+  let forgotten = 0;
+  const quick = { try: () => null, forget: () => { forgotten += 1; }, isUndo: () => false };
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true, quick });
+  await s.actions.open();
+  await s.actions.send('what is the weather');
+  assert.deepStrictEqual(log, [['instinctAsk', 'what is the weather']]);
+  assert.ok(forgotten >= 1);
+  const before = forgotten;
+  await s.actions.send('ask instinct to book a table');
+  assert.ok(forgotten > before);
+});
+
+test('mode on: forget is called right before the send, so "again" cannot repeat an older command', async () => {
+  const order = [];
+  const quick = { try: () => null, forget: () => order.push('forget'), isUndo: () => false };
+  const instinct = { ...fakeInstinct([]), async ask() { order.push('ask'); return { ok: true, reading: true }; } };
+  const s = setup({ instinct, instinctMode: true, quick });
+  await s.actions.open();
+  await s.actions.send('what is the weather');
+  assert.deepStrictEqual(order.slice(-2), ['forget', 'ask']);
+});
+
+test('a send whose osascript failed is not the question a later answer belongs to', async () => {
+  for (const code of ['instinct_automation', 'instinct_send', 'instinct_timeout']) {
+    const log = [];
+    const instinct = fakeInstinct(log);
+    const s = setup({ instinct });
+    await s.actions.open();
+    await s.actions.send('ask instinct to book a table');
+    instinct.fail(code);
+    await s.actions.dismiss();
+    await s.actions.open();
+    instinct.reply('Something else landed.');
+    assert.ok(!instinctItems(s).some((i) => i.from === 'you'), `${code}: no question is made up`);
+  }
+});
+
+test('a later ask is not forgotten when an earlier send fails; the row check\'s not-sent does not clear it', async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct });
+  await s.actions.open();
+  await s.actions.send('ask instinct to book a table');
+  instinct.fail('instinct_not_sent');
+  await s.actions.dismiss();
+  await s.actions.open();
+  instinct.reply('Booked.');
+  assert.deepStrictEqual(instinctItems(s).map((i) => i.text), ['Book a table', 'Booked.']);
 });

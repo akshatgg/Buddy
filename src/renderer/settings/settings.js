@@ -101,6 +101,8 @@ $('claude-get').addEventListener('click', async (e) => {
 
 const INSTINCT_URL = 'https://instinct.com/';
 let asking = false; // the Allow click waits on macOS's question (up to a minute): the button says so
+let lastSending = 'unknown'; // the answer about sending the page last showed: Check again asks macOS again only after 'denied'
+let sendProblem = null; // what the last Allow found when it did not work: 'no_answer' (Messages did not answer), else null
 
 /** Settings → Instinct: the three steps and where each stands (instinct-view.js), asked of main when the section shows and after each button. */
 async function renderInstinct(status) {
@@ -110,7 +112,8 @@ async function renderInstinct(status) {
     showStatus('instinct-status', r.error.message, 'error');
     return;
   }
-  const view = instinctView(r);
+  lastSending = r.sending;
+  const view = instinctView({ ...r, problem: sendProblem });
   if (!view.available) {
     showStatus('instinct-status', "Instinct isn't available on this computer.", 'muted');
     return;
@@ -128,7 +131,7 @@ async function renderInstinct(status) {
 }
 
 /** A button of a row: open Instinct's site, ask macOS for Messages (Allow), or open Full Disk Access; then look again. */
-async function instinctAction(action) {
+async function instinctAction(action, opts) {
   let r = null;
   if (action === 'open-site') r = await window.buddy.openUrl(INSTINCT_URL);
   else if (action === 'open-disk') r = await window.buddy.openInstinctPrivacy('instinct_disk');
@@ -138,16 +141,12 @@ async function instinctAction(action) {
     $('instinct-sending-btn').disabled = true;
     $('instinct-sending-btn').textContent = 'Asking…';
     try {
-      r = await window.buddy.allowInstinct();
+      r = await window.buddy.allowInstinct(opts);
     } finally {
       asking = false;
       $('instinct-sending-btn').disabled = false;
     }
-    if (r.ok && r.sending === 'denied') {
-      await renderInstinct(r);
-      showStatus('instinct-status', 'Switch Buddy on under Automation (Messages), then press Check again.', 'muted');
-      return;
-    }
+    sendProblem = r.ok ? r.problem ?? null : null; // the row says what to do: turn Buddy on under Automation, or check Messages is signed in
     await renderInstinct(r.ok ? r : undefined);
     if (!r.ok) showStatus('instinct-status', r.error.message, 'error');
     return;
@@ -158,7 +157,10 @@ async function instinctAction(action) {
 for (const key of ['chat', 'sending', 'reading']) {
   $(`instinct-${key}-btn`).addEventListener('click', () => instinctAction($(`instinct-${key}-btn`).dataset.action));
 }
-$('instinct-check').addEventListener('click', () => renderInstinct());
+$('instinct-check').addEventListener('click', () => {
+  if (instinctView.checkAgainAllows(lastSending)) instinctAction('allow', { recheck: true }); // System Settings stays closed here; the person may have turned Buddy on under Automation: macOS cannot ask again, so Allow finds out
+  else renderInstinct();
+});
 $('instinct-on').addEventListener('change', () => save({ instinctMode: $('instinct-on').checked }, 'instinct-mode-status'));
 
 // ---- Claude Code's projects ----

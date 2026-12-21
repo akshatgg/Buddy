@@ -49,6 +49,7 @@ const DEFAULTS = Object.freeze({
   duckRestore: null, // the volume to put back while the sound is lowered (so that a crash cannot leave it low); never set from Settings
   agentAgreed: false, // the person said yes to the first job's question (runner.js); never set from Settings
   instinctMode: false, // Instinct mode (the panel's "Instinct" button, Settings → Instinct): what is typed or said goes to Instinct, except quick things (src/main/actions.js)
+  instinctSending: null, // 'allowed' once macOS let Buddy control Messages (a send or Allow went through), so Settings → Instinct shows the step done after a restart; cleared when macOS says no (src/main/instinct.js)
   instinctHandle: null, // a manual override of Instinct's handle in Messages (src/main/instinct.js); nothing writes it, and Settings does not show it
   home: 'notch', // Settings → Buddy's "Where Buddy lives": 'notch' (on a Mac with one) or 'floating' (src/main/home.js)
   notchLook: 'face', // Settings → Buddy's "In the notch": Buddy's 'face' or two 'eyes' (src/main/notch-window.js)

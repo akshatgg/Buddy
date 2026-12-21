@@ -564,17 +564,19 @@ function registerSettingsIpc({
 
   handleSettings('instinct:status', async () => (instinct ? instinctStatus() : { available: false }));
 
-  handleSettings('instinct:allow-sending', async () => {
+  // `{ recheck: true }` is Check again: it asks macOS again, but never opens System Settings (only the Allow button does).
+  handleSettings('instinct:allow-sending', async (opts) => {
     if (!instinct) return { available: false };
-    const answer = await instinct.allowSending();
-    if (answer !== 'allowed') { // macOS did not let it: its Automation list is where to switch Buddy on
+    const recheck = isPlainObject(opts) && opts.recheck === true;
+    const { problem } = await instinct.allowSending();
+    if (problem === 'denied' && !recheck) { // macOS said no: its Automation list is where to switch Buddy on (anything else is not about Automation)
       try {
         await instinct.openPrivacy('instinct_automation');
       } catch (err) {
         console.warn('[buddy] could not open System Settings:', err.code || err.name);
       }
     }
-    return instinctStatus();
+    return { ...(await instinctStatus()), problem }; // the page says why when Messages did not answer ('no_answer')
   });
 
   handleSettings('instinct:open-privacy', async (code) => {

@@ -111,20 +111,57 @@ const rule = (selector) => {
   return m[1];
 };
 
-test('the badge is a white circle about a fifth of the head wide, circling on the stars\' orbit once in 2.4 s', () => {
+test('the badge is a white circle 0.3 of the head wide, circling on its own keyframes once in 2.4 s', () => {
   const r = rule('.buddy-instinct');
-  assert.match(r, /--size:\s*max\(\d+px,\s*calc\(var\(--head-w\)\s*\*\s*0\.2\)\)/);
+  assert.match(r, /--size:\s*max\(\d+px,\s*calc\(var\(--head-w\)\s*\*\s*0\.3\)\)/);
   assert.match(r, /border-radius:\s*50%/);
   assert.match(r, /overflow:\s*hidden/);
   assert.match(r, /background:\s*#fff/);
   assert.match(r, /box-shadow/);
   assert.match(r, /pointer-events:\s*none/);
-  assert.match(r, /animation:\s*buddy-symbol-orbit 2\.4s linear infinite/);
+  assert.match(r, /animation:\s*buddy-instinct-orbit 2\.4s linear infinite/);
   assert.match(r, /left:\s*calc\(var\(--head-x\)\s*\+\s*var\(--x, 0\)\s*\*\s*var\(--head-w\)/);
   assert.match(r, /top:\s*calc\(var\(--head-y\)\s*\+\s*var\(--y, 0\)\s*\*\s*var\(--head-w\)/);
   assert.match(rule('.buddy-instinct img'), /object-fit:\s*cover/);
-  const symbols = read('symbols.css');
-  assert.match(symbols, /@keyframes buddy-symbol-orbit/, 'the keyframes are the stars\'');
+  assert.match(css, /@keyframes buddy-instinct-orbit/, 'its own keyframes: the stars\' turn and scale as they go');
+});
+
+/** The body of `@keyframes name { … }`. */
+function keyframesOf(text, name) {
+  const start = text.match(new RegExp(`@keyframes\\s+${name}\\s*\\{`));
+  assert.ok(start, `@keyframes ${name}`);
+  let depth = 1;
+  let i = start.index + start[0].length;
+  const from = i;
+  while (depth > 0 && i < text.length) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}') depth--;
+    i++;
+  }
+  return text.slice(from, i - 1);
+}
+
+test('the badge traces the stars\' ring (RING): twelve steps round the ellipse, upright, opaque, and the loop closes where it began', () => {
+  // Each step puts the badge on the ring's point at that part of a turn, from where it was placed (--x, --y).
+  const POINT = /translate\(\s*calc\(\(\s*(-?[\d.]+)\s*-\s*var\(--x\)\)\s*\*\s*var\(--head-w\)\)\s*,\s*calc\(\(\s*(-?[\d.]+)\s*-\s*var\(--y\)\)\s*\*\s*var\(--head-w\)\)\s*\)/;
+  const body = keyframesOf(css, 'buddy-instinct-orbit');
+  const steps = [...body.matchAll(/([\d.]+)%\s*\{([^}]*)\}/g)].map(([, percent, decl]) => {
+    const point = decl.match(POINT);
+    assert.ok(point, `${percent}%: a translate to a point on the ring`);
+    assert.doesNotMatch(decl, /rotate|scale/, `${percent}%: the logo stays upright and the same size`);
+    const opacity = decl.match(/opacity:\s*([\d.]+)/);
+    assert.ok(!opacity || Number(opacity[1]) === 1, `${percent}%: fully opaque`);
+    return { turn: Number(percent) / 100, x: Number(point[1]), y: Number(point[2]), decl };
+  });
+  assert.strictEqual(steps.length, 13, 'twelve steps round the ring');
+  steps.forEach(({ turn, x, y }, i) => {
+    assert.ok(Math.abs(turn - i / 12) < 0.001, `step ${i} is at ${i}/12 of a turn: ${turn}`);
+    const angle = (2 * Math.PI * i) / 12;
+    assert.ok(Math.abs(x - RING.a * Math.cos(angle)) <= 0.0006, `step ${i}: x ${x}`);
+    assert.ok(Math.abs(y - (RING.y + RING.b * Math.sin(angle))) <= 0.0006, `step ${i}: y ${y}`);
+  });
+  assert.strictEqual(steps[0].decl.trim(), steps[12].decl.trim(), 'the last step is the first: no jump at the loop point');
+  assert.ok(Math.abs(steps[0].x - RING.a) <= 0.0006 && Math.abs(steps[0].y - RING.y) <= 0.0006, 'it starts where --x and --y put it');
 });
 
 test('with reduced motion it sits still at the ring\'s front-right point', () => {

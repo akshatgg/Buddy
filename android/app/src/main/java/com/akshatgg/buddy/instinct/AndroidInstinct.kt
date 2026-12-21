@@ -1,0 +1,71 @@
+package com.akshatgg.buddy.instinct
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Telephony
+
+/**
+ * The phone's side of InstinctApps: opens Instinct's chat in the SMS app, or in Telegram, with the text in the box. It
+ * only opens a chat: sending is InstinctSender's, through the notification's reply or the chat's own Send.
+ */
+class PhoneInstinctApps(private val context: Context) : InstinctApps {
+    override fun defaultSms(): String? = Telephony.Sms.getDefaultSmsPackage(context)
+
+    override fun telegram(): String? = TELEGRAM_APPS.firstOrNull(::installed)
+
+    override fun openSms(pkg: String, text: String) {
+        context.startActivity(
+            Intent(Intent.ACTION_SENDTO, Uri.parse(smsLink()))
+                .putExtra("sms_body", text)
+                .setPackage(pkg)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
+    override fun openTelegram(pkg: String, username: String, text: String) {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(telegramLink(username, text)))
+                .setPackage(pkg)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
+    /** Whether the app is on the phone (the manifest's <queries> let Buddy see these packages). */
+    private fun installed(pkg: String): Boolean = try {
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.packageManager.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION") context.packageManager.getApplicationInfo(pkg, 0)
+        }
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    companion object {
+        /** Telegram from Google Play, then the one downloaded from telegram.org. */
+        val TELEGRAM_APPS = listOf("org.telegram.messenger", "org.telegram.messenger.web")
+
+        /** Instinct's chat in an SMS app: smsto:+16283048827 (the text goes in the intent's sms_body). */
+        fun smsLink(): String = "smsto:$INSTINCT_NUMBER"
+
+        /**
+         * Telegram's link to a chat with a draft in its box (core.telegram.org/api/links): tg://resolve?domain=<username>&text=<draft>,
+         * the draft as UTF-8 with every character that is not a letter, a number or - . _ ~ as %XX (a space is %20, never +).
+         */
+        fun telegramLink(username: String, text: String): String = "tg://resolve?domain=${percent(username)}&text=${percent(text)}"
+
+        internal fun percent(text: String): String {
+            val out = StringBuilder()
+            for (b in text.toByteArray(Charsets.UTF_8)) {
+                val c = b.toInt() and 0xFF
+                val plain = c in 'A'.code..'Z'.code || c in 'a'.code..'z'.code || c in '0'.code..'9'.code || c == '-'.code || c == '.'.code || c == '_'.code || c == '~'.code
+                if (plain) out.append(c.toChar()) else out.append('%').append("0123456789ABCDEF"[c shr 4]).append("0123456789ABCDEF"[c and 15])
+            }
+            return out.toString()
+        }
+    }
+}

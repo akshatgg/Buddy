@@ -60,21 +60,23 @@ function createInstinct({
     db = null;
   }
 
-  /** Instinct's handle: saved, else found in the database (and saved), else its known number when nothing can be read. */
+  /**
+   * Instinct's handle: saved, else found in the database (and saved), else its known number (not saved: sending to it
+   * starts the chat, and the next ask finds the chat then).
+   */
   function handleFor(d) {
     const saved = store.get('instinctHandle');
     if (validHandle(saved)) return saved;
-    if (!d) return KNOWN_HANDLE;
-    const found = findHandle(d);
-    if (validHandle(found)) store.set({ instinctHandle: found });
-    return validHandle(found) ? found : null;
+    const found = d ? findHandle(d) : null;
+    if (!validHandle(found)) return KNOWN_HANDLE;
+    store.set({ instinctHandle: found });
+    return found;
   }
 
   async function ask(text, { onReply, onFail = () => {} }) {
     warmVoice(); // an answer may be said soon: the voice is loaded before it
     const d = database();
     const handle = handleFor(d);
-    if (!handle) return { ok: false, code: 'instinct_no_chat' };
     const after = watch ? watch.after : d ? lastRowid(d) : 0;
     try {
       await osascript(sendArgs(handle, text));

@@ -30,7 +30,7 @@ function fakeTimers() {
 }
 
 /** Messages' database as instinct.js reads it, through instinct-messages.js's SQL: rows the test adds as Messages would. */
-function fakeDb({ denied = false } = {}) {
+function fakeDb({ denied = false, known = false, hello = '+16283048827', findFails = false } = {}) {
   const rows = []; // { id, handle, mine, text, error }
   let id = 100;
   const db = {
@@ -40,10 +40,13 @@ function fakeDb({ denied = false } = {}) {
       return {
         get: (...p) => {
           if (sql.includes('MAX(ROWID)')) return { id: rows.length ? rows.at(-1).id : id };
-          if (sql.includes('LIKE')) return { handle: '+16283048827' };
-          return { handle: p[0] };
+          if (sql.includes('chat_identifier = ?')) {
+            if (findFails) throw new Error('database is locked');
+            return known ? { handle: p[0] } : undefined;
+          }
+          return undefined;
         },
-        all: (handle, after) => rows.filter((r) => r.handle === handle && r.id > after).map((r) => ({
+        all: (handle, after) => sql.includes('MIN(f.ROWID)') ? (hello ? [{ handle: hello, text: "Hi. I'm Instinct." }] : []) : rows.filter((r) => r.handle === handle && r.id > after).map((r) => ({
           id: r.id, text: r.text, body: null, mine: r.mine ? 1 : 0, error: r.error || 0, files: 0, at: 5000,
         })),
       };
@@ -56,9 +59,9 @@ function fakeDb({ denied = false } = {}) {
   };
 }
 
-function setup({ denied = false, sendFails = null, saved = {}, openFails = false } = {}) {
+function setup({ denied = false, sendFails = null, saved = {}, openFails = false, found = {} } = {}) {
   const t = fakeTimers();
-  const d = fakeDb({ denied });
+  const d = fakeDb({ denied, ...found });
   const log = [];
   let data = { ...saved };
   let onChange = null;
@@ -86,13 +89,28 @@ test('sendArgs: the handle first, then the text, so a text starting with "-" is 
 });
 
 test('ask: warms the voice, finds and saves the handle, sends, and watches', async () => {
-  const s = setup();
+  const s = setup({ found: { hello: '+16280000000' } });
   const r = await s.ask('Book a table for 2 at 8');
   assert.deepStrictEqual(r, { ok: true, reading: true });
-  assert.deepStrictEqual(s.log.slice(0, 3), [['warm'], ['open'], ['osascript', ['+16283048827', 'Book a table for 2 at 8']]]);
+  assert.deepStrictEqual(s.log.slice(0, 3), [['warm'], ['open'], ['osascript', ['+16280000000', 'Book a table for 2 at 8']]]);
   assert.deepStrictEqual(s.log.at(-1), ['watch', '/Users/me/Library/Messages']);
-  assert.strictEqual(s.saved().instinctHandle, '+16283048827');
+  assert.strictEqual(s.saved().instinctHandle, '+16280000000');
   assert.strictEqual(s.instinct.watching(), true);
+});
+
+test('the handle: saved first, then found in the database (and saved), else Instinct\'s known number (not saved)', async () => {
+  const saved = setup({ saved: { instinctHandle: 'me@instinct.example' }, found: { known: true } });
+  await saved.ask('Hi');
+  assert.deepStrictEqual(saved.log.find((e) => e[0] === 'osascript'), ['osascript', ['me@instinct.example', 'Hi']]);
+  const known = setup({ found: { known: true, hello: null } });
+  await known.ask('Hi');
+  assert.deepStrictEqual(known.log.find((e) => e[0] === 'osascript'), ['osascript', ['+16283048827', 'Hi']]);
+  assert.strictEqual(known.saved().instinctHandle, '+16283048827', 'found in the database');
+  const none = setup({ found: { known: false, hello: null } });
+  assert.deepStrictEqual(await none.ask('Hi'), { ok: true, reading: true });
+  assert.deepStrictEqual(none.log.find((e) => e[0] === 'osascript'), ['osascript', ['+16283048827', 'Hi']]);
+  assert.strictEqual(none.saved().instinctHandle, undefined, 'a handle that was only guessed is not saved');
+  assert.strictEqual(none.instinct.watching(), true);
 });
 
 test('an answer is handed over within KICK_MS of a change in the folder, and our own message is not', async () => {

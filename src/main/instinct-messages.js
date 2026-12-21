@@ -11,17 +11,25 @@ const FILE_LINE = "Sent a picture or a file. It's in Messages.";
 const APPLE_EPOCH_MS = 978307200000; // 2001-01-01, where Messages' dates start
 const SPOKEN_MAX = 400; // a longer answer is cut at a sentence when said; the chat shows all of it
 
-/** Instinct's handle: the 1:1 chat (style 45) whose first message from them says "I'm Instinct", else its known number if that chat is here, else null. */
+// Instinct's hello: "I'm Instinct" as words, in that case (LIKE ignores case and word edges, so it only narrows the rows)
+const HELLO = /\bI['’]m Instinct\b/;
+
+/**
+ * Instinct's handle. First its known number, if that 1:1 chat (style 45) is here. Else the oldest 1:1 chat whose FIRST
+ * message from them says "I'm Instinct": what a friend says later in their chat never counts. Else null.
+ */
 function findHandle(db) {
-  const hello = db.prepare(`
-    SELECT c.chat_identifier AS handle FROM chat c
-    JOIN chat_message_join j ON j.chat_id = c.ROWID
-    JOIN message m ON m.ROWID = j.message_id
-    WHERE c.style = 45 AND m.is_from_me = 0 AND (m.text LIKE ? OR m.text LIKE ?)
-    ORDER BY m.ROWID LIMIT 1`).get("%I'm Instinct%", '%I’m Instinct%');
-  if (hello?.handle) return String(hello.handle);
-  const known = db.prepare('SELECT chat_identifier AS handle FROM chat WHERE chat_identifier = ? LIMIT 1').get(KNOWN_HANDLE);
-  return known?.handle ? String(known.handle) : null;
+  const known = db.prepare('SELECT chat_identifier AS handle FROM chat WHERE style = 45 AND chat_identifier = ? LIMIT 1').get(KNOWN_HANDLE);
+  if (known?.handle) return String(known.handle);
+  const firsts = db.prepare(`
+    SELECT c.chat_identifier AS handle, m.text AS text FROM chat c
+    JOIN message m ON m.ROWID = (
+      SELECT MIN(f.ROWID) FROM chat_message_join j JOIN message f ON f.ROWID = j.message_id
+      WHERE j.chat_id = c.ROWID AND f.is_from_me = 0 AND f.associated_message_type = 0)
+    WHERE c.style = 45 AND (m.text LIKE ? OR m.text LIKE ?)
+    ORDER BY m.ROWID`).all("%I'm Instinct%", '%I’m Instinct%');
+  const hello = firsts.find((r) => typeof r.text === 'string' && HELLO.test(r.text));
+  return hello?.handle ? String(hello.handle) : null;
 }
 
 /** The newest message's ROWID in the whole database, or 0: what was already there before a send. */

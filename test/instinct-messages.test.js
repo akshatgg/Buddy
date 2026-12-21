@@ -52,13 +52,51 @@ test('findHandle: the 1:1 chat whose first message from them says "I\'m Instinct
   assert.strictEqual(findHandle(m.db), '+16280000000');
 });
 
-test('findHandle: the curly apostrophe too, then the known number, then nothing', () => {
-  const curly = fakeMessages();
-  curly.msg(curly.chat('a@b.com'), { text: 'Hi. I’m Instinct.' });
-  assert.strictEqual(findHandle(curly.db), 'a@b.com');
+test('findHandle: a friend who says "instinctively" later, or says it in their first message in lower case, is not Instinct', () => {
+  const m = fakeMessages();
+  const friend = m.chat('+15550001111');
+  m.msg(friend, { text: 'hey, long time' });
+  m.msg(friend, { text: "honestly i'm instinctively against it" }); // older than Instinct's hello, and it says "i'm instinct"
+  const lower = m.chat('+15550002222');
+  m.msg(lower, { text: "i'm instinct about these things" });
+  const instinct = m.chat('+16280000000');
+  m.msg(instinct, { text: "Hi Akshat. I'm Instinct, your personal assistant." });
+  assert.strictEqual(findHandle(m.db), '+16280000000');
+  const only = fakeMessages();
+  only.msg(only.chat('+15550002222'), { text: "i'm instinct about these things" });
+  assert.strictEqual(findHandle(only.db), null);
+});
+
+test('findHandle: only a chat\'s first message from them counts, not a tapback or one of mine before it', () => {
+  const m = fakeMessages();
+  const instinct = m.chat('+16280000000');
+  m.msg(instinct, { text: 'Hi, can you help?', mine: 1 });
+  m.msg(instinct, { text: 'Liked "Hi"', assoc: 2000 });
+  m.msg(instinct, { text: "Hi Akshat. I'm Instinct, your personal assistant." });
+  const later = m.chat('+15550001111');
+  m.msg(later, { text: 'hello' });
+  m.msg(later, { text: "I'm Instinct, ha" }); // not its first message
+  assert.strictEqual(findHandle(m.db), '+16280000000');
+});
+
+test('findHandle: the oldest chat whose first message says it; the curly apostrophe too', () => {
+  const m = fakeMessages();
+  m.msg(m.chat('a@b.com'), { text: 'Hi. I’m Instinct.' });
+  m.msg(m.chat('c@d.com'), { text: "Hi. I'm Instinct." });
+  assert.strictEqual(findHandle(m.db), 'a@b.com');
+});
+
+test('findHandle: the known number\'s 1:1 chat wins, even over another chat that says "I\'m Instinct"', () => {
   const known = fakeMessages();
   known.msg(known.chat(KNOWN_HANDLE), { text: 'Done!' });
   assert.strictEqual(findHandle(known.db), KNOWN_HANDLE);
+  const fan = fakeMessages();
+  fan.msg(fan.chat('+15550001111'), { text: "I'm Instinct's biggest fan lol" });
+  fan.msg(fan.chat(KNOWN_HANDLE), { text: 'Done!' });
+  assert.strictEqual(findHandle(fan.db), KNOWN_HANDLE);
+  const group = fakeMessages();
+  group.msg(group.chat(KNOWN_HANDLE, 43), { text: 'Done!' }); // only a 1:1 chat counts
+  assert.strictEqual(findHandle(group.db), null);
   assert.strictEqual(findHandle(fakeMessages().db), null);
 });
 

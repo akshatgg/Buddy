@@ -150,12 +150,28 @@ function spokenReply(text) {
 }
 
 // Instinct's first words of a request still being worked on ("On it.", "Drafting one email per company now…", "Let me
-// check"), as against its answer. Only the start of the text is looked at.
-const UNDER_WAY = /^(?:on it|working on it|got it|sure thing|give me|one (?:sec|second|moment|min(?:ute)?)|let me|i'?ll\b|i will\b|i'?m (?:on|looking|checking|working|drafting|pulling|searching|finding|booking|getting)|looking|checking|hang on|hold on|drafting|pulling|searching|finding|booking|working)/i;
+// check"), as against its answer. Only the start of the text is looked at, and every alternative ends at a word boundary
+// ("On iteration 3" is not "on it"). A progress word ("looking", "booking", …) does not count when what follows is the
+// result ("Looking good", "Booking confirmed", "Working hours", "Checking complete"): that is an answer.
+const WORD_END = '(?![A-Za-z])';
+const PROGRESS = '(?:looking|checking|working|drafting|pulling|searching|finding|booking)';
+const RESULT_WORD = '(?:confirmed|good|great|fine|hours?|done|complete|completed|finished|ready|sent|booked|successful)';
+const PROGRESS_NOTE = `(?!\\s+${RESULT_WORD}${WORD_END})`;
+const UNDER_WAY = new RegExp(`^(?:(on it|got it|sure thing)${WORD_END}|working on it${WORD_END}|give me${WORD_END}`
+  + `|one (?:sec|second|moment|min(?:ute)?)${WORD_END}|let me${WORD_END}|i'?ll${WORD_END}|i will${WORD_END}`
+  + `|i'?m (?:on${WORD_END}|(?:${PROGRESS}|getting)${WORD_END}${PROGRESS_NOTE})|${PROGRESS}${WORD_END}${PROGRESS_NOTE}`
+  + `|hang on${WORD_END}|hold on${WORD_END})`, 'i');
+const COMPLETION = /\b(?:done|booked|sent|added|here|confirmed|finished|complete|completed|ready)\b/i; // "Got it, booked." is the answer
+const NOTE_MAX = 160; // a progress note is short: a longer message is the answer
 
 /** Whether Instinct's message says it is still on the request (an acknowledgement or a progress note) and is not the answer. */
 function looksUnderWay(text) {
-  return typeof text === 'string' && UNDER_WAY.test(text.trimStart());
+  if (typeof text !== 'string') return false;
+  const start = text.trimStart();
+  if (start.length > NOTE_MAX || /let me know/i.test(start)) return false;
+  const found = UNDER_WAY.exec(start);
+  if (!found) return false;
+  return !(found[1] && COMPLETION.test(start.slice(found[0].length))); // "on it" / "got it" / "sure thing" followed by the result
 }
 
 module.exports = { looksUnderWay, findHandle, knownHandle, helloHandle, lastRowid, messagesAfter, sentStatus, messageText, bodyText, spokenReply, KNOWN_HANDLE, FILE_LINE };

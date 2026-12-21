@@ -81,8 +81,8 @@ function setup({
   deviceVoices = [], withVoice = true,
   // Buddy's natural voice (natural-voice.js): a stand-in noting what it is told; null leaves it out.
   natural = null,
-  // "Ask Instinct" (instinct.js): a stand-in noting what it is asked; `instinct` is its status() and `allowAnswer` what allowSending() says. null leaves it out, as on Windows.
-  instinct = null, allowAnswer = 'allowed',
+  // "Ask Instinct" (instinct.js): a stand-in noting what it is asked; `instinct` is its status() and `allowAnswer` what allowSending() says ({ sending, problem }). null leaves it out, as on Windows.
+  instinct = null, allowAnswer = { sending: 'allowed', problem: null },
 } = {}) {
   let wakeChanged = null;
   const said = [];
@@ -1967,15 +1967,23 @@ test('instinct:status without an Instinct (Windows) says it is not available, an
 
 test('instinct:allow-sending asks macOS through instinct.js and answers the status after it', async () => {
   const s = setup({ instinct: INSTINCT_ALL });
-  assert.deepStrictEqual(await s.call('instinct:allow-sending'), { ok: true, available: true, ...INSTINCT_ALL });
+  assert.deepStrictEqual(await s.call('instinct:allow-sending'), { ok: true, available: true, ...INSTINCT_ALL, problem: null });
   assert.deepStrictEqual(s.calls, [['instinctAllow'], ['instinctStatus']], 'allowed: System Settings is not opened');
 });
 
 test('instinct:allow-sending that is denied opens the Automation pane in System Settings', async () => {
-  const s = setup({ instinct: { chat: true, reading: true, sending: 'denied' }, allowAnswer: 'denied' });
+  const s = setup({ instinct: { chat: true, reading: true, sending: 'denied' }, allowAnswer: { sending: 'denied', problem: 'denied' } });
   const r = await s.call('instinct:allow-sending');
   assert.strictEqual(r.sending, 'denied');
+  assert.strictEqual(r.problem, 'denied');
   assert.deepStrictEqual(s.calls, [['instinctAllow'], ['instinctPrivacy', 'instinct_automation'], ['instinctStatus']]);
+});
+
+test('instinct:allow-sending when Messages did not answer opens nothing and says so: the Automation pane would be the wrong advice', async () => {
+  const s = setup({ instinct: { chat: true, reading: true, sending: 'unknown' }, allowAnswer: { sending: 'unknown', problem: 'no_answer' } });
+  const r = await s.call('instinct:allow-sending');
+  assert.deepStrictEqual([r.sending, r.problem], ['unknown', 'no_answer']);
+  assert.deepStrictEqual(s.calls, [['instinctAllow'], ['instinctStatus']], 'System Settings is not opened');
 });
 
 test('instinct:open-privacy opens only the two panes the section has, by code', async () => {

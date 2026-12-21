@@ -18,7 +18,7 @@
   - Shown → first word spoken: the natural voice is warmed when the request is sent, so no model load on the answer.
 - Privacy:
   - Buddy only ever reads Instinct's one chat. It never reads, keeps or uploads any other message.
-  - The only thing saved is Instinct's handle (`instinctHandle` in the settings file).
+  - The only things saved are settings: whether Instinct mode is on and that sending was allowed (and an optional manual handle).
   - Nothing goes to Buddy's server.
 - Sending needs no card or "Okay to send?". The person named Instinct, and that is the okay.
 - Instinct's chat is the 1:1 chat (`chat.style = 45`) whose first message from them contains "I'm Instinct". If that message isn't on this Mac, Buddy falls back to Instinct's number `+16283048827`.
@@ -35,7 +35,7 @@
 
 The code in the tasks below is the first draft. Reviews changed these points, and the code in the repo is what counts:
 
-- **Finding the chat:** Instinct's number wins when that 1:1 chat exists; otherwise the chat whose first message says "I'm Instinct" (checked exactly, in SQL with `GLOB` and then in JS). Nothing is saved, and there is no "no chat" error: Buddy falls back to the number.
+- **Finding the chat:** Instinct's number wins when that 1:1 chat exists; otherwise the chat whose first message says "I'm Instinct" (checked exactly, in SQL with `GLOB` and then in JS). The handle is not saved, and there is no "no chat" error: Buddy falls back to the number.
 - **Sending does not wait:** `ask()` returns as soon as the text is handed to `osascript`. A failure comes later through `onFail(code)` and turns the "Sent" line red.
 - **Heard with no wake word:** Buddy asks "Send that to Instinct?" and sends only on a yes. A hands-free request never attaches the selected text.
 - **In the chat:** your message shows as "To Instinct" on the right and Instinct's on the left (a new `instinct` item kind), kept out of the AI's history. With the panel hidden the answer goes in the speech bubble.

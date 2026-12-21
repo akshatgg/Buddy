@@ -255,7 +255,8 @@ test('spokenReply: a quote, > or ] after a link is not part of it, unless the li
 test('looksUnderWay: an acknowledgement or a progress note is under way; an answer is not', () => {
   for (const text of ['On it. I\'ll pull the founder emails…', 'Drafting one email per company now…', 'Let me check.', 'on it', 'Working on it!',
     'Got it', 'Sure thing, one sec', 'Give me a minute', 'One moment', "I'll look into that", 'I will check', "I'm checking your calendar",
-    'Looking at your inbox', 'Checking now', 'Hang on', 'Hold on a sec', 'Pulling the numbers', 'Searching your drive', 'Finding flights', 'Booking it now']) {
+    'Looking at your inbox', 'Checking now', 'Hang on', 'Hold on a sec', 'Pulling the numbers', 'Searching your drive', 'Finding flights', 'Booking it now',
+    'On it.', "On it. I'll pull the founder emails for those companies", 'Drafting one email per company now, in your personal Gmail', 'Looking into it now']) {
     assert.strictEqual(looksUnderWay(text), true, text);
   }
   for (const text of ['Delhi is 12 degrees right now with fog.', '17 drafts are sitting in your Gmail', '6:06 on Tuesday morning.',
@@ -263,6 +264,32 @@ test('looksUnderWay: an acknowledgement or a progress note is under way; an answ
     assert.strictEqual(looksUnderWay(text), false, text);
   }
   for (const odd of [null, undefined, 5, {}]) assert.strictEqual(looksUnderWay(odd), false, String(odd));
+});
+
+test('looksUnderWay: finished answers that only start like a note are not under way', () => {
+  for (const text of ['Got it — booked a table for 2 at 8.', 'Let me know if you want the 8pm slot instead.', 'Booking confirmed for Friday 8pm.',
+    'Looking good: your flight is on time.', 'Sure thing! Here is the summary of your week.', 'Working hours tomorrow are 9 to 6.', 'On iteration 3 the build passed.',
+    'Got it, sent.', 'On it. Done: 12 emails added.', 'Sure thing, it is ready.', 'Got it. The invite is confirmed.', 'Checking complete, nothing is wrong.',
+    'Booking done.', 'Looking good!', 'Working hours are 9 to 6.', 'Drafting completed.', 'Searching finished, 3 results.']) {
+    assert.strictEqual(looksUnderWay(text), false, text);
+  }
+});
+
+test('looksUnderWay: a long message is an answer, even when it starts like a note', () => {
+  const note = 'On it. I will pull the founder emails for those companies and draft one email per company in your personal Gmail';
+  assert.strictEqual(looksUnderWay(note), true);
+  assert.strictEqual(looksUnderWay(`${note}${' and so on'.repeat(10)}`.slice(0, 160)), true, '160 characters is still a note');
+  assert.strictEqual(looksUnderWay(`${note}${' and so on'.repeat(10)}`.slice(0, 161)), false, '161 is not');
+  assert.strictEqual(looksUnderWay('x'.repeat(5)), false);
+});
+
+test('looksUnderWay: a progress word followed by the result is an answer, and "let me know" is never a note', () => {
+  for (const text of ['Booking it', 'Looking at the calendar', 'Checking on that', 'Searching for flights', 'Pulling up your files', 'Finding that now', 'Working on this.', 'Drafting a reply', 'Booking...', "I'm checking your calendar", "I'm on it", "I'm getting that now", 'Looking, one sec']) {
+    assert.strictEqual(looksUnderWay(text), true, text);
+  }
+  for (const text of ['Booking confirmed', 'Looking good', 'Working hours', 'Checking done', 'Drafting complete', 'Searching completed', "I'm looking good today", 'Let me know', 'LET ME KNOW when', 'Sure thing, let me know']) {
+    assert.strictEqual(looksUnderWay(text), false, text);
+  }
 });
 
 test('looksUnderWay: looks at the start only, and not at a leading space or case', () => {

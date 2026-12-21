@@ -566,15 +566,15 @@ function registerSettingsIpc({
 
   handleSettings('instinct:allow-sending', async () => {
     if (!instinct) return { available: false };
-    const answer = await instinct.allowSending();
-    if (answer !== 'allowed') { // macOS did not let it: its Automation list is where to switch Buddy on
+    const { problem } = await instinct.allowSending();
+    if (problem === 'denied') { // macOS said no: its Automation list is where to switch Buddy on (anything else is not about Automation)
       try {
         await instinct.openPrivacy('instinct_automation');
       } catch (err) {
         console.warn('[buddy] could not open System Settings:', err.code || err.name);
       }
     }
-    return instinctStatus();
+    return { ...(await instinctStatus()), problem }; // the page says why when Messages did not answer ('no_answer')
   });
 
   handleSettings('instinct:open-privacy', async (code) => {

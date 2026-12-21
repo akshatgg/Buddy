@@ -4,7 +4,8 @@
  * "Ask Instinct" on the Mac. The request goes to Instinct in Messages with one osascript run (Messages' own AppleScript
  * send, so nothing on screen moves and the person can keep working). Instinct's answers are read from Messages' database
  * (instinct-messages.js) the moment they land: a watch on its folder wakes a read KICK_MS after a change, and a check
- * every CHECK_MS catches a change the watch missed. Each answer goes to onReply once, oldest first. The watch goes on
+ * every CHECK_MS catches a change the watch missed. Each answer goes to onReply once, oldest first (the person's own
+ * messages, sent here or from their phone, go to onMine). The watch goes on
  * WATCH_MS after the send or Instinct's last message (it often says "On it" first and has the result minutes later),
  * then ends by itself and closes the database.
  *
@@ -46,7 +47,7 @@ function createInstinct({
 }) {
   let db = null;
   let generation = 0; // stop() moves it on: a send that fails after that is not told to anyone
-  let watch = null; // { handle, after, until, onReply, onFail, timer, pending, sent, unwatch, check, kick, pause }
+  let watch = null; // { handle, after, until, onReply, onFail, onMine, timer, pending, sent, unwatch, check, kick, pause }
 
   /** The database, opened once and tried with a read; null without Full Disk Access. `say` is told why it is not. */
   function database(say = warn) {
@@ -117,6 +118,7 @@ function createInstinct({
   async function ask(text, handlers = {}) {
     const onReply = typeof handlers?.onReply === 'function' ? handlers.onReply : noop;
     const onFail = typeof handlers?.onFail === 'function' ? handlers.onFail : noop;
+    const onMine = typeof handlers?.onMine === 'function' ? handlers.onMine : noop;
     if (typeof text !== 'string' || !text.trim()) return { ok: false, code: 'instinct_empty' };
     try { warmVoice(); } catch { /* the voice is a nicety */ } // an answer may be said soon: the voice is loaded before it
     let d = database();
@@ -141,18 +143,18 @@ function createInstinct({
       return { ok: false, code: sendCode(err) };
     }
     if (!watch && !d) return { ok: true, reading: false }; // a watch going is never lost to a database error that passed
-    follow({ handle, after, onReply, onFail });
+    follow({ handle, after, onReply, onFail, onMine });
     return { ok: true, reading: true };
   }
 
   /** Watch Instinct's chat from `after` on; a watch already going keeps its place and takes the newest listener. */
-  function follow({ handle, after, onReply, onFail }) {
+  function follow({ handle, after, onReply, onFail, onMine }) {
     if (watch) {
-      Object.assign(watch, { handle, onReply, onFail, until: now() + WATCH_MS });
+      Object.assign(watch, { handle, onReply, onFail, onMine, until: now() + WATCH_MS });
       watch.kick();
       return;
     }
-    const w = { handle, after, onReply, onFail, until: now() + WATCH_MS, timer: null, pending: null, sent: [], unwatch: () => {}, pause: 0 };
+    const w = { handle, after, onReply, onFail, onMine, until: now() + WATCH_MS, timer: null, pending: null, sent: [], unwatch: () => {}, pause: 0 };
     w.check = () => {
       if (watch !== w) return;
       const once = (...said) => { // a read that keeps failing is said once for this watch, not every second
@@ -179,6 +181,7 @@ function createInstinct({
         if (watch !== w) return; // stop() was called from a listener
         w.after = row.id;
         if (row.mine) {
+          if (row.text) call(w.onMine, row.text, { at: row.at }); // what the person sent, here or from their phone
           if (row.error) call(w.onFail, 'instinct_not_sent');
           continue;
         }

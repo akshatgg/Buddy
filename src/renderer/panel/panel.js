@@ -89,7 +89,7 @@ function drawButtons(parts) {
  * message starts with who it is from ("You:", "Aarav:"), for screen readers only: the side it is on says it to the eye.
  */
 function drawItem(parts, buddyName) {
-  const li = make('li', `item ${parts.kind}`);
+  const li = make('li', `item ${parts.kind}${parts.from ? ` from-${parts.from}` : ''}`);
   if (parts.kind === 'event') {
     li.append(make('p', 'text', parts.text));
     if (parts.buttons.length) li.append(drawButtons(parts));
@@ -97,7 +97,10 @@ function drawItem(parts, buddyName) {
   }
   if (parts.kind === 'job') return drawJob(li, parts, buddyName);
   const bubble = make('div', 'bubble');
-  bubble.append(make('span', 'visually-hidden', `${speaker(parts.kind, buddyName)} `));
+  bubble.append(make('span', 'visually-hidden', `${speaker(parts.kind, buddyName, parts.from)} `));
+  if (parts.kind === 'instinct') { // the chat with Instinct: what you sent it on the right, its own words on the left, each labelled
+    bubble.append(make('p', 'who', parts.from === 'you' ? 'To Instinct' : 'Instinct'));
+  }
   if (parts.say) bubble.append(make('p', 'say', parts.say));
   if (parts.text) bubble.append(make('p', 'text', parts.text));
   if (parts.notes.length) {
@@ -133,9 +136,11 @@ function drawJob(li, parts, buddyName) {
  * Reads out to a screen reader the items that are new in the chat, or that changed (an Undo that was used), and not
  * the person's own messages: they wrote them. What was there when the chat was first drawn is not read out.
  */
+const isMine = (p) => p.kind === 'you' || (p.kind === 'instinct' && p.from === 'you'); // what the person wrote (to Buddy or to Instinct)
+
 function announce(parts, buddyName) {
   const now = new Map(parts.map((p) => [p.id, spokenLine(p, buddyName)]));
-  const lines = heard ? parts.filter((p) => p.kind !== 'you' && heard.get(p.id) !== now.get(p.id)).map((p) => now.get(p.id)) : [];
+  const lines = heard ? parts.filter((p) => !isMine(p) && heard.get(p.id) !== now.get(p.id)).map((p) => now.get(p.id)) : [];
   heard = now;
   // New lines each time, so that the same words twice (two answers alike) are read out twice too.
   if (lines.length) $('announce').replaceChildren(...lines.map((line) => make('p', '', line)));

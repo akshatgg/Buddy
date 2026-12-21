@@ -204,3 +204,27 @@ test("a job's heading says where it works, and how it ended: done, stopped, or n
   assert.strictEqual(jobHeading(job({ done: true, text: '' })), '🔧 Was working in my-app');
   assert.strictEqual(spokenLine(job({ done: true, text: '' }), 'Aarav'), 'Aarav: Was working in my-app.');
 });
+
+test('the chat with Instinct: your message to it and its message are items of their own kind, each with who it is from', () => {
+  assert.deepStrictEqual(itemParts({ id: 1, type: 'instinct', from: 'you', text: 'Book a table', buttons: [] }), {
+    id: 1, kind: 'instinct', from: 'you', say: '', text: 'Book a table', notes: [], buttons: [],
+  });
+  assert.deepStrictEqual(itemParts({ id: 2, type: 'instinct', from: 'instinct', text: 'Booked for 8.', buttons: ['copy'] }), {
+    id: 2, kind: 'instinct', from: 'instinct', say: '', text: 'Booked for 8.', notes: [], buttons: [{ button: 'copy', label: 'Copy', primary: false }],
+  });
+  // Your own message has no buttons; say and notes are the buddy's alone.
+  assert.deepStrictEqual(itemParts({ id: 3, type: 'instinct', from: 'you', text: 'Hi', buttons: ['copy'], say: 'x', notes: ['y'] }).buttons, []);
+  assert.strictEqual(itemParts({ id: 4, type: 'instinct', from: 'instinct', text: 'Hi', say: 'x', notes: ['y'] }).say, '');
+  // Anyone else is not drawn.
+  for (const from of ['buddy', 'them', '', undefined, 7, null]) assert.strictEqual(itemParts({ id: 5, type: 'instinct', from, text: 'Hi' }), null, String(from));
+  assert.strictEqual(itemParts({ id: 6, type: 'instinct', from: 'you', text: '' }), null);
+});
+
+test('a screen reader hears "You to Instinct:" and "Instinct:", and the buddy\'s name is not on them', () => {
+  assert.strictEqual(speaker('instinct', 'Aarav', 'you'), 'You to Instinct:');
+  assert.strictEqual(speaker('instinct', 'Aarav', 'instinct'), 'Instinct:');
+  assert.strictEqual(speaker('instinct', 'Aarav', 'buddy'), '');
+  assert.strictEqual(speaker('instinct', 'Aarav'), '');
+  assert.strictEqual(spokenLine(itemParts({ id: 1, type: 'instinct', from: 'you', text: 'Book a table' }), 'Aarav'), 'You to Instinct: Book a table');
+  assert.strictEqual(spokenLine(itemParts({ id: 2, type: 'instinct', from: 'instinct', text: 'Booked for 8.', buttons: ['copy'] }), 'Aarav'), 'Instinct: Booked for 8.');
+});

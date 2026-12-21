@@ -16,6 +16,7 @@ function fakeInstinct(log, result = { ok: true, reading: true }) {
     openPrivacy: (code) => log.push(['openPrivacy', code]),
     reply: (text) => listener.onReply(text, { at: 0 }),
     fail: (code) => listener.onFail(code),
+    mine: (text) => listener.onMine(text, { at: 0 }), // what the person sent Instinct from elsewhere (their phone)
   };
 }
 
@@ -42,9 +43,10 @@ test("Instinct's answers come into the chat on screen, one item each, with Copy"
   instinct.reply('They will hold the table till 8:30.');
   const chat = chatOf(s);
   assert.deepStrictEqual(chat.slice(-2), [
-    { id: 3, type: 'buddy', say: 'Instinct:', text: 'No problem, I told them.', notes: [], buttons: ['copy'] },
-    { id: 4, type: 'buddy', say: 'Instinct:', text: 'They will hold the table till 8:30.', notes: [], buttons: ['copy'] },
+    { id: 3, type: 'instinct', from: 'instinct', text: 'No problem, I told them.', buttons: ['copy'] },
+    { id: 4, type: 'instinct', from: 'instinct', text: 'They will hold the table till 8:30.', buttons: ['copy'] },
   ]);
+  assert.deepStrictEqual(chat[0], { id: 1, type: 'instinct', from: 'you', text: 'I am late', buttons: [] }, 'with the question it answers, once');
 });
 
 test('with the panel hidden an answer shows in the bubble; a spoken request hears every answer, in order', async () => {
@@ -226,7 +228,7 @@ test('Instinct\'s answer that lands while Buddy waits for the AI is not said as 
   const said = entries(s.log, 'say').map((e) => e[1]);
   assert.ok(said.some((l) => l.includes('Sunny and warm')), said.join(' | '));
   assert.ok(!said.some((l) => l.includes('Instinct')), `Instinct's words are not Buddy's: ${said.join(' | ')}`);
-  assert.ok(chatOf(s).some((i) => i.say === 'Instinct:'), 'but it is in the chat');
+  assert.ok(chatOf(s).some((i) => i.type === 'instinct' && i.from === 'instinct'), 'but it is in the chat');
 });
 
 test('Instinct\'s not-sent line is not re-spoken either', async () => {
@@ -354,7 +356,8 @@ test('the request and Instinct\'s answers never go to the AI as history', async 
   await s.actions.send('and tomorrow?');
   const [, , second] = asked(s.log)[1];
   assert.deepStrictEqual(second.history.map((m) => m.text), ['what is the weather', 'An answer.']);
-  assert.ok(!JSON.stringify(chatOf(s)).includes('"instinct"'), 'the page is not told which items are Instinct\'s');
+  assert.ok(!JSON.stringify(chatOf(s)).includes('"instinct":true'), 'the page is not told which items are Instinct\'s by a flag');
+  assert.ok(!JSON.stringify(chatOf(s)).includes('"said"'));
 });
 
 test('the selection goes with one request, not the next', async () => {
@@ -721,4 +724,163 @@ test('Allow in System Settings waits for the pane to open', async () => {
   release();
   await acting;
   assert.deepStrictEqual(log.at(-1), ['opened']);
+});
+
+// ---- the chat with Instinct, as a conversation ----
+
+const instinctItems = (s) => chatOf(s).filter((i) => i.type === 'instinct');
+
+test('a sent request becomes your message to Instinct, with the text that was sent', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), replies: { captureSelection: { text: 'Flight AI 101, 7 AM' } } });
+  await s.actions.open();
+  await s.actions.send('ask Instinct to book this');
+  assert.deepStrictEqual(chatOf(s)[0], { id: 1, type: 'instinct', from: 'you', text: 'Book this\n\n"Flight AI 101, 7 AM"', buttons: [] });
+  assert.strictEqual(chatOf(s)[1].text, '✅ Sent to Instinct', 'the Sent line stays between them');
+});
+
+test('a request that was refused stays as the person wrote it', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log, { ok: false, code: 'instinct_automation' }) });
+  await s.actions.open();
+  await s.actions.send('ask Instinct to book a table');
+  assert.deepStrictEqual(chatOf(s)[0], { id: 1, type: 'you', text: 'ask Instinct to book a table' });
+  assert.strictEqual(chatOf(s)[1].code, 'instinct_automation');
+});
+
+test('the same item is changed in place: a spoken request says only "Sent to Instinct", not the whole chat', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), talk: {} });
+  await s.actions.open();
+  await s.actions.send('hello there');
+  await s.actions.voice('ask instinct to find a flight to Goa');
+  await settle();
+  const said = entries(s.log, 'say').map((e) => e[1]);
+  assert.deepStrictEqual(said, ['Sent to Instinct'], said.join(' | '));
+});
+
+test('a send that fails leaves your message to Instinct, and takes the place of the Sent line only', async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct });
+  await s.actions.open();
+  await s.actions.send('ask instinct to book a table');
+  instinct.fail('instinct_automation');
+  const chat = chatOf(s);
+  assert.deepStrictEqual(chat.map((i) => i.type), ['instinct', 'error']);
+  assert.strictEqual(chat[0].from, 'you');
+});
+
+test("an answer in a chat opened since the question gets the question first, once", async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct });
+  await s.actions.open();
+  await s.actions.send('ask instinct what is the weather in Delhi today');
+  await s.actions.dismiss();
+  await s.actions.open();
+  assert.deepStrictEqual(chatOf(s), []);
+  instinct.reply('Sunny, 24 degrees.');
+  instinct.reply('Rain tomorrow.');
+  assert.deepStrictEqual(chatOf(s), [
+    { id: 1, type: 'instinct', from: 'you', text: 'What is the weather in Delhi today', buttons: [] },
+    { id: 2, type: 'instinct', from: 'instinct', text: 'Sunny, 24 degrees.', buttons: ['copy'] },
+    { id: 3, type: 'instinct', from: 'instinct', text: 'Rain tomorrow.', buttons: ['copy'] },
+  ]);
+});
+
+test('an answer lands with nothing sent before it: no question is made up', async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct });
+  await s.actions.open();
+  await s.actions.send('ask instinct to book a table');
+  await s.actions.dismiss();
+  instinct.reply('Booked.');
+  assert.deepStrictEqual(instinctItems(s).map((i) => i.from), ['you', 'instinct']);
+});
+
+test("a message the person sent Instinct from their phone shows as theirs, and is never said", async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct, talk: {} });
+  await s.actions.voice('ask instinct to find a flight');
+  await settle();
+  const said = entries(s.log, 'say').length;
+  const bubbled = entries(s.log, 'speech').length;
+  instinct.mine('Also check the hotel prices');
+  await settle();
+  assert.deepStrictEqual(chatOf(s).at(-1), { id: 3, type: 'instinct', from: 'you', text: 'Also check the hotel prices', buttons: [] });
+  assert.strictEqual(entries(s.log, 'say').length, said, 'not said');
+  assert.strictEqual(entries(s.log, 'speech').length, bubbled, 'not in the speech bubble');
+  instinct.reply('Prices are in.'); // its answer needs no second copy of the question
+  assert.deepStrictEqual(instinctItems(s).map((i) => i.text), ['Find a flight', 'Also check the hotel prices', 'Prices are in.']);
+});
+
+test("the row of Buddy's own send is not shown twice", async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct });
+  await s.actions.open();
+  await s.actions.send('ask instinct to book a table');
+  instinct.mine('Book a table');
+  assert.deepStrictEqual(instinctItems(s).length, 1);
+  instinct.mine('Book a table'); // and again: still not
+  assert.deepStrictEqual(instinctItems(s).length, 1);
+});
+
+test('a message from the phone with the same words as one in an older chat is shown in the new chat', async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct });
+  await s.actions.open();
+  await s.actions.send('ask instinct to book a table');
+  await s.actions.dismiss();
+  await s.actions.open();
+  instinct.mine('Book a table');
+  assert.deepStrictEqual(chatOf(s).map((i) => [i.from, i.text]), [['you', 'Book a table']]);
+});
+
+test("a message from the phone is not shown while Buddy is off", async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  let on = true;
+  const s = setup({ instinct, powerOn: () => on });
+  await s.actions.open();
+  await s.actions.send('ask instinct to book a table');
+  on = false;
+  const mark = s.log.length;
+  instinct.mine('From my phone');
+  instinct.reply('Booked.');
+  assert.strictEqual(chatOf(s).length, 2);
+  assert.deepStrictEqual(s.log.slice(mark), []);
+  on = true;
+  instinct.reply('Back on.'); // and what was ignored did not count as the last question
+  assert.deepStrictEqual(instinctItems(s).map((i) => i.text), ['Book a table', 'Back on.']);
+});
+
+test('a message from the phone that lands while the panel is closed is there when it is opened again', async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct });
+  await s.actions.open();
+  await s.actions.send('ask instinct to book a table');
+  await s.actions.dismiss();
+  instinct.mine('From my phone');
+  await s.actions.open();
+  assert.strictEqual(s.actions.state().resumed, true);
+  assert.deepStrictEqual(chatOf(s).map((i) => i.text), ['From my phone']);
+});
+
+test("Instinct's conversation never goes to the AI as history", async () => {
+  const log = [];
+  const instinct = fakeInstinct(log);
+  const s = setup({ instinct });
+  await s.actions.open();
+  await s.actions.send('ask instinct to pay my credit card bill');
+  instinct.mine('From my phone: also the rent');
+  instinct.reply('Paid.');
+  await s.actions.send('what is the weather');
+  const [, , given] = asked(s.log)[0];
+  assert.deepStrictEqual(given.history, []);
 });

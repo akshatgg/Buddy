@@ -99,8 +99,9 @@ function setup({ denied = false, sendFails = null, saved = {}, openFails = false
   });
   const replies = [];
   const fails = [];
-  const ask = (text) => instinct.ask(text, { onReply: (s, meta) => replies.push([s, meta]), onFail: (code) => fails.push(code) });
-  return { instinct, ...t, ...d, log, warns, replies, fails, ask, changed: (name) => onChange?.(name), saved: () => data, sent: () => sent };
+  const mines = [];
+  const ask = (text) => instinct.ask(text, { onReply: (s, meta) => replies.push([s, meta]), onFail: (code) => fails.push(code), onMine: (said, meta) => mines.push([said, meta]) });
+  return { instinct, ...t, ...d, log, warns, replies, fails, mines, ask, changed: (name) => onChange?.(name), saved: () => data, sent: () => sent };
 }
 
 test('sendArgs: the handle first, then the text, so a text starting with "-" is never an option', () => {
@@ -183,6 +184,40 @@ test('a second ask while watching keeps the one watch, and its answers go to the
   assert.deepStrictEqual(replies2, ['Cab booked.']);
 });
 
+test('a message of the person\'s own (here or from their phone) is handed to onMine once, with its text; it is not an answer', async () => {
+  const s = setup();
+  await s.ask('Book a table');
+  s.add({ mine: true, text: 'Book a table' });
+  s.add({ mine: true, text: 'Also a cab, from my phone' });
+  s.add({ mine: true, text: '' }); // nothing to show
+  s.tick(CHECK_MS);
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(s.mines.map((m) => m[0]), ['Book a table', 'Also a cab, from my phone']);
+  assert.strictEqual(s.mines[0][1].at, 5000 + 978307200000, 'with when it was sent');
+  assert.deepStrictEqual(s.replies, []);
+  assert.deepStrictEqual(s.fails, []);
+});
+
+test('onMine: a second ask takes the newest handler, and a handler that throws does not stop the watch', async () => {
+  const s = setup();
+  await s.ask('Hi');
+  const second = [];
+  await s.instinct.ask('Again', { onMine: (said) => second.push(said) });
+  s.add({ mine: true, text: 'From my phone' });
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(s.mines, []);
+  assert.deepStrictEqual(second, ['From my phone']);
+  await s.instinct.ask('Once more', { onMine: () => { throw new Error('boom'); } });
+  s.add({ mine: true, text: 'Another' });
+  s.tick(CHECK_MS);
+  assert.ok(s.warns.some((w) => w.includes('a listener failed')));
+  assert.strictEqual(s.instinct.watching(), true);
+  await s.ask('Last');
+  s.add({ text: 'Done' });
+  s.tick(CHECK_MS);
+  assert.deepStrictEqual(s.replies.map((r) => r[0]), ['Done']);
+});
+
 test('our own message with an error is a failure', async () => {
   const s = setup();
   await s.ask('Book a table');
@@ -190,6 +225,7 @@ test('our own message with an error is a failure', async () => {
   s.tick(CHECK_MS);
   assert.deepStrictEqual(s.fails, ['instinct_not_sent']);
   assert.deepStrictEqual(s.replies, []);
+  assert.deepStrictEqual(s.mines.map((m) => m[0]), ['Book a table'], 'it is also one of the person\'s own messages');
 });
 
 test('an error Messages sets on our sent message after it was first read is still a failure, once', async () => {

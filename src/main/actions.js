@@ -120,6 +120,7 @@ function instinctError(code) {
 const SHOWN = {
   you: ['text'],
   buddy: ['say', 'text', 'notes', 'buttons'],
+  instinct: ['from', 'text', 'buttons'], // the chat with Instinct: what the person sent it ('you'), and its own words ('instinct')
   event: ['text', 'buttons'],
   error: ['text', 'code', 'buttons'],
   question: ['text', 'buttons'],
@@ -189,6 +190,7 @@ function createActions({
   let job = null; // the Claude Code job under way, if any: { handle, project, item, chat }
   let instinctSpeaking = 0; // how many of Instinct's lines are being said now (hush stops the voice only for these)
   let instinctEpoch = 0; // moves on at every hush: an answer queued before it is never said
+  let lastAsked = ''; // the last text sent to Instinct, by Buddy or from the person's phone: the question an answer belongs to
 
   /**
    * A chat: the app it is about, its items, the selection the next message uses, the notice about that selection (and
@@ -524,7 +526,7 @@ function createActions({
     if (forInstinct) {
       you.instinct = true;
       quick?.forget?.(); // "again" must not repeat an older instant command
-      return askInstinct(c, forInstinct.text, answering && next.follow);
+      return askInstinct(c, forInstinct.text, answering && next.follow, you);
     }
     if (quick && c.selection) quick.forget?.(); // not tried as an instant command: "again" must not repeat an older one
     if (quick && !c.selection) {
@@ -1508,7 +1510,7 @@ function createActions({
    * come back by themselves (instinctSaid) for as long as instinct.js watches, so the chat is free again right away.
    * Heard with no wake word, it is asked aloud first and goes only on a spoken yes.
    */
-  async function askInstinct(c, text, heardWithoutName = false) {
+  async function askInstinct(c, text, heardWithoutName = false, you = null) {
     if (!text) {
       add(c, { type: 'buddy', say: '', text: INSTINCT_LINES.what, notes: [], buttons: [] });
       c.instinctNext = { at: now(), spoken: c.spoken, follow: c.follow }; // the next message is what to ask
@@ -1524,13 +1526,18 @@ function createActions({
     let added = false;
     const r = await instinct.ask(sent, {
       onReply: (said) => instinctSaid(said, spoken),
+      onMine: (mine) => instinctMine(mine),
       onFail: (code) => (added ? instinctSaid(null, spoken, code, sentLine) : (early = { code })),
     });
+    if (r.ok) lastAsked = sent; // sent, whatever chat is on screen now
     if (c !== chat) return false;
     if (!r.ok) {
       add(c, instinctError(r.code));
       return false;
     }
+    // The person's words become their message to Instinct: the same object, changed in place (talk(), send() and
+    // speakAnswer() hold it, and speakAnswer finds where this answer starts by it).
+    if (you) Object.assign(you, { type: 'instinct', from: 'you', text: sent, buttons: [] });
     if (c.selection === picked) { // the selection went with this request: the next one goes without it
       c.selection = '';
       push(c);
@@ -1540,6 +1547,27 @@ function createActions({
     if (early) instinctSaid(null, spoken, early.code, sentLine);
     else if (!r.reading) add(c, instinctError('instinct_disk'));
     return true;
+  }
+
+  /** The person's message to Instinct that `c` does not show yet (a chat opened since the question): put in before the answer to it. */
+  function showQuestion(c) {
+    if (!lastAsked || c.items.some((i) => i.type === 'instinct' && i.from === 'you' && i.text.trim() === lastAsked.trim())) return;
+    add(c, { type: 'instinct', from: 'you', text: lastAsked, buttons: [], instinct: true, said: true });
+  }
+
+  /**
+   * A message the person sent Instinct, found in Messages: Buddy's own send (already in the chat) or one from their phone,
+   * which is shown as theirs. Never said. Nothing happens while Buddy is off.
+   */
+  function instinctMine(text) {
+    if (!powerOn()) return;
+    const c = chat;
+    lastAsked = text;
+    const last = c.items.findLast((i) => i.type === 'instinct' && i.from === 'you');
+    if (last && last.text.trim() === text.trim()) return; // Buddy's own send
+    add(c, { type: 'instinct', from: 'you', text, buttons: [], instinct: true, said: true });
+    c.instinctAt = now();
+    push(c);
   }
 
   /**
@@ -1559,7 +1587,8 @@ function createActions({
       if (sentLine && INSTINCT_SEND_FAILS.has(red.code) && c.items.includes(sentLine)) swap(c, sentLine, red);
       else add(c, red);
     } else {
-      add(c, { type: 'buddy', say: 'Instinct:', text, notes: [], buttons: ['copy'], said: true, instinct: true });
+      showQuestion(c);
+      add(c, { type: 'instinct', from: 'instinct', text, buttons: ['copy'], said: true, instinct: true });
       c.instinctAt = now(); // the next open() comes back to this chat, with the answer in it
     }
     push(c);

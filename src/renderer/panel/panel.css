@@ -101,6 +101,16 @@ header .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-s
 .you .bubble { max-width: 82%; border-radius: 14px; border-bottom-right-radius: 5px; background: var(--accent-soft); }
 .buddy .bubble { max-width: 94%; }
 
+/* The chat with Instinct: what you sent it on the right, like your own messages, and its words on the left, plain in
+   the bubble (no inner page), with an accent edge so that they never read as one of the buddy's own answers. Each has
+   a small label above it. */
+.instinct.from-you { align-items: flex-end; }
+.instinct.from-you .bubble { max-width: 82%; border-radius: 14px; border-bottom-right-radius: 5px; background: var(--accent-soft); }
+.instinct.from-instinct .bubble { max-width: 94%; border-left: 3px solid var(--accent); }
+.instinct .who { margin-bottom: 2px; font-size: 11px; font-weight: 600; }
+.instinct.from-you .who { color: var(--muted); }
+.instinct.from-instinct .who { color: var(--accent); }
+
 /* The buddy's answer: its short line, then the text it wrote, set apart like a page, then its notes on the mistakes. */
 .buddy .say + .text {
   margin-top: 6px;

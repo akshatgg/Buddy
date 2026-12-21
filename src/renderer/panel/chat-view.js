@@ -140,7 +140,25 @@ const ChatView = (() => {
     return text(project) ? `“fix the login bug in ${project}”` : '';
   }
 
-  return { buttonLabel, selectionPreview, thinkingLine, canSend, itemParts, speaker, spokenLine, exampleLine, jobHeading };
+  /** Instinct mode as the state has it: whether there is an Instinct at all (the "Instinct" button shows only then), and whether the mode is on. */
+  function instinctOf(s) {
+    const i = s && typeof s === 'object' ? s.instinct : null;
+    return { available: Boolean(i) && typeof i === 'object', on: Boolean(i) && i.on === true };
+  }
+
+  /** The header's second words: Claude Code in Claude mode, Instinct while Instinct mode is on, else the app the chat is about. */
+  function whereLine(s, claude) {
+    if (claude) return '· Claude Code';
+    if (instinctOf(s).on) return '· Instinct';
+    return s && s.appName ? `· ${s.appName}` : '';
+  }
+
+  /** The box's words: while Instinct mode is on, "Message Instinct…" in place of the usual ones (not while listening or writing down). */
+  function boxPlaceholder(voice, s, normal) {
+    return (voice === 'idle' || voice === 'starting') && instinctOf(s).on ? 'Message Instinct…' : normal;
+  }
+
+  return { buttonLabel, selectionPreview, thinkingLine, canSend, itemParts, speaker, spokenLine, exampleLine, jobHeading, instinctOf, whereLine, boxPlaceholder };
 })();
 
 if (typeof module !== 'undefined') module.exports = ChatView;

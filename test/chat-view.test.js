@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { buttonLabel, selectionPreview, thinkingLine, canSend, itemParts, speaker, spokenLine, exampleLine, jobHeading } = require('../src/renderer/panel/chat-view.js');
+const { buttonLabel, selectionPreview, thinkingLine, canSend, itemParts, speaker, spokenLine, exampleLine, jobHeading, instinctOf, whereLine, boxPlaceholder } = require('../src/renderer/panel/chat-view.js');
 
 test('every button has its label', () => {
   assert.deepStrictEqual(
@@ -227,4 +227,31 @@ test('a screen reader hears "You to Instinct:" and "Instinct:", and the buddy\'s
   assert.strictEqual(speaker('instinct', 'Aarav'), '');
   assert.strictEqual(spokenLine(itemParts({ id: 1, type: 'instinct', from: 'you', text: 'Book a table' }), 'Aarav'), 'You to Instinct: Book a table');
   assert.strictEqual(spokenLine(itemParts({ id: 2, type: 'instinct', from: 'instinct', text: 'Booked for 8.', buttons: ['copy'] }), 'Aarav'), 'Instinct: Booked for 8.');
+});
+
+test('Instinct mode: the button shows only when the state has an Instinct, and is pressed when the mode is on', () => {
+  assert.deepStrictEqual(instinctOf({ instinct: { on: true } }), { available: true, on: true });
+  assert.deepStrictEqual(instinctOf({ instinct: { on: false } }), { available: true, on: false });
+  for (const s of [{}, null, undefined, { instinct: null }, { instinct: 'on' }]) assert.deepStrictEqual(instinctOf(s), { available: false, on: false }, JSON.stringify(s));
+  assert.strictEqual(instinctOf({ instinct: { on: 'yes' } }).on, false, 'only true is on');
+});
+
+test('the header says Claude Code, Instinct or the app, in that order', () => {
+  const s = { appName: 'Notes', instinct: { on: true } };
+  assert.strictEqual(whereLine(s, true), '· Claude Code');
+  assert.strictEqual(whereLine(s, false), '· Instinct');
+  assert.strictEqual(whereLine({ appName: 'Notes', instinct: { on: false } }, false), '· Notes');
+  assert.strictEqual(whereLine({ appName: 'Notes' }, false), '· Notes');
+  assert.strictEqual(whereLine({ appName: '' }, false), '');
+  assert.strictEqual(whereLine(null, false), '');
+});
+
+test('the box says "Message Instinct…" while the mode is on, except while it listens or writes down', () => {
+  const on = { instinct: { on: true } };
+  assert.strictEqual(boxPlaceholder('idle', on, 'Tell me what to do…'), 'Message Instinct…');
+  assert.strictEqual(boxPlaceholder('starting', on, 'Tell me what to do…'), 'Message Instinct…');
+  assert.strictEqual(boxPlaceholder('listening', on, 'Listening… speak now'), 'Listening… speak now');
+  assert.strictEqual(boxPlaceholder('writing', on, 'Writing down what you said…'), 'Writing down what you said…');
+  assert.strictEqual(boxPlaceholder('idle', { instinct: { on: false } }, 'Tell me what to do…'), 'Tell me what to do…');
+  assert.strictEqual(boxPlaceholder('idle', null, 'Tell me what to do…'), 'Tell me what to do…');
 });

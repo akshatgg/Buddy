@@ -19,6 +19,7 @@
 const $ = (id) => document.getElementById(id);
 const { canSend, itemParts, selectionPreview, speaker, spokenLine, thinkingLine } = ChatView;
 const { exampleLine, jobHeading } = ChatView; // a Claude Code job in the chat
+const { instinctOf, whereLine, boxPlaceholder } = ChatView; // Instinct mode
 const {
   rows: cliRows, inline: cliInline, blocks: cliBlocks, tableLines, workingVerb,
   statusLine, workerList, command, suggestions, helpLines, costLines, MODEL_LABELS, EFFORTS, EFFORT_LABELS,
@@ -179,10 +180,35 @@ function scrollToNewest() {
   }
 }
 
+/** The "Instinct" button (only where there is an Instinct), whether it is pressed, and what the box says while the mode is on. */
+function drawInstinct() {
+  const i = instinctOf(state);
+  show($('instinct-mode'), i.available);
+  $('instinct-mode').setAttribute('aria-pressed', String(i.on));
+  $('box').setAttribute('aria-label', i.on && mode !== 'claude' ? 'Message Instinct' : 'Tell me what to do');
+}
+
+let instinctWasOn = false; // Instinct mode as the last state had it: it turning on (from Settings) takes the panel out of Claude mode
+
+/** Back to the buddy's chat from Claude mode. */
+function leaveClaude() {
+  mode = 'chat';
+  claude.session = null;
+  window.buddy.claudeClose();
+  stopTicking();
+  applyMode();
+}
+
 function render({ scroll = false } = {}) {
   const s = state;
+  // Instinct mode and Claude mode are never on together: the mode turning on takes the panel out of Claude mode.
+  const instinctOn = instinctOf(s).on;
+  if (instinctOn && !instinctWasOn && mode === 'claude') leaveClaude();
+  instinctWasOn = instinctOn;
   $('who').textContent = s.buddyName || 'Buddy';
-  $('where').textContent = mode === 'claude' ? '· Claude Code' : s.appName ? `· ${s.appName}` : '';
+  $('where').textContent = whereLine(s, mode === 'claude');
+  drawInstinct();
+  if (mode !== 'claude') $('box').placeholder = boxPlaceholder(voice, s, PLACEHOLDERS[voice]);
   $('greeting').textContent = s.greeting || 'Hi! What should we do?';
   const example = exampleLine(s.exampleProject); // a job in their project, when they have one (Claude Code)
   $('example-code').textContent = example;
@@ -387,7 +413,7 @@ function setVoice(next) {
   $('box-frame').classList.toggle('listening', next === 'listening');
   $('box-frame').classList.toggle('writing', next === 'writing');
   const talkingToClaude = mode === 'claude' && claude.session && (next === 'idle' || next === 'starting');
-  $('box').placeholder = talkingToClaude ? CLAUDE_WORDS.placeholder(claude.session.title || claude.session.name) : PLACEHOLDERS[next];
+  $('box').placeholder = talkingToClaude ? CLAUDE_WORDS.placeholder(claude.session.title || claude.session.name) : boxPlaceholder(next, mode === 'claude' ? null : state, PLACEHOLDERS[next]);
   $('mic').setAttribute('aria-pressed', String(on));
   $('mic').title = MIC_TITLES[next];
   show($('voice-bars'), next === 'listening' || next === 'writing');
@@ -757,9 +783,10 @@ function applyMode() {
   show($('selection'), !on && Boolean(state?.selection));
   show($('claude-pick'), on && !claude.session);
   show($('claude-session'), on && Boolean(claude.session));
-  $('box').placeholder = on && claude.session ? CLAUDE_WORDS.placeholder(claude.session.title || claude.session.name) : PLACEHOLDERS[voice];
+  $('box').placeholder = on && claude.session ? CLAUDE_WORDS.placeholder(claude.session.title || claude.session.name) : boxPlaceholder(voice, on ? null : state, PLACEHOLDERS[voice]);
   if (!on || !claude.session) show($('claude-suggest'), false);
-  if (state) $('where').textContent = on ? '· Claude Code' : state.appName ? `· ${state.appName}` : '';
+  if (state) $('where').textContent = whereLine(state, on);
+  drawInstinct();
   updateSend();
 }
 
@@ -1234,17 +1261,31 @@ $('claude-mode').addEventListener('click', () => {
   cancelListening();
   showSendError('');
   if (mode === 'claude') {
-    mode = 'chat';
-    claude.session = null;
-    window.buddy.claudeClose();
-    stopTicking();
-    applyMode();
+    leaveClaude();
     if (state) render({ scroll: true });
   } else {
+    if (instinctOf(state).on) window.buddy.instinctMode(false); // Claude mode and Instinct mode are never on together
     mode = 'claude';
     claudeList();
   }
   box.focus();
+});
+// The "Instinct" button: what is typed goes to Instinct (except quick things) until it is pressed again. The state that
+// follows draws it; turning it on leaves Claude mode first.
+$('instinct-mode').addEventListener('click', async () => {
+  cancelListening();
+  showSendError('');
+  const on = !instinctOf(state).on;
+  if (on && mode === 'claude') {
+    leaveClaude();
+    if (state) render({ scroll: true });
+  }
+  box.focus();
+  try {
+    await window.buddy.instinctMode(on);
+  } catch (err) {
+    console.error('[buddy] could not change Instinct mode', err);
+  }
 });
 // Clawd clicked in the notch: Claude mode, on the session it shows when there is one (or the list).
 window.buddy.onClaudeShow((id) => {

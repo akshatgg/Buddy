@@ -74,8 +74,10 @@ function setup({
   mail = null,
   powerOn,
   instinct = null,
+  instinctMode: startInstinctMode = false, // Instinct mode (the store's instinctMode), on or off at the start
 } = {}) {
   const log = [];
+  let instinctOn = startInstinctMode;
   const helper = {
     lastApp,
     async call(cmd, args) {
@@ -202,6 +204,8 @@ function setup({
     eyes,
     quick,
     instinct,
+    instinctMode: () => instinctOn,
+    setInstinctMode: (on) => { instinctOn = on; log.push(['setInstinctMode', on]); },
     mail,
     lock,
     apps: windows && !windowsApps ? null : { list: () => givenApps, find: (asked) => findApp(givenApps, asked), open: async (p) => { log.push(['openApp', p]); return openFails; } },
@@ -227,6 +231,9 @@ function setup({
     memory,
     started,
     setJustClosed: (v) => { justClosed = v; },
+    instinctMode: () => instinctOn,
+    /** Instinct mode changed from outside the chat (Settings): the store changes, then actions.refresh() tells the page. */
+    changeInstinctMode: (on) => { instinctOn = on; },
     wait: (ms) => { time += ms; },
     /** The panel hides the way a click somewhere else hides it: by itself, not through actions. */
     blur: () => ui.hidePanel(),

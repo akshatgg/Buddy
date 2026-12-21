@@ -503,6 +503,8 @@ async function start(options = {}) {
     quick,
     mail,
     instinct, // "ask Instinct …" (Mac)
+    instinctMode: () => store.get('instinctMode') === true, // Instinct mode: what is typed or said goes to Instinct
+    setInstinctMode: (on) => store.set({ instinctMode: on }),
     agent: agentRunner,
     eyes: hands, // "what is this?" sees the whole screen and reads its text
   });

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseInstinct, capitalize } = require('../shared/instinct-parse');
+const { parseInstinct, parseInstinctMode, capitalize } = require('../shared/instinct-parse');
 
 const YES = [
   ['ask instinct to book a table for 2 at 8', 'Book a table for 2 at 8'],
@@ -141,4 +141,30 @@ test('capitalize: the first letter, the rest as it is; nothing stays nothing', (
   assert.strictEqual(capitalize('3 tickets'), '3 tickets');
   assert.strictEqual(capitalize(''), '');
   assert.strictEqual(capitalize(undefined), '');
+});
+
+test('parseInstinctMode: the words that turn Instinct mode on', () => {
+  for (const said of [
+    'instinct mode', 'Instinct mode on', 'turn on instinct mode', 'start instinct mode', 'talk to instinct', 'instinct se baat karo',
+    'Instinct mode.', 'please turn on instinct mode', 'hey buddy, instinct mode', 'Buddy, talk to Instinct!', '  instinct   mode  on  ',
+  ]) assert.strictEqual(parseInstinctMode(said), 'on', said);
+});
+
+test('parseInstinctMode: the words that turn it off, with the buddy\'s own name too', () => {
+  for (const said of [
+    'instinct mode off', 'turn off instinct mode', 'stop instinct mode', 'exit instinct mode', 'leave instinct mode', 'back to buddy',
+    'instinct mode band karo', 'Back to Buddy.', 'please stop instinct mode', 'hey buddy, back to buddy',
+  ]) assert.strictEqual(parseInstinctMode(said), 'off', said);
+  assert.strictEqual(parseInstinctMode('back to Aarav', ['Aarav']), 'off');
+  assert.strictEqual(parseInstinctMode('hey Aarav, instinct mode', ['Aarav']), 'on');
+  assert.strictEqual(parseInstinctMode('back to Aarav'), null, 'a name the buddy does not have');
+});
+
+test('parseInstinctMode: only the whole message counts; a near miss is for the AI', () => {
+  for (const said of [
+    'what is instinct mode', 'instinct mode is cool', 'how do I turn on instinct mode', 'instinct mode off please do it later at 5',
+    'turn on instinct mode and book a table', 'back to buddy tomorrow', 'talk to instinct about my flight', 'ask instinct mode',
+    'instinct', 'mode', 'back to', '', '   ', 'open youtube', 'instinct se baat karo kal',
+  ]) assert.strictEqual(parseInstinctMode(said), null, said);
+  for (const bad of [undefined, null, 5, {}, 'x'.repeat(3000)]) assert.strictEqual(parseInstinctMode(bad), null);
 });

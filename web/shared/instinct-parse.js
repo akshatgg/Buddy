@@ -64,4 +64,34 @@ function parseInstinct(text, names = []) {
   return null;
 }
 
-module.exports = { parseInstinct, capitalize };
+// Instinct mode: the whole message is one of these (any case, a "please" in front or behind, and a ".", "!" or "?" at the end).
+const MODE_ON = new Set(['instinct mode', 'instinct mode on', 'turn on instinct mode', 'start instinct mode', 'talk to instinct', 'instinct se baat karo', 'instinct se baat kro']);
+const MODE_OFF = new Set([
+  'instinct mode off', 'turn off instinct mode', 'stop instinct mode', 'exit instinct mode', 'leave instinct mode', 'back to buddy',
+  'instinct mode band karo', 'instinct mode band kro',
+]);
+
+/**
+ * "instinct mode", "back to buddy" …: 'on' or 'off' when the whole message is the words that turn Instinct mode on or off
+ * (after "hey Buddy," or the buddy's own name is taken off, the way parseInstinct does), else null. "what is instinct mode"
+ * and "instinct mode is cool" are for the AI. "back to <the buddy's name>" turns it off as well.
+ */
+function parseInstinctMode(text, names = []) {
+  if (typeof text !== 'string' || text.length > MAX_LENGTH) return null;
+  const s = withoutName(text.trim(), names).toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/^please\s+/, '')
+    .replace(/[\s.!?,…]+(?:please)?[\s.!?,…]*$/, '')
+    .trim();
+  if (!s) return null;
+  if (MODE_ON.has(s)) return 'on';
+  if (MODE_OFF.has(s)) return 'off';
+  const back = s.match(/^back to (.+)$/);
+  if (back) {
+    const own = (Array.isArray(names) ? names : [names]).map((n) => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean);
+    if (own.includes(back[1])) return 'off';
+  }
+  return null;
+}
+
+module.exports = { parseInstinct, parseInstinctMode, capitalize };

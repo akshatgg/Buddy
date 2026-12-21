@@ -22,7 +22,7 @@ const { LIMITS, MESSAGE_ELSEWHERE, ELSEWHERE } = require('../../shared/prompts')
 const { pickChat, pickLine, sameName } = require('../../shared/message-pick');
 const { isPasswordApp } = require('../../shared/agent/safety');
 const { isPlainQuestion } = require('../../shared/question-rules');
-const { parseInstinct, capitalize } = require('../../shared/instinct-parse');
+const { parseInstinct, parseInstinctMode, capitalize } = require('../../shared/instinct-parse');
 const { spokenReply } = require('./instinct-messages');
 const { echoesPrompt } = require('../../shared/prompt-echo');
 const { AI_TIMEOUT_MS } = require('./ai');
@@ -102,6 +102,10 @@ const INSTINCT_LINES = {
   instinct_timeout: "Messages didn't answer in time. If your Mac asked to let Buddy use Messages, allow it, then ask me again.",
   instinct_not_sent: "Messages couldn't deliver that to Instinct.",
 };
+const INSTINCT_MODE_LINES = { // ✅ so that a spoken request hears them (spokenLines)
+  on: '✅ Instinct mode is on. What you type goes to Instinct.',
+  off: '✅ Instinct mode is off.',
+};
 const INSTINCT_ALLOW = new Set(['instinct_automation', 'instinct_timeout', 'instinct_disk']); // fixed in System Settings: the red line has the button
 const INSTINCT_NEXT_MS = 120_000; // a typed "ask instinct" waits this long for what to ask
 const INSTINCT_ERRORS = new Set(['instinct_disk', 'instinct_automation', 'instinct_send', 'instinct_timeout', 'instinct_not_sent']); // codes with a red line of their own
@@ -162,6 +166,8 @@ function createActions({
   quick = null,
   mail = null,
   instinct = null, // "ask Instinct …" on the Mac (instinct.js); null elsewhere, where the words go to the AI
+  instinctMode = () => false, // Instinct mode (the store's instinctMode): what is typed or said goes to Instinct, but quick things stay Buddy's
+  setInstinctMode = () => {},
   lock = { locked: () => false, unlocked: async () => true },
   userName = () => '',
   powerOn = () => true, // whether Buddy is on: a message is not taken, and nothing is acted on, while it is off
@@ -286,6 +292,7 @@ function createActions({
       }),
       voice: voiceState(),
       exampleProject: exampleProject(),
+      ...(instinct ? { instinct: { on: instinctMode() === true } } : {}), // absent where there is no Instinct (Windows)
     };
   }
 
@@ -528,6 +535,12 @@ function createActions({
       quick?.forget?.(); // "again" must not repeat an older instant command
       return askInstinct(c, forInstinct.text, answering && next.follow, you);
     }
+    // "Instinct mode" / "back to buddy": the words that turn the mode on, or (while it is on) off. Off is the AI's otherwise.
+    const modeWords = instinct ? parseInstinctMode(you.text, names) : null;
+    if (modeWords === 'on' || (modeWords === 'off' && instinctMode() === true)) {
+      quick?.forget?.();
+      return switchInstinctMode(c, modeWords === 'on');
+    }
     if (quick && c.selection) quick.forget?.(); // not tried as an instant command: "again" must not repeat an older one
     if (quick && !c.selection) {
       // "undo" right after Buddy put text in the app undoes that text, not whatever ⌘Z would reach.
@@ -547,6 +560,11 @@ function createActions({
           return r.ok;
         }
       }
+    }
+    // Instinct mode: whatever was not an instant command (and no undo) is Instinct's, as typed. The AI is not asked.
+    if (instinct && instinctMode() === true) {
+      you.instinct = true;
+      return askInstinct(c, words, c.follow, you);
     }
     prefetchLook(c);
     const asked = { message: you.text, history: historyBefore(c, you), facts: memory.facts(), appName: c.app?.name || '', userName: firstName() };
@@ -1503,6 +1521,13 @@ function createActions({
     ui.mood('sad');
   }
 
+  /** The person said "instinct mode" or "back to buddy": the mode changes, and the chat says so (said aloud when the request was spoken). */
+  function switchInstinctMode(c, on) {
+    setInstinctMode(on);
+    add(c, { type: 'event', text: INSTINCT_MODE_LINES[on ? 'on' : 'off'], buttons: [] });
+    return true;
+  }
+
   let instinctVoice = Promise.resolve(); // Instinct's answers are said one after the other, never over each other
 
   /**
@@ -1721,10 +1746,17 @@ function createActions({
     hush(chat);
   }
 
+  /** The panel's "Instinct" button (panel:instinct-mode): the mode is set and the page gets the state. Not without an Instinct. */
+  function setModeFromPanel(on) {
+    if (!instinct || typeof on !== 'boolean') return;
+    setInstinctMode(on);
+    push(chat);
+  }
+
   /** Whether the panel may be opened now: not while Buddy steps aside to work in the person's app, nor while a job runs. */
   const canOpen = () => aside === 0 && !agent?.running();
 
-  return { open, canOpen, mood: (name) => ui.mood(name), toggle, dismiss, send, voice: sayToBuddy, act, dropSelection, transcribe, hushVoice, stopJob: () => agent?.stop?.('person'), state: () => stateOf(chat) };
+  return { open, canOpen, mood: (name) => ui.mood(name), toggle, dismiss, send, voice: sayToBuddy, act, dropSelection, transcribe, hushVoice, stopJob: () => agent?.stop?.('person'), state: () => stateOf(chat), instinctMode: setModeFromPanel, refresh: () => push(chat) };
 }
 
 module.exports = { createActions, sectionFor, COPIED };

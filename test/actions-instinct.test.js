@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { setup, settle, entries, chatOf, lastItem, reply } = require('./helpers/actions-setup');
+const { setup, settle, entries, chatOf, lastItem, reply, fakeAgent } = require('./helpers/actions-setup');
 
 /** instinct.js as actions.js uses it: ask() answers `result`; the test plays Instinct's answers with reply(). */
 function fakeInstinct(log, result = { ok: true, reading: true }) {
@@ -883,4 +883,188 @@ test("Instinct's conversation never goes to the AI as history", async () => {
   await s.actions.send('what is the weather');
   const [, , given] = asked(s.log)[0];
   assert.deepStrictEqual(given.history, []);
+});
+
+// ---- Instinct mode: what is typed or said goes to Instinct, except the quick things ----
+
+const stateEntries = (s) => entries(s.log, 'state').map((e) => e[1]);
+
+test('mode on: a message goes to Instinct as it was typed, and the AI is not asked', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true });
+  await s.actions.open();
+  await s.actions.send("  what's the weather in goa  ");
+  assert.deepStrictEqual(log, [['instinctAsk', "what's the weather in goa"]], 'trimmed, not capitalised');
+  assert.deepStrictEqual(asked(s.log), []);
+  assert.deepStrictEqual(chatOf(s).map((i) => [i.type, i.from, i.text]), [['instinct', 'you', "what's the weather in goa"], ['event', undefined, '✅ Sent to Instinct']]);
+});
+
+test('mode on: the screen is not read ahead for a spoken message either', async () => {
+  for (const [mode, reads] of [[true, 0], [false, 1]]) {
+    const log = [];
+    let looks = 0;
+    const eyes = { observe: async () => { looks += 1; return { app: { name: 'Notes' }, elements: [] }; }, look: async () => ({ image: '', screenText: '' }) };
+    const s = setup({ instinct: fakeInstinct(log), instinctMode: mode, talk: {}, eyes, agent: fakeAgent([]) });
+    await s.actions.voice('what is the weather in goa');
+    await settle();
+    assert.strictEqual(looks, reads, `mode ${mode}`);
+    assert.strictEqual(asked(s.log).length, mode ? 0 : 1);
+  }
+});
+
+test('mode on: an instant command is still Buddy\'s own, and nothing goes to Instinct', async () => {
+  const { createQuick } = require('../src/main/quick');
+  const urls = [];
+  const quick = createQuick({ apps: null, openUrl: async (u) => { urls.push(u); }, osascript: async () => {}, system: 'darwin' });
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true, quick });
+  await s.actions.open();
+  await s.actions.send('open insta');
+  assert.deepStrictEqual(urls, ['https://www.instagram.com']);
+  assert.deepStrictEqual(log, []);
+  assert.deepStrictEqual(asked(s.log), []);
+  assert.deepStrictEqual(lastItem(s), { id: 2, type: 'event', text: '✅ Opened Instagram', buttons: [] });
+});
+
+test('mode on: an instant command that falls through goes to Instinct, not to the AI', async () => {
+  const log = [];
+  const quick = { try: () => async () => ({ ok: false, fallthrough: true }), forget: () => {}, isUndo: () => false };
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true, quick });
+  await s.actions.open();
+  await s.actions.send('press enter');
+  assert.deepStrictEqual(log, [['instinctAsk', 'press enter']]);
+  assert.deepStrictEqual(asked(s.log), []);
+});
+
+test('mode on: "undo" right after Buddy put text in the app undoes that text, as today', async () => {
+  const log = [];
+  const quick = { try: () => null, forget: () => {}, isUndo: (t) => t === 'undo' };
+  const s = setup({ instinct: fakeInstinct(log), quick, answers: [reply({ text: 'Dear Sir,', doIt: true })] });
+  await s.actions.open();
+  await s.actions.send('write it here'); // the mode is off: the AI puts it in the app
+  s.changeInstinctMode(true);
+  await s.actions.send('undo');
+  assert.deepStrictEqual(entries(s.log, 'helper').at(-1), ['helper', 'press', { pid: 7, key: 'z', modifiers: ['cmd'] }]);
+  assert.deepStrictEqual(log, []);
+  assert.strictEqual(asked(s.log).length, 1);
+  await s.actions.send('and now?'); // not an undo: Instinct's
+  assert.deepStrictEqual(log, [['instinctAsk', 'and now?']]);
+});
+
+test('mode on: words heard with no wake word are asked about aloud first, and a no sends nothing', async () => {
+  for (const [answers, sent] of [[['yes'], [['instinctAsk', 'what is the weather']]], [['no'], []]]) {
+    const log = [];
+    const s = setup({ instinct: fakeInstinct(log), instinctMode: true, talk: { answers } });
+    await s.actions.voice('what is the weather', { follow: true });
+    await settle();
+    assert.ok(entries(s.log, 'say').some((e) => e[1] === 'Send that to Instinct?'), 'asked aloud');
+    assert.deepStrictEqual(log, sent);
+    assert.deepStrictEqual(asked(s.log), []);
+  }
+});
+
+test('mode on: an instant command heard with no wake word runs as it does today, with no question', async () => {
+  const { createQuick } = require('../src/main/quick');
+  const urls = [];
+  const quick = createQuick({ apps: null, openUrl: async (u) => { urls.push(u); }, osascript: async () => {}, system: 'darwin' });
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true, quick, talk: {} });
+  await s.actions.voice('open insta', { follow: true });
+  await settle();
+  assert.deepStrictEqual(urls, ['https://www.instagram.com']);
+  assert.deepStrictEqual(log, []);
+  assert.deepStrictEqual(entries(s.log, 'hear'), []);
+});
+
+test('mode on: a selection goes with the message, quoted under it', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true, replies: { captureSelection: { text: 'Dear Sir' } } });
+  await s.actions.open();
+  await s.actions.send('shorten this');
+  assert.deepStrictEqual(log, [['instinctAsk', 'shorten this\n\n"Dear Sir"']]);
+});
+
+test('"instinct mode" turns the mode on, with a line; "back to buddy" turns it off', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log) });
+  await s.actions.open();
+  await s.actions.send('Instinct mode');
+  assert.deepStrictEqual(entries(s.log, 'setInstinctMode'), [['setInstinctMode', true]]);
+  assert.deepStrictEqual(lastItem(s), { id: 2, type: 'event', text: '✅ Instinct mode is on. What you type goes to Instinct.', buttons: [] });
+  assert.deepStrictEqual(s.actions.state().instinct, { on: true });
+  assert.deepStrictEqual([log, asked(s.log)], [[], []], 'nothing went to Instinct or to the AI');
+  await s.actions.send('back to buddy');
+  assert.deepStrictEqual(entries(s.log, 'setInstinctMode').at(-1), ['setInstinctMode', false]);
+  assert.deepStrictEqual(lastItem(s), { id: 4, type: 'event', text: '✅ Instinct mode is off.', buttons: [] });
+  assert.deepStrictEqual(s.actions.state().instinct, { on: false });
+  assert.deepStrictEqual(asked(s.log), []);
+});
+
+test('the words that turn the mode on or off are said back for a spoken request', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), talk: {} });
+  await s.actions.voice('instinct mode');
+  await settle();
+  assert.deepStrictEqual(entries(s.log, 'say').map((e) => e[1]), ['Instinct mode is on. What you type goes to Instinct.']);
+  await s.actions.voice('instinct mode off');
+  await settle();
+  assert.strictEqual(entries(s.log, 'say').at(-1)[1], 'Instinct mode is off.');
+});
+
+test('with the mode off, "back to buddy" goes to the AI as before', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log) });
+  await s.actions.open();
+  await s.actions.send('back to buddy');
+  assert.strictEqual(asked(s.log).length, 1);
+  assert.deepStrictEqual(entries(s.log, 'setInstinctMode'), []);
+});
+
+test('"ask instinct …" while the mode is on still sends the parsed text, capitalised', async () => {
+  const log = [];
+  const s = setup({ instinct: fakeInstinct(log), instinctMode: true });
+  await s.actions.open();
+  await s.actions.send('ask instinct to book a table');
+  assert.deepStrictEqual(log, [['instinctAsk', 'Book a table']]);
+});
+
+test('the state has instinct: { on } only where there is an Instinct; without one the key is absent and the words go to the AI', async () => {
+  const s = setup({});
+  await s.actions.open();
+  assert.ok(!('instinct' in s.actions.state()));
+  await s.actions.send('instinct mode');
+  assert.strictEqual(asked(s.log).length, 1);
+  assert.deepStrictEqual(entries(s.log, 'setInstinctMode'), []);
+  assert.ok(!stateEntries(s).some((st) => 'instinct' in st));
+  const withOne = setup({ instinct: fakeInstinct([]), instinctMode: true });
+  assert.deepStrictEqual(withOne.actions.state().instinct, { on: true });
+  const off = setup({ instinct: fakeInstinct([]) });
+  assert.deepStrictEqual(off.actions.state().instinct, { on: false });
+});
+
+test('without an Instinct the mode is ignored even when the store says on', async () => {
+  const s = setup({ instinctMode: true });
+  await s.actions.open();
+  await s.actions.send('what is the weather');
+  assert.strictEqual(asked(s.log).length, 1);
+});
+
+test('instinctMode(on) sets the mode and pushes the state; refresh() pushes it again after Settings changed it', async () => {
+  const s = setup({ instinct: fakeInstinct([]) });
+  await s.actions.open();
+  const from = s.log.length;
+  await s.actions.instinctMode(true);
+  assert.deepStrictEqual(entries(s.log, 'setInstinctMode'), [['setInstinctMode', true]]);
+  assert.deepStrictEqual(entries(s.log.slice(from), 'state').at(-1)[1].instinct, { on: true });
+  s.changeInstinctMode(false); // Settings saved it in the store
+  s.actions.refresh();
+  assert.deepStrictEqual(entries(s.log, 'state').at(-1)[1].instinct, { on: false });
+  assert.deepStrictEqual(await s.actions.instinctMode('yes'), undefined, 'only true or false');
+  assert.strictEqual(entries(s.log, 'setInstinctMode').length, 1);
+});
+
+test('instinctMode(on) does nothing without an Instinct', async () => {
+  const s = setup({});
+  await s.actions.instinctMode(true);
+  assert.deepStrictEqual(entries(s.log, 'setInstinctMode'), []);
 });

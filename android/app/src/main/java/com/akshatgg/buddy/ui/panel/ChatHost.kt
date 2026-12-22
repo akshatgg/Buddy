@@ -112,6 +112,8 @@ class ChatViewModel : ViewModel() {
         maxSelection = graph.shared.limitText,
         quick = graph.quick,
         agent = graph.phoneJobs,
+        instinct = graph.instinct,
+        names = { listOf(graph.settings.buddyName) },
     )
 
     private val consentAsker: suspend () -> Pair<Int, Intent>? = { jobConsent() }

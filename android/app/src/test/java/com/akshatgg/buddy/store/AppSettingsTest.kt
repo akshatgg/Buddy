@@ -97,4 +97,23 @@ class AppSettingsTest {
         s.cloud = null
         assertNull(s.cloud)
     }
+
+    @Test fun aSavedSignalFromAnOlderBuildReadsAsNotPicked() {
+        val kv = MemoryKeyValue()
+        kv.putString("instinctApp", "signal")
+        assertEquals("", AppSettings(kv).instinctApp)
+        kv.putString("instinctApp", "telegram")
+        assertEquals("telegram", AppSettings(kv).instinctApp)
+    }
+
+    @Test fun instinctSettingsDefaultAndRoundTrip() {
+        val kv = MemoryKeyValue()
+        val s = AppSettings(kv)
+        assertFalse(s.instinctMode); assertEquals("", s.instinctApp); assertEquals("", s.instinctTelegram)
+        s.instinctMode = true; s.instinctApp = "telegram"; s.instinctTelegram = "instinct_bot"
+        val again = AppSettings(kv)
+        assertTrue(again.instinctMode); assertEquals("telegram", again.instinctApp); assertEquals("instinct_bot", again.instinctTelegram)
+        again.instinctApp = ""; again.instinctMode = false
+        assertEquals("", AppSettings(kv).instinctApp); assertFalse(AppSettings(kv).instinctMode)
+    }
 }

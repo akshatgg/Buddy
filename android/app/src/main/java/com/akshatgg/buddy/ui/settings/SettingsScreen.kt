@@ -82,6 +82,7 @@ import com.akshatgg.buddy.BuildConfig
 import com.akshatgg.buddy.R
 import com.akshatgg.buddy.account.User
 import com.akshatgg.buddy.ai.aiSection
+import com.akshatgg.buddy.instinct.InstinctApp
 import com.akshatgg.buddy.store.AppSettings
 import com.akshatgg.buddy.store.BuddySize
 import com.akshatgg.buddy.store.Fact
@@ -95,6 +96,7 @@ import com.akshatgg.buddy.ui.common.allowed
 import com.akshatgg.buddy.ui.common.openAccessibilitySettings
 import com.akshatgg.buddy.ui.common.openAppInfo
 import com.akshatgg.buddy.ui.common.openFloatSettings
+import com.akshatgg.buddy.ui.common.openNotificationAccess
 import com.akshatgg.buddy.ui.common.rememberAllowed
 import com.akshatgg.buddy.ui.panel.Primary
 import com.akshatgg.buddy.ui.panel.ROUNDED
@@ -111,7 +113,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
-/** A part of Settings to scroll to ("ai", "account", "buddy" or "memory"). A new one each time, so the same part can be asked again. */
+/** A part of Settings to scroll to ("ai", "account", "buddy", "memory" or "instinct"). A new one each time, so the same part can be asked again. */
 class SectionRequest(val name: String)
 
 /** What Settings asks of Android. MainActivity wires them; a test leaves them be. */
@@ -309,6 +311,14 @@ fun SettingsScreen(model: SettingsModel, ai: AiFormModel, section: SectionReques
                     Hairline()
                     PermissionRow("Notifications", "Show that Buddy is on, with Turn off.", allowed.notifications, on.askNotifications)
                 }
+
+                Title("Instinct", Modifier.section("instinct"))
+                InstinctSection(
+                    model, state, allowed = state.instinctNotifs,
+                    openAccess = { context.openNotificationAccess() },
+                    pressSend = { disclosing = true },
+                    openAppInfo = { context.openAppInfo() },
+                )
 
                 if (state.forgetAsked && facts.isNotEmpty()) {
                     ForgetAllDialog(facts.size, signedIn = user != null, forget = model::forgetAll, cancel = model::cancelForgetAll)
@@ -689,15 +699,96 @@ private fun MyVoiceRow(state: SettingsState, onChange: (Boolean) -> Unit, redo: 
 }
 
 /**
- * Android blocked Buddy can see and use your phone ("Restricted setting"), as it does for an app that did not come from an app
- * store: how to unlock it, once, on Buddy's App info page.
+ * Settings → Instinct: Instinct is the person's own assistant, texted like a friend. The two things Buddy needs (reading its
+ * answers, pressing Send), the app it is reached in, Instinct's Telegram name, whether Buddy can reply straight from its
+ * notification, and the mode that sends everything typed to it.
  */
 @Composable
-private fun UnlockHelp(openAppInfo: () -> Unit) {
+private fun InstinctSection(
+    model: SettingsModel,
+    state: SettingsState,
+    allowed: Boolean,
+    openAccess: () -> Unit,
+    pressSend: () -> Unit,
+    openAppInfo: () -> Unit,
+) {
+    val colors = Buddy.colors
+    val app = InstinctApp.of(state.instinctApp)
+    Text(
+        "Your own assistant, in Buddy. Say or type \"ask Instinct to book a table\", and its answer comes back here.",
+        color = colors.muted, style = MaterialTheme.typography.bodyMedium,
+    )
+    Group {
+        PermissionRow("Read Instinct's answers", INSTINCT_READS, allowed, openAccess)
+        if (!allowed && state.lookMayBeBlocked) UnlockHelp(openAppInfo, UNLOCK_NOTIF_STEPS)
+        Hairline()
+        PermissionRow("Press Send for you", "In your Instinct chat, only when it shows your request.", state.lookOn, pressSend)
+        Hairline()
+        Column(Modifier.rowPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Instinct's app")
+            Segmented(
+                INSTINCT_APPS, app, onSelect = { model.setInstinctApp(it?.id.orEmpty()) }, role = Role.RadioButton,
+            )
+            if (app == InstinctApp.TELEGRAM) {
+                OutlinedTextField(
+                    value = state.instinctTelegram,
+                    onValueChange = model::setInstinctTelegram,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Instinct's Telegram username") },
+                    singleLine = true,
+                    isError = state.instinctTelegramBad,
+                    supportingText = if (state.instinctTelegramBad) ({ Text("That isn't a Telegram username.") }) else null,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
+                    shape = ROUNDED,
+                )
+            }
+        }
+        Hairline()
+        Column(Modifier.rowPadding(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (state.instinctReady) {
+                Text("Connected: Buddy replies straight from Instinct's notification.", color = colors.good, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                Text(
+                    "Not found yet. Send Instinct one message from ${(app ?: InstinctApp.MESSAGES).label}, and leave its chat.",
+                    color = colors.muted, style = MaterialTheme.typography.bodyMedium,
+                )
+                Secondary("Open chat", onClick = model::openInstinctChat)
+            }
+            Text(
+                "Keep Instinct's chat closed while you wait: apps don't notify about a chat on screen.",
+                color = colors.muted, style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Hairline()
+        SwitchRow(
+            title = "Send everything I type to Instinct",
+            about = "Buddy still does quick things itself, like \"open YouTube\" or \"play music\".",
+            checked = state.instinctMode,
+            onChange = model::setInstinctMode,
+        )
+    }
+    StatusLine(state.lines[Line.INSTINCT])
+}
+
+/** What Settings says Buddy reads of Instinct and keeps (the same as BuddyNotifications' KDoc says). */
+internal const val INSTINCT_READS =
+    "For Instinct, only your Instinct chat is read, in memory only, never saved or sent. This switch also lets Buddy tell you who messaged you when you ask."
+
+// "Instinct's app": the ways to reach it that Buddy can send through (never Signal: there is no way to open a given chat there, and a
+// name can be copied); none is picked at first (so the control shows none chosen).
+private val INSTINCT_APPS: List<Pair<InstinctApp?, String>> =
+    InstinctApp.entries.filter { it != InstinctApp.SIGNAL }.map { it to (if (it == InstinctApp.APP) "Instinct app" else it.label) }
+
+/**
+ * Android blocked Buddy can see and use your phone ("Restricted setting"), as it does for an app that did not come from an app
+ * store: how to unlock it, once, on Buddy's App info page. `steps` are the words for what was blocked (Notification access has its own).
+ */
+@Composable
+private fun UnlockHelp(openAppInfo: () -> Unit, steps: List<String> = UNLOCK_STEPS) {
     val colors = Buddy.colors
     Column(Modifier.rowPadding(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Android says \"Restricted setting\"? Unlock it once:", fontWeight = FontWeight.Medium)
-        UNLOCK_STEPS.forEachIndexed { i, step ->
+        steps.forEachIndexed { i, step ->
             Text("${i + 1}. $step", color = colors.muted, style = MaterialTheme.typography.bodySmall)
         }
         Primary("Open App info", modifier = Modifier.fillMaxWidth(), onClick = openAppInfo)

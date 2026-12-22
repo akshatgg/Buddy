@@ -7,9 +7,12 @@ const prompts = require('../shared/prompts');
 const { PROVIDER_IDS } = require('../shared/providers');
 const memoryRules = require('../shared/memory-rules');
 const memorySync = require('../shared/memory-sync');
-const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO, buildFollowShortCases, FOLLOW_SHORT_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, buildQuestionCases, QUESTION_TO , TTS_TO, buildTtsCases } = require('../tools/sync-android-shared');
+const { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, buildVoiceCases, VOICE_TO, buildMyVoiceCases, MY_VOICE_TO, buildQuickCases, QUICK_TO, buildInstinctCases, INSTINCT_TO, buildFollowShortCases, FOLLOW_SHORT_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, buildQuestionCases, QUESTION_TO , TTS_TO, buildTtsCases } = require('../tools/sync-android-shared');
 const { buildTokenCases, buildHearingCases, buildEchoCases } = require('../tools/hearing-cases');
 const { parseQuick, parseCommands } = require('../shared/quick-parse');
+const { parseInstinct, parseInstinctMode } = require('../shared/instinct-parse');
+const { looksUnderWay, spokenReply } = require('../src/main/instinct-messages');
+const { CLOSING } = require('../src/main/instinct');
 const { pickChat, pickLine } = require('../shared/message-pick');
 const { contactLine, appLine } = require('../shared/pick-lines');
 
@@ -120,6 +123,31 @@ test('quick-cases.json is up to date, and holds every case the parser must answe
   assert.deepEqual(Object.keys(cases).sort(), ['againMs', 'cases', 'chains', 'keys', 'maxChain', 'multiSplit', 'notInAChain', 'note', 'sites']);
   assert.equal(cases.sites.instagram.url, 'https://www.instagram.com');
   assert.ok(cases.keys.names.includes('enter') && cases.keys.modifiers.includes('cmd'));
+});
+
+test('instinct-cases.json is up to date', () => {
+  assert.equal(fs.readFileSync(INSTINCT_TO, 'utf8'), `${JSON.stringify(buildInstinctCases(), null, 2)}\n`);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(INSTINCT_TO, 'utf8'))).sort(), ['closing', 'maxLength', 'mode', 'note', 'parse', 'spoken', 'underWay']);
+});
+
+test('the instinct cases are what shared/instinct-parse.js answers', () => {
+  const cases = JSON.parse(fs.readFileSync(INSTINCT_TO, 'utf8'));
+  assert.equal(cases.maxLength, 2000);
+  assert.ok(cases.parse.length >= 60, `${cases.parse.length} parse cases`);
+  for (const { text, names, expected } of cases.parse) assert.deepEqual(parseInstinct(text, names), expected, JSON.stringify(text));
+  for (const { text, names, expected } of cases.mode) assert.equal(parseInstinctMode(text, names), expected, JSON.stringify(text));
+  for (const { text, expected } of cases.underWay) assert.equal(looksUnderWay(text), expected, JSON.stringify(text));
+  for (const { text, expected } of cases.spoken) assert.equal(spokenReply(text), expected, JSON.stringify(text));
+  for (const { text, expected } of cases.closing) assert.equal(CLOSING.test(text.trim()), expected, JSON.stringify(text));
+  assert.ok(cases.closing.some((c) => c.expected) && cases.closing.some((c) => !c.expected) && cases.closing.length >= 30);
+  // the words cover what the port must get right
+  assert.ok(cases.parse.some((c) => c.expected?.kind === 'instinct') && cases.parse.some((c) => c.expected === null));
+  assert.ok(cases.parse.some((c) => c.expected?.text === '') && cases.parse.some((c) => c.names.length > 0 && c.expected !== null));
+  assert.ok(cases.parse.some((c) => c.text === null) && cases.parse.some((c) => typeof c.text === 'string' && c.text.length === 2000));
+  assert.ok(cases.mode.some((c) => c.expected === 'on') && cases.mode.some((c) => c.expected === 'off') && cases.mode.some((c) => c.expected === null));
+  assert.ok(cases.underWay.some((c) => c.expected) && cases.underWay.some((c) => !c.expected));
+  assert.ok(cases.underWay.length >= 30 && cases.spoken.length >= 30);
+  assert.ok(cases.spoken.some((c) => c.expected.endsWith('The rest is in the chat.')));
 });
 
 test('my-voice-cases.json is up to date, and covers every setup step', () => {

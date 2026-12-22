@@ -146,6 +146,10 @@ class BubbleService : LifecycleService() {
         if (settings.wakeOn) needsTap()
         AppGraph.instance.ringWatch.start() // who is calling, when asked (calls/Ringing.kt)
         claudeWatch.start()
+        // Instinct's logo turns on the head while Instinct works on a request, with Clawd when both do.
+        lifecycleScope.launch {
+            AppGraph.instance.instinct.working.collect { head?.instinct = it }
+        }
         // Where Clawd walks with the head: the admin's choice, from Buddy's server (on the head for someone signed out).
         lifecycleScope.launch {
             AppGraph.instance.cloud.free.collect { head?.clawdLook = Clawd.lookOf(it?.clawdLook) }
@@ -243,6 +247,7 @@ class BubbleService : LifecycleService() {
         AgentStop.request(AgentStop.Reason.NOTIFICATION)
         if (listening) wakeControl.stop()
         claudeWatch.stop()
+        AppGraph.instance.instinct.stop() // nothing of Instinct is watched, held or shown while Buddy is gone
         glide?.cancel()
         overlayWatcher?.let { getSystemService(AppOpsManager::class.java).stopWatchingMode(it) }
         overlayWatcher = null
@@ -414,6 +419,7 @@ class BubbleService : LifecycleService() {
         placeHead()
         val view = HeadView(this)
         view.characterId = settings.characterId
+        view.onRight = settings.bubbleRight
         drag = Drag(view).also { view.setOnTouchListener(it) }
         view.setOnClickListener {
             when {
@@ -537,6 +543,7 @@ class BubbleService : LifecycleService() {
         val size = headPlace.width
         val spot = Snap.toEdge(headPlace.x - area.left, headPlace.y - area.top, size, area.width(), area.height(), px(MARGIN_DP))
         settings.bubbleRight = spot.x + size / 2 >= area.width() / 2
+        head?.onRight = settings.bubbleRight // Instinct's badge goes to the corner away from the edge
         settings.bubbleY = Snap.yFraction(spot.y, size, area.height())
         mood(Mood.IDLE)
         glideTo(area.left + spot.x, area.top + spot.y)

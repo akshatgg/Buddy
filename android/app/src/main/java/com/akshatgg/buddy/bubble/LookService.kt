@@ -22,6 +22,9 @@ import com.akshatgg.buddy.agent.AgentStop
 import com.akshatgg.buddy.agent.ServiceHands
 import com.akshatgg.buddy.calls.Confirm
 import com.akshatgg.buddy.calls.WhatsAppCallScreen
+import com.akshatgg.buddy.instinct.InstinctChat
+import com.akshatgg.buddy.instinct.InstinctChatScreen
+import com.akshatgg.buddy.instinct.InstinctMatch
 import com.akshatgg.buddy.message.ChatState
 import com.akshatgg.buddy.message.WhatsAppScreen
 import com.akshatgg.buddy.typing.BoxText
@@ -52,7 +55,8 @@ import kotlinx.coroutines.launch
  *    types in it, only to see whether it has "@buddy" (or the buddy's name) in it. When it does and they pause, it
  *    reads that box, sends the AI only the paragraph the tag ends (and what they wrote after the tag), and sets the box
  *    to the AI's text in its place; a tap on "Fixed ✅" puts the old text back.
- *  - It presses WhatsApp's Send and Call, when the chat or a call asks and the screen still shows what was asked for.
+ *  - It presses WhatsApp's Send and Call, and Send in the person's Instinct chat (Messages or Telegram), when the chat or a
+ *    call asks and the screen still shows what was asked for.
  *
  * **The agent's hands** (`hands`, agent/ServiceHands.kt, behind the `ScreenHands` interface), only while "Use my phone for
  * me" is on and the person has asked Buddy to do something, until the job is done or they stop it: it reads the whole
@@ -272,6 +276,43 @@ class LookService : AccessibilityService() {
         }
     }
 
+    private val instinct = InstinctChatScreen<AccessibilityNodeInfo>(
+        byId = { root, id -> root.findAccessibilityNodeInfosByViewId(id).orEmpty() },
+        text = { it.text?.toString() }, describe = { it.contentDescription?.toString() },
+        kids = { n -> (0 until n.childCount).mapNotNull { n.getChild(it) } }, parent = { it.parent },
+        idOf = { it.viewIdResourceName }, hint = { it.isShowingHintText },
+        editable = { it.isEditable && !it.isPassword }, clickable = { it.isClickable }, enabled = { it.isEnabled },
+        scrollable = { it.isScrollable || it.className?.toString()?.let { c -> c.endsWith("RecyclerView") || c.endsWith("ListView") || c.endsWith("ScrollView") } == true },
+        isName = { title, app -> instinctNames(title, app) },
+    )
+
+    /** The open chat of messaging app `app` (is it Instinct's, and what its box holds), or null with no box on screen. Off the main thread. */
+    fun instinctChat(app: String): InstinctChat? {
+        val root = appRoot(app) ?: return null
+        try {
+            return instinct.chat(root, app)
+        } finally {
+            recycle(root)
+        }
+    }
+
+    /**
+     * Presses Send in the open chat of `app`, only when the screen it is found on still shows Instinct's chat with
+     * exactly `text` in its box (checked at the press, as the chat may have changed since Buddy last looked). False when
+     * anything is off, Send is not there, or it did not take the press. Off the main thread.
+     */
+    fun pressInstinctSend(app: String, text: String): Boolean {
+        val root = appRoot(app) ?: return false
+        try {
+            return instinct.sendButtonFor(root, app, text)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        } finally {
+            recycle(root)
+        }
+    }
+
+    /** Home, so that Instinct's answer comes as a notification (an app does not notify about the chat on screen). */
+    fun leaveApp(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
+
     private val whatsAppCalls = WhatsAppCallScreen(
         whatsApp,
         byId = { root, id -> root.findAccessibilityNodeInfosByViewId(id).orEmpty() },
@@ -465,6 +506,10 @@ class LookService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
             AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED,
         )
+
+        /** How a chat's title in an app is known as Instinct's: the hub's (ServiceInstinctScreen sets it), else its name and number alone. */
+        @Volatile
+        var instinctNames: (String, String) -> Boolean = { title, app -> InstinctMatch.isNameIn(title, app, null) }
 
         /** The service while Android has it running; null when it is off. */
         @Volatile

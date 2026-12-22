@@ -7,6 +7,7 @@ import android.view.TextureView
 import android.widget.FrameLayout
 import androidx.annotation.MainThread
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 // A blink is drawn at the full rate from its first frame. At rest frames are 1 / REST_FPS
 // apart, so look that far ahead: the frame before a blink starts always sees it coming
@@ -90,6 +91,25 @@ class HeadView(context: Context) : FrameLayout(context) {
             wake()
         }
 
+    /**
+     * Instinct is working on a request (InstinctHub.working): its round logo turns in the corner of the view away from the screen
+     * edge the head sits on, over Clawd (both can show at once).
+     */
+    var instinct: Boolean = false
+        @MainThread set(value) {
+            if (field == value) return
+            field = value
+            instinctBadge.set(value)
+        }
+
+    /** The head sits on the right edge of the screen (Settings' bubbleRight): the badge goes to its top left, else its top right. */
+    var onRight: Boolean = true
+        @MainThread set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
     /** Where Clawd walks: the admin's choice (Clawd.lookOf), from Buddy's server. */
     var clawdLook: ClawdLook = Clawd.lookOf(null)
         @MainThread set(value) {
@@ -115,6 +135,9 @@ class HeadView(context: Context) : FrameLayout(context) {
     private val clawdView = ClawdView(context).also {
         addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) // over the head
     }
+    private val instinctBadge = InstinctBadgeView(context).also {
+        addView(it, LayoutParams(1, 1)) // over Clawd; placed and sized in onLayout (InstinctBadge.box)
+    }
     private val clawdPlace = FloatArray(5)
     private var claudeSince = 0.0
     private var watch = ClawdWatch() // how the head watches Clawd, eased (Clawd.watch)
@@ -138,6 +161,18 @@ class HeadView(context: Context) : FrameLayout(context) {
         // view set not focusable stays so when a click listener is added later.
         isFocusable = false
         defaultFocusHighlightEnabled = false
+    }
+
+    // The badge's own place: a corner of this view, 0.3 of its width (the head under it takes the touches).
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val box = InstinctBadge.box(right - left, bottom - top, onRight)
+        val size = box.size.roundToInt()
+        if (size <= 0) return
+        instinctBadge.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY))
+        val x = box.left.roundToInt()
+        val y = box.top.roundToInt()
+        instinctBadge.layout(x, y, x + size, y + size)
     }
 
     private fun now(): Double = seconds(System.nanoTime())

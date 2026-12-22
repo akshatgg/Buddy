@@ -18,6 +18,10 @@ import com.akshatgg.buddy.calls.PhoneCalling
 import com.akshatgg.buddy.calls.Told
 import com.akshatgg.buddy.calls.WhatsAppCalling
 import com.akshatgg.buddy.core.BuddyError
+import com.akshatgg.buddy.instinct.InstinctAsked
+import com.akshatgg.buddy.instinct.InstinctAsking
+import com.akshatgg.buddy.instinct.InstinctLine
+import com.akshatgg.buddy.instinct.InstinctListener
 import com.akshatgg.buddy.message.Found
 import com.akshatgg.buddy.message.Messaging
 import com.akshatgg.buddy.message.Person
@@ -155,6 +159,36 @@ internal class FakeNotifs(val log: MutableList<String>) : NotifReading {
         log += "notifs $app"
         return told.removeFirstOrNull() ?: Told("No new notifications.")
     }
+}
+
+/** Instinct, as a chat asks it: what was sent (in `log`, shared with the hands), the answer to give, and the chats attached. */
+internal class FakeInstinct(val log: MutableList<String>) : InstinctAsking {
+    var modeIsOn = false
+    var picked = false
+    var answer: InstinctAsked = InstinctAsked.Sent(quiet = true, reading = true)
+    var gate: CompletableDeferred<Unit>? = null // an ask that takes until this is completed
+    val asks = mutableListOf<String>()
+    val spokenAsks = mutableListOf<Boolean>()
+    val listeners = mutableListOf<InstinctListener>()
+    var lines = listOf<InstinctLine>()
+    override val modeOn get() = modeIsOn
+    override fun setMode(on: Boolean) { modeIsOn = on; log += "mode $on" }
+    override val offered get() = modeIsOn || picked
+    override val appLabel = "Messages"
+    override suspend fun ask(text: String, from: InstinctListener, spoken: Boolean, aside: suspend () -> Unit): InstinctAsked {
+        asks += text
+        spokenAsks += spoken
+        log += "instinct ask"
+        gate?.await()
+        finished++
+        return answer
+    }
+    var finished = 0 // asks that ran to their end
+    override fun recent() = lines
+    override fun attach(listener: InstinctListener) { if (listener !in listeners) listeners += listener }
+    override fun detach(listener: InstinctListener) { listeners -= listener }
+    /** The one chat attached (the panel's). */
+    val chat get() = listeners.single()
 }
 
 /** Buddy's voice, as the panel uses it: what it said, and the answers it hears, in order. */

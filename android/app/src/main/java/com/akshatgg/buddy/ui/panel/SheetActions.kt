@@ -1,16 +1,14 @@
 package com.akshatgg.buddy.ui.panel
 
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.net.toUri
-import com.akshatgg.buddy.notify.BuddyNotifications
+import com.akshatgg.buddy.ui.common.notificationAccessPages
 import com.akshatgg.buddy.ui.MainActivity
 
 // MainActivity scrolls Settings to this section: where a key, a model or free mode is set; the account; Buddy on and
@@ -18,10 +16,11 @@ import com.akshatgg.buddy.ui.MainActivity
 private const val SECTION = "section"
 private val AI_ERRORS = setOf("no_key", "bad_key", "no_credit", "bad_model", "no_vision", "need_key", "free_off")
 
-private fun sectionFor(code: String?) = when (code) {
+internal fun sectionFor(code: String?) = when (code) {
     in AI_ERRORS -> "ai"
     "signed_out", "not_set_up" -> "account"
     "buddy_off", "no_type", "no_agent" -> "buddy"
+    "instinct_setup" -> "instinct"
     else -> null
 }
 
@@ -60,14 +59,4 @@ internal fun Context.openSettingsFor(code: String?) {
     val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     sectionFor(code)?.let { intent.putExtra(SECTION, it) }
     startActivity(intent)
-}
-
-/** Buddy's own Notification access switch (Android 11 and later; not every phone has that page), then the whole list. */
-private fun Context.notificationAccessPages(): List<Intent> {
-    val list = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-    if (Build.VERSION.SDK_INT < 30) return listOf(list)
-    val mine = ComponentName(this, BuddyNotifications::class.java).flattenToString()
-    val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, mine)
-    return listOf(detail, list)
 }

@@ -33,6 +33,23 @@
         </intent>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
+        <!-- Ask Instinct (instinct/InstinctSender.kt): Buddy opens Instinct's chat with the request in its box, in the app
+             the person picked in Settings. These tell Buddy which of them is on the phone; the SMS app is the one that
+             answers an smsto: link, and Telegram is the one that answers tg:. -->
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="tg" />
+        </intent>
+        <!-- Instinct's chat is in one of these messaging apps; Buddy reads only its notifications (instinct/InstinctMatch.kt). -->
+        <package android:name="com.google.android.apps.messaging" />
+        <package android:name="com.samsung.android.messaging" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="org.thoughtcrime.securesms" />
     </queries>
     <application
         android:name=".BuddyApp"

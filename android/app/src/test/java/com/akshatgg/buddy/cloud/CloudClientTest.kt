@@ -250,6 +250,22 @@ class CloudClientTest {
         assertEquals(Json.parseToJsonElement(body), Json.parseToJsonElement(toServer().single().body!!))
     }
 
+    @Test fun aChatSendsCanDoWhenTheAppCanUseThePhone() = runTest {
+        signIn()
+        val cloud = client()
+        serve(HttpResponse(200, """{"text":"{\"kind\":\"answer\"}","model":"m"}"""))
+        cloud.ask(Action.CHAT, AskInput(message = "turn on bluetooth", canDo = true))
+        assertEquals(Json.parseToJsonElement("""{"action":"chat","message":"turn on bluetooth","canDo":true}"""), Json.parseToJsonElement(toServer().single().body!!))
+    }
+
+    @Test fun theServersFreeNoAgentAnswerIsKeptAsItsOwnCode() = runTest {
+        signIn()
+        val cloud = client()
+        serve(HttpResponse(403, """{"error":{"code":"free_no_agent","message":"The free AI can't use your computer. Add your own key in Settings."}}"""))
+        val e = try { cloud.agent(com.akshatgg.buddy.agent.AgentInput("g", "App: x", 1, 5, "job-12345678")); null } catch (e: BuddyError) { e }
+        assertEquals("free_no_agent", e!!.code)
+    }
+
     @Test fun aTagSendsItsTextAndInstruction() = runTest {
         signIn()
         val cloud = client()

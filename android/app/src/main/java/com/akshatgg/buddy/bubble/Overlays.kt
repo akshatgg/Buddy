@@ -19,7 +19,7 @@ internal const val MARGIN_DP = 8 // between a window and the edges of the screen
 
 // Android lets touches through another app's window only when it is at most this opaque, and lowers a window that
 // touches go through to it, with a warning in the log.
-private const val MOST_OPAQUE_PASS_THROUGH = 0.8f
+internal const val MOST_OPAQUE_PASS_THROUGH = 0.8f
 
 internal fun Context.px(dp: Number): Int = (dp.toFloat() * resources.displayMetrics.density).roundToInt()
 

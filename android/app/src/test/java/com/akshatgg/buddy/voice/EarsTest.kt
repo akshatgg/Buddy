@@ -179,9 +179,37 @@ class EarsTest {
     }
 
     @Test fun requestRecordsUntilQuietAndGivesAWav() = runTest {
-        val wav = ears(speechThenQuiet(10, 30), spotters = false).request(quietMs = 1_200)
-        assertEquals("RIFF", String(wav!!, 0, 4))
+        val said = ears(speechThenQuiet(10, 30), spotters = false).request(quietMs = 1_200)
+        val wav = said!!.wav!!
+        assertNull("no early run: no early words", said.words)
+        assertEquals("RIFF", String(wav, 0, 4))
         assertEquals(44 + (10 + 12) * 1_600 * 2, wav.size)
+    }
+
+    @Test fun requestWithEarlyWritingDownGivesTheWordsFromThePauseAndNoRecording() = runTest {
+        val early = ArrayList<Int>()
+        val e = Ears({ speechThenQuiet(10, 30) }, { null }, { emptySet() }, { audio, type -> early.add(audio.size); assertEquals("audio/wav", type); "open chrome" }, mayEarly = { true })
+        val said = e.request(quietMs = 1_200)!!
+        assertEquals("open chrome", said.words)
+        assertNull("nothing more is sent: no recording", said.wav)
+        assertEquals("one request, from the pause: 10 chunks of voice and 400 ms of quiet", listOf(44 + 14 * 1_600 * 2), early)
+    }
+
+    @Test fun requestNeverWritesDownEarlyWhenItMayNot() = runTest {
+        val sizes = ArrayList<Int>()
+        val e = Ears({ speechThenQuiet(10, 30) }, { null }, { emptySet() }, { audio, _ -> sizes.add(audio.size); "x" }, mayEarly = { false })
+        val said = e.request(quietMs = 1_200)!!
+        assertNull(said.words)
+        assertEquals(44 + 22 * 1_600 * 2, said.wav!!.size)
+        assertEquals(emptyList<Int>(), sizes)
+    }
+
+    @Test fun requestWhereThePersonTalksAgainWritesTheWholeRecordingDown() = runTest {
+        val mic = FakeMic(List(10) { 0.3f to 1_600 } + List(5) { 0.0f to 1_600 } + List(5) { 0.3f to 1_600 } + List(30) { 0.0f to 1_600 })
+        val e = Ears({ mic }, { null }, { emptySet() }, { _, _ -> "x" }, mayEarly = { true })
+        val said = e.request(quietMs = 1_200)!!
+        assertNull(said.words)
+        assertEquals(44 + (20 + 12) * 1_600 * 2, said.wav!!.size)
     }
 
     @Test fun requestWithNothingSaidIsNull() = runTest {

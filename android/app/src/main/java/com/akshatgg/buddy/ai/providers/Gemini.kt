@@ -23,7 +23,28 @@ class Gemini(override val facts: ProviderFacts, private val http: Http) : Provid
     private fun JsonObject.str(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.arr(name: String): JsonArray = (this[name] as? JsonArray) ?: JsonArray(emptyList())
 
-    override suspend fun complete(apiKey: String, model: String, prompt: Prompt, maxTokens: Int): Completion {
+    /**
+     * A request that must answer fast (`thinking` is [THINKING_MIN]) asks for the least thinking the model takes, as
+     * shared/providers/gemini.js does: Gemini 2.x counts tokens (0, but 2.5 Pro cannot go under 128), Gemini 3 and the "-latest"
+     * names take a level ("minimal" is refused by some, "low" by none); the lite models do not think by default. Nothing asked
+     * for: the model's own default. The `thinkingConfig` body, or null.
+     */
+    internal fun thinkingFor(model: String, thinking: String?): JsonObject? {
+        if (thinking != THINKING_MIN || LITE.containsMatchIn(model)) return null
+        if (GEMINI_2.containsMatchIn(model)) return buildJsonObject { put("thinkingBudget", if (PRO.containsMatchIn(model)) 128 else 0) }
+        return buildJsonObject { put("thinkingLevel", "low") }
+    }
+
+    /** A model that refuses the thinking setting (a 400, which reads as "upstream") is asked again without it. */
+    override suspend fun complete(apiKey: String, model: String, prompt: Prompt, maxTokens: Int, thinking: String?): Completion =
+        try {
+            completeOnce(apiKey, model, prompt, maxTokens, thinking)
+        } catch (e: BuddyError) {
+            if (thinking != THINKING_MIN || e.code != "upstream") throw e
+            completeOnce(apiKey, model, prompt, maxTokens, null)
+        }
+
+    private suspend fun completeOnce(apiKey: String, model: String, prompt: Prompt, maxTokens: Int, thinking: String?): Completion {
         val parts = buildJsonArray {
             add(buildJsonObject { put("text", prompt.user) })
             if (prompt.image != null) {
@@ -37,7 +58,10 @@ class Gemini(override val facts: ProviderFacts, private val http: Http) : Provid
             buildJsonObject {
                 put("systemInstruction", buildJsonObject { put("parts", buildJsonArray { add(buildJsonObject { put("text", prompt.system) }) }) })
                 put("contents", buildJsonArray { add(buildJsonObject { put("role", "user"); put("parts", parts) }) })
-                put("generationConfig", buildJsonObject { put("maxOutputTokens", maxTokens * THINKING_ROOM) })
+                put("generationConfig", buildJsonObject {
+                    put("maxOutputTokens", maxTokens * THINKING_ROOM)
+                    thinkingFor(model, thinking)?.let { put("thinkingConfig", it) }
+                })
             },
         )
         if (!(j["promptFeedback"] as? JsonObject)?.str("blockReason").isNullOrEmpty()) {
@@ -69,6 +93,9 @@ class Gemini(override val facts: ProviderFacts, private val http: Http) : Provid
         // Thinking models spend part of maxOutputTokens on thoughts before the answer;
         // without this room a short cap can come back with no answer at all.
         const val THINKING_ROOM = 4
+        val LITE = Regex("lite", RegexOption.IGNORE_CASE)
+        val GEMINI_2 = Regex("gemini-2\\.", RegexOption.IGNORE_CASE)
+        val PRO = Regex("pro", RegexOption.IGNORE_CASE)
         val SKIPPED = Regex("(embedding|aqa|image|tts|live|audio|robotics|computer-use)")
     }
 }

@@ -56,6 +56,9 @@ class ChatPromptTest {
             canOpen = j["canOpen"]?.jsonPrimitive?.takeIf { !it.isString }?.booleanOrNull,
             canSeeCalls = j["canSeeCalls"]?.jsonPrimitive?.takeIf { !it.isString }?.booleanOrNull,
             canReadNotifs = j["canReadNotifs"]?.jsonPrimitive?.takeIf { !it.isString }?.booleanOrNull,
+            heardWithoutName = j["heardWithoutName"]?.jsonPrimitive?.takeIf { !it.isString }?.booleanOrNull,
+            answerOnly = j["answerOnly"]?.jsonPrimitive?.takeIf { !it.isString }?.booleanOrNull,
+            now = string("now"),
         )
     }
 
@@ -193,7 +196,7 @@ class ChatPromptTest {
         assertTrue(system.startsWith("You are Buddy"))
         assertTrue(system.contains("JSON only"))
         assertTrue(system.contains("all eight fields"))
-        assertEquals(listOf("write", "fix", "answer", "box", "screen", "send", "code", "message", "call", "open", "calls", "notifs", "do"), TestShared.shared.chatKinds)
+        assertEquals(listOf("write", "fix", "answer", "box", "screen", "send", "code", "message", "mail", "call", "open", "calls", "notifs", "do", "ignore"), TestShared.shared.chatKinds)
     }
 
     @Test fun aCallKeepsWhoAndHowAndNoText() {
@@ -222,12 +225,40 @@ class ChatPromptTest {
         assertTrue(user.contains("Buddy can make calls from here.\n\nBuddy can open apps from here.\n\nBuddy can see their calls from here.\n\nBuddy can read their notifications from here."))
     }
 
+    @Test fun canDoSaysTheAppCanUseTheDeviceForThem() {
+        assertTrue(chat(AskInput(message = "hi", canDo = true)).user.contains("Buddy can use this computer for them."))
+        assertFalse(chat(AskInput(message = "hi")).user.contains("Buddy can use this computer for them."))
+        assertFalse(chat(AskInput(message = "hi", canDo = false)).user.contains("Buddy can use this computer for them."))
+    }
+
     // ---- test/prompts.test.js, parseChat ----
 
     @Test fun parseChatReadsEachKind() {
-        for (kind in TestShared.shared.chatKinds.filter { it !in setOf("message", "call", "open", "calls", "notifs") }) { // a message has its own shape
+        for (kind in TestShared.shared.chatKinds.filter { it !in setOf("message", "mail", "call", "open", "calls", "notifs", "ignore") }) { // a message has its own shape
             assertEquals(kind, reply(kind, say = "Here you go.", text = "Some text"), prompts.parseChat(answerOf(kind, "Some text", "Here you go.")))
         }
+    }
+
+    @Test fun ignoreIsNothingToSayShowOrDo() {
+        val r = prompts.parseChat("""{"kind":"ignore","say":"Hi!","text":"x","notes":["n"],"doIt":true,"send":true,"remember":["a fact"],"again":true}""")
+        assertEquals(ChatReply("ignore", "", "", emptyList(), false, false, emptyList(), false), r)
+    }
+
+    @Test fun wordsHeardWithoutTheNameMayBeAnsweredIgnoreAndAPlainQuestionIsAskedAgainForItsAnswer() {
+        val heard = chat(AskInput(message = "thanks for the food", heardWithoutName = true)).user
+        assertTrue(heard.contains("These words were heard without the wake word"))
+        assertTrue(heard.contains("""{"kind": "ignore", "say": "", """))
+        assertFalse(chat(AskInput(message = "hi")).user.contains("wake word"))
+        val plain = chat(AskInput(message = "what time is it", answerOnly = true, now = "Friday 19 December 2026 at 16:35")).user
+        assertTrue(plain.contains("""answer it yourself with "answer". Never "do". It is Friday 19 December 2026 at 16:35 on their computer."""))
+    }
+
+    @Test fun aMailKeepsItsAddressAndSubjectAndNeverDoesItOrSends() {
+        val r = prompts.parseChat("""{"kind":"mail","to":"rahul@example.com","subject":"  Late\n tomorrow ","say":"Okay!","text":"Hi Rahul,\nI'm late.","notes":["x"],"doIt":true,"send":true,"remember":[],"again":true}""")
+        assertEquals(ChatReply("mail", "Okay!", "Hi Rahul,\nI'm late.", emptyList(), false, false, emptyList(), false, to = "rahul@example.com", subject = "Late tomorrow"), r)
+        assertEquals("a broken address is no address", "", prompts.parseChat("""{"kind":"mail","to":"rahul, x@y.com","text":"hi"}""").to)
+        assertEquals("x@y.com, z@w.org", prompts.parseChat("""{"kind":"mail","to":"x@y.com, z@w.org","text":"hi"}""").to)
+        assertEquals(reply("answer", text = "What should the mail say?"), prompts.parseChat("""{"kind":"mail","to":"x@y.com","text":""}"""))
     }
 
     @Test fun aMessageKeepsWhoItIsToAndNeverDoesItOrSends() {

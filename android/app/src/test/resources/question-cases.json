@@ -1,0 +1,405 @@
+{
+  "note": "Made by tools/sync-android-shared.js from shared/question-rules.js. Do not edit: run npm run sync:android.",
+  "cases": [
+    {
+      "text": "what time is it",
+      "plain": true
+    },
+    {
+      "text": "What's the capital of France?",
+      "plain": true
+    },
+    {
+      "text": "who is the prime minister of India",
+      "plain": true
+    },
+    {
+      "text": "when is Diwali this year",
+      "plain": true
+    },
+    {
+      "text": "where is Goa",
+      "plain": true
+    },
+    {
+      "text": "why is the sky blue",
+      "plain": true
+    },
+    {
+      "text": "kya time hua hai",
+      "plain": true
+    },
+    {
+      "text": "kaun hai India ka PM",
+      "plain": true
+    },
+    {
+      "text": "kab hai Holi",
+      "plain": true
+    },
+    {
+      "text": "kaise ho",
+      "plain": true
+    },
+    {
+      "text": "kitne baje hain",
+      "plain": true
+    },
+    {
+      "text": "tell me a joke",
+      "plain": true
+    },
+    {
+      "text": "tell me what time it is",
+      "plain": true
+    },
+    {
+      "text": "batao 5 ka table",
+      "plain": true
+    },
+    {
+      "text": "how many days are in a leap year",
+      "plain": true
+    },
+    {
+      "text": "how do I close a window",
+      "plain": true
+    },
+    {
+      "text": "how to open a PDF in Word",
+      "plain": true
+    },
+    {
+      "text": "youtube kaise kholte hain",
+      "plain": true
+    },
+    {
+      "text": "is it going to rain today",
+      "plain": true
+    },
+    {
+      "text": "does Mumbai have a beach?",
+      "plain": true
+    },
+    {
+      "text": "open YouTube",
+      "plain": false
+    },
+    {
+      "text": "search YouTube for lofi music",
+      "plain": false
+    },
+    {
+      "text": "click the blue button",
+      "plain": false
+    },
+    {
+      "text": "type hello",
+      "plain": false
+    },
+    {
+      "text": "send it to Priya",
+      "plain": false
+    },
+    {
+      "text": "play some music",
+      "plain": false
+    },
+    {
+      "text": "go to amazon.in",
+      "plain": false
+    },
+    {
+      "text": "scroll down",
+      "plain": false
+    },
+    {
+      "text": "close this window",
+      "plain": false
+    },
+    {
+      "text": "fill the form",
+      "plain": false
+    },
+    {
+      "text": "apply to this job",
+      "plain": false
+    },
+    {
+      "text": "write a reply to this mail",
+      "plain": false
+    },
+    {
+      "text": "what time is it, then open Clock",
+      "plain": false
+    },
+    {
+      "text": "what is on my screen",
+      "plain": false
+    },
+    {
+      "text": "what does this page say?",
+      "plain": false
+    },
+    {
+      "text": "who sent this mail in my app",
+      "plain": false
+    },
+    {
+      "text": "can you open youtube",
+      "plain": false
+    },
+    {
+      "text": "kya tum youtube khol sakte ho",
+      "plain": false
+    },
+    {
+      "text": "youtube kholo",
+      "plain": false
+    },
+    {
+      "text": "dark mode on karo",
+      "plain": false
+    },
+    {
+      "text": "turn up the volume",
+      "plain": false
+    },
+    {
+      "text": "make a folder Trip on my Desktop",
+      "plain": false
+    },
+    {
+      "text": "what is the time and send it to Rahul",
+      "plain": false
+    },
+    {
+      "text": "",
+      "plain": false
+    },
+    {
+      "text": "Hey buddy, what time is it",
+      "plain": true
+    },
+    {
+      "text": "hey, please tell me the date",
+      "plain": true
+    },
+    {
+      "text": "ok so who is the PM",
+      "plain": true
+    },
+    {
+      "text": "can you tell me what a noun is",
+      "plain": true
+    },
+    {
+      "text": "could you tell me who won",
+      "plain": true
+    },
+    {
+      "text": "do you know when Holi is",
+      "plain": true
+    },
+    {
+      "text": "zara batao kitne baje hain",
+      "plain": true
+    },
+    {
+      "text": "ek baat batao, kya hai AI",
+      "plain": true
+    },
+    {
+      "text": "WHAT IS THE DATE TODAY",
+      "plain": true
+    },
+    {
+      "text": "  who is the PM  ",
+      "plain": true
+    },
+    {
+      "text": "how do I open a file and then close it",
+      "plain": false
+    },
+    {
+      "text": "how do I open a file then send it",
+      "plain": false
+    },
+    {
+      "text": "how can I save a file",
+      "plain": true
+    },
+    {
+      "text": "what does serendipity mean",
+      "plain": true
+    },
+    {
+      "text": "what does this mean",
+      "plain": true
+    },
+    {
+      "text": "why do cats purr",
+      "plain": true
+    },
+    {
+      "text": "why are we here",
+      "plain": true
+    },
+    {
+      "text": "is the app open",
+      "plain": false
+    },
+    {
+      "text": "what is a window",
+      "plain": false
+    },
+    {
+      "text": "what is the best phone to buy",
+      "plain": false
+    },
+    {
+      "text": "what should I make for dinner",
+      "plain": false
+    },
+    {
+      "text": "what is 2 plus 2",
+      "plain": true
+    },
+    {
+      "text": "who made this app",
+      "plain": false
+    },
+    {
+      "text": "kya hai ye file",
+      "plain": false
+    },
+    {
+      "text": "kaise karte hain mail",
+      "plain": true
+    },
+    {
+      "text": "kyun ho raha hai ye",
+      "plain": true
+    },
+    {
+      "text": "whose phone is this",
+      "plain": true
+    },
+    {
+      "text": "which is bigger, the sun or the moon",
+      "plain": true
+    },
+    {
+      "text": "was Gandhi born in Gujarat",
+      "plain": true
+    },
+    {
+      "text": "are cats mammals",
+      "plain": true
+    },
+    {
+      "text": "did India win",
+      "plain": true
+    },
+    {
+      "text": "tell me",
+      "plain": true
+    },
+    {
+      "text": "tell",
+      "plain": false
+    },
+    {
+      "text": "hey",
+      "plain": false
+    },
+    {
+      "text": "what",
+      "plain": true
+    },
+    {
+      "text": "who",
+      "plain": true
+    },
+    {
+      "text": "is",
+      "plain": true
+    },
+    {
+      "text": "whatever",
+      "plain": false
+    },
+    {
+      "text": "whom do I ask",
+      "plain": false
+    },
+    {
+      "text": "where is my inbox",
+      "plain": false
+    },
+    {
+      "text": "what is in my folder",
+      "plain": false
+    },
+    {
+      "text": "which tab is this",
+      "plain": false
+    },
+    {
+      "text": "what is the next step",
+      "plain": true
+    },
+    {
+      "text": "who is calling me",
+      "plain": true
+    },
+    {
+      "text": "when does the page load",
+      "plain": false
+    },
+    {
+      "text": "kaun sa gaana chal raha hai",
+      "plain": true
+    },
+    {
+      "text": "konsa app kholun",
+      "plain": false
+    },
+    {
+      "text": "kitna paisa hai",
+      "plain": true
+    },
+    {
+      "text": "what time is it. open youtube",
+      "plain": false
+    },
+    {
+      "text": "what is the time, call Priya",
+      "plain": false
+    },
+    {
+      "text": "what is the time and then open the clock",
+      "plain": false
+    },
+    {
+      "text": "what is a stop sign",
+      "plain": false
+    },
+    {
+      "text": "show me the time",
+      "plain": false
+    },
+    {
+      "text": "what is the date and set a reminder",
+      "plain": false
+    },
+    {
+      "text": null,
+      "plain": false
+    },
+    {
+      "text": 5,
+      "plain": false
+    }
+  ]
+}

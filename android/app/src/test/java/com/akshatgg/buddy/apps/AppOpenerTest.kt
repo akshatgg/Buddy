@@ -32,10 +32,19 @@ class AppOpenerTest {
         assertEquals(emptyList<LauncherApp>(), l.started)
     }
     @Test fun noSuchApp() = runTest {
-        assertEquals(Opened.Say("I couldn't find Netflix on this phone."), AppOpener(FakeLauncher(listOf(camera))).open("Netflix"))
+        assertEquals(Opened.Say("I couldn't find Netflix on this phone.", none = true), AppOpener(FakeLauncher(listOf(camera))).open("Netflix"))
     }
     @Test fun aStartThatFailsSaysSo() = runTest {
         val l = FakeLauncher(listOf(camera), fails = ActivityNotFoundException("gone"))
         assertEquals(Opened.Say("I couldn't open Camera."), AppOpener(l).open("camera"))
+    }
+
+    @Test fun anAppTheVetRefusesIsNotStartedAndItsReasonIsSaid() = runTest {
+        val vault = LauncherApp("Bitwarden", "com.x8bit.bitwarden", "Main")
+        val l = FakeLauncher(listOf(vault, camera))
+        val opener = AppOpener(l, vet = { if (it.pkg == "com.x8bit.bitwarden") "I don't open password apps." else null })
+        assertEquals(Opened.Say("I don't open password apps."), opener.open("bitwarden"))
+        assertEquals(emptyList<LauncherApp>(), l.started)
+        assertEquals(Opened.Done("Camera"), opener.open("camera"))
     }
 }

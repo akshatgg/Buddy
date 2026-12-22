@@ -1,7 +1,7 @@
 package com.akshatgg.buddy.typing
 
 /**
- * "Buddy can type for you", as the chat sees it: the box the person was typing in, through LookService, read and
+ * "Buddy can see and use your phone", as the chat sees it: the box the person was typing in, through LookService, read and
  * written only when the chat asks. The panel gets the real one (AccessibilityTypeIn); a test, a fake.
  */
 interface TypeIn {

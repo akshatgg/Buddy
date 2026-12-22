@@ -29,6 +29,7 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+import android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
 import android.view.animation.DecelerateInterpolator
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -37,13 +38,14 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.akshatgg.buddy.AppGraph
 import com.akshatgg.buddy.R
+import com.akshatgg.buddy.agent.AgentStop
+import com.akshatgg.buddy.agent.AskKind
 import com.akshatgg.buddy.store.AppSettings
 import com.akshatgg.buddy.ui.MainActivity
 import com.akshatgg.buddy.ui.panel.HandsFreeChatActivity
 import com.akshatgg.buddy.ui.panel.PanelActivity
 import com.akshatgg.buddy.voice.MyVoiceRules
 import com.akshatgg.buddy.voice.VoiceWords
-import com.akshatgg.buddy.voice.WakeRules
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -107,7 +109,7 @@ class BubbleService : LifecycleService() {
     private var listening = false // this service is a microphone one now
     private val wakeControl by lazy {
         WakeControl(this, AppGraph.instance, lifecycleScope, chatBusy = { AppGraph.instance.handsFree.busy },
-            canAsk = { AppGraph.instance.handsFree.canAsk() }, ask = { AppGraph.instance.handsFree.askYes() }) { wav -> AppGraph.instance.handsFree.request(wav) }
+            canAsk = { AppGraph.instance.handsFree.canAsk() }, ask = { AppGraph.instance.handsFree.askYes() }) { wav, words, follow, short -> AppGraph.instance.handsFree.request(wav, words, follow, short) }
     }
 
     // The person can take "Display over other apps" away in the phone's settings while Buddy runs. Android then hides
@@ -154,11 +156,20 @@ class BubbleService : LifecycleService() {
                     is BubbleEvent.SetMood -> mood(event.mood)
                     is BubbleEvent.Say -> say(event.text, event.onTap)
                     is BubbleEvent.HideFor -> hideFor(event.ms)
+                    is BubbleEvent.HideForShot -> hideForShot(event.hidden)
+                    is BubbleEvent.Untouchable -> untouchable(event.on)
                     is BubbleEvent.LookAt -> lookAt(LookPoint(event.x, event.y))
                     BubbleEvent.LookAway -> lookAway()
                     is BubbleEvent.Speech -> speak(event.text)
                     BubbleEvent.SpeechDone -> speech?.release(VoiceWords.BUBBLE_HIDE_MS)
+                    BubbleEvent.OpenChat -> openPanel()
                 }
+            }
+        }
+        // A phone job on (Use my phone for me): the notification says so and offers Stop, and Yes / No or Go on for its question.
+        lifecycleScope.launch {
+            AppGraph.instance.agentBridge.view.collect {
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
             }
         }
         lifecycleScope.launch {
@@ -185,6 +196,10 @@ class BubbleService : LifecycleService() {
         if (!settings.buddyOn) { // turned off in the app meanwhile: as in onCreate
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_JOB_STOP) AgentStop.request(AgentStop.Reason.NOTIFICATION)
+        if (intent?.action == ACTION_JOB_BUTTON) {
+            AppGraph.instance.phoneJobs.button(intent.getStringExtra(EXTRA_BUTTON).orEmpty(), intent.getStringExtra(EXTRA_TOKEN).orEmpty())
         }
         if (intent?.action == ACTION_CAPTURE) foreground(capturing = !intent.getBooleanExtra(EXTRA_DONE, false))
         if (intent?.action == ACTION_LOOK) showLook()
@@ -224,6 +239,8 @@ class BubbleService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        // The buddy going away takes the head, the notification and their Stop with it: a phone job ends too.
+        AgentStop.request(AgentStop.Reason.NOTIFICATION)
         if (listening) wakeControl.stop()
         claudeWatch.stop()
         glide?.cancel()
@@ -264,17 +281,45 @@ class BubbleService : LifecycleService() {
     }
 
     private fun notification(microphone: Boolean = listening): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val off = Intent(this, BubbleService::class.java).setAction(ACTION_TURN_OFF)
-        return NotificationCompat.Builder(this, CHANNEL)
+        val job = AppGraph.instance.agentBridge.view.value
+        // While a job runs, a tap on the notification opens the chat (to see it, or to type an answer to the AI's question).
+        val open = if (job.running) {
+            PendingIntent.getActivity(this, 0, Intent(this, PanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        } else {
+            PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        }
+        val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.bubble_on))
-            .setContentText(if (microphone) VoiceWords.WakeLines.listening(settings.buddyName, nameHeard()) else getString(R.string.bubble_on_text))
             .setContentIntent(open)
-            .addAction(0, getString(R.string.bubble_turn_off), PendingIntent.getService(this, 0, off, PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true)
             .setShowWhen(false)
-            .build()
+        if (!job.running) {
+            val off = Intent(this, BubbleService::class.java).setAction(ACTION_TURN_OFF)
+            return builder
+                .setContentTitle(getString(R.string.bubble_on))
+                .setContentText(if (microphone) VoiceWords.WakeLines.listening(settings.buddyName, nameHeard()) else getString(R.string.bubble_on_text))
+                .addAction(0, getString(R.string.bubble_turn_off), PendingIntent.getService(this, 0, off, PendingIntent.FLAG_IMMUTABLE))
+                .build()
+        }
+        val question = job.question
+        builder
+            .setContentTitle(getString(R.string.agent_working))
+            .setContentText(question?.text ?: job.line.ifEmpty { getString(R.string.agent_working_text) })
+            .setStyle(NotificationCompat.BigTextStyle().bigText(question?.text ?: job.line.ifEmpty { getString(R.string.agent_working_text) }))
+            .setOnlyAlertOnce(true)
+        fun button(label: Int, name: String, code: Int): NotificationCompat.Builder {
+            val press = Intent(this, BubbleService::class.java).setAction(ACTION_JOB_BUTTON)
+                .putExtra(EXTRA_BUTTON, name).putExtra(EXTRA_TOKEN, question?.token.orEmpty())
+            return builder.addAction(0, getString(label), PendingIntent.getService(this, code, press, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        }
+        when (question?.kind) {
+            AskKind.YES_NO -> { button(R.string.agent_yes, "yes", 11); button(R.string.agent_no, "no", 12) }
+            AskKind.GO_ON -> button(R.string.agent_go_on, "go-on", 13)
+            else -> Unit
+        }
+        val stop = Intent(this, BubbleService::class.java).setAction(ACTION_JOB_STOP)
+        builder.addAction(0, getString(R.string.agent_stop), PendingIntent.getService(this, 10, stop, PendingIntent.FLAG_IMMUTABLE))
+        return builder.build()
     }
 
     /**
@@ -312,7 +357,7 @@ class BubbleService : LifecycleService() {
     }
 
     /** Whether "Hey <name>" wakes it too, besides "Hey Buddy" (the notification's words). */
-    private fun nameHeard() = WakeRules.nameHeard(settings.buddyName, AppGraph.instance.shared.voiceModelMissing)
+    private fun nameHeard() = AppGraph.instance.nameHeard(settings.buddyName)
 
     private fun micAllowed() = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -370,7 +415,13 @@ class BubbleService : LifecycleService() {
         val view = HeadView(this)
         view.characterId = settings.characterId
         drag = Drag(view).also { view.setOnTouchListener(it) }
-        view.setOnClickListener { if (speech?.spoken == true) { speech?.hide(); openHandsFreeChat() } else openPanel() }
+        view.setOnClickListener {
+            when {
+                AgentStop.running -> AgentStop.request(AgentStop.Reason.HEAD) // a tap on the head stops a phone job
+                speech?.spoken == true -> { speech?.hide(); openHandsFreeChat() }
+                else -> openPanel()
+            }
+        }
         // What TalkBack says for the head. Only the floating head is named: a head in the app is a picture beside words
         // that say what it is.
         view.contentDescription = "Buddy"
@@ -570,6 +621,26 @@ class BubbleService : LifecycleService() {
         bubble.say(text, headBounds(), area(), ::openHandsFreeChat, stay = true)
     }
 
+    /**
+     * While the agent touches the screen the head and the speech bubble take no touches (FLAG_NOT_TOUCHABLE: they are then no window
+     * for Accessibility either), so a tap at a point of the app under them is the app's. A tap on the head still stops a job, the rest of the time.
+     */
+    private fun untouchable(on: Boolean) {
+        speech?.touchable(!on)
+        val view = head ?: return
+        headPlace.flags = if (on) headPlace.flags or FLAG_NOT_TOUCHABLE else headPlace.flags and FLAG_NOT_TOUCHABLE.inv()
+        headPlace.alpha = if (on) MOST_OPAQUE_PASS_THROUGH else 1f // Android lets a touch through another app's window only when it is at most this opaque
+        if (view.isAttachedToWindow) windows.updateViewLayout(view, headPlace)
+    }
+
+    private var shotHidden = false // the agent is taking a picture of the screen (BubbleBus.hideForShot)
+
+    private fun hideForShot(hidden: Boolean) {
+        shotHidden = hidden
+        if (hidden) speech?.hide()
+        showOrHide()
+    }
+
     private fun hideFor(ms: Long) {
         speech?.hide()
         hideTimer?.cancel()
@@ -586,7 +657,7 @@ class BubbleService : LifecycleService() {
      * screen is being taken. Hidden, it does not draw; its mood still changes, and shows when it comes back.
      */
     private fun showOrHide() {
-        val hidden = screenOff || BubbleBus.sheetOpen.value || hideTimer?.isActive == true
+        val hidden = screenOff || BubbleBus.sheetOpen.value || hideTimer?.isActive == true || shotHidden
         head?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
     }
 
@@ -595,6 +666,7 @@ class BubbleService : LifecycleService() {
         screenOff = !getSystemService(PowerManager::class.java).isInteractive || keyguard.isKeyguardLocked
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_SCREEN_OFF) AgentStop.request(AgentStop.Reason.SCREEN_OFF) // the screen turning off ends a phone job
                 screenOff = when (intent.action) {
                     Intent.ACTION_SCREEN_OFF -> true
                     Intent.ACTION_SCREEN_ON -> keyguard.isKeyguardLocked // on but locked: wait for the unlock
@@ -619,6 +691,12 @@ class BubbleService : LifecycleService() {
 
     companion object {
         const val ACTION_TURN_OFF = "com.akshatgg.buddy.TURN_OFF"
+
+        // The notification's buttons while a phone job runs: Stop, and the answer (Yes / No, Go on) to the question it waits on.
+        private const val ACTION_JOB_STOP = "com.akshatgg.buddy.JOB_STOP"
+        private const val ACTION_JOB_BUTTON = "com.akshatgg.buddy.JOB_BUTTON"
+        private const val EXTRA_BUTTON = "button"
+        private const val EXTRA_TOKEN = "token"
 
         /**
          * Sent by the panel once the person has agreed to a picture of the screen, before it takes it (Android 14

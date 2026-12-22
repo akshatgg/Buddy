@@ -1,0 +1,146 @@
+{
+  "note": "Made by tools/sync-android-shared.js from shared/prompt-echo.js. Do not edit: run npm run sync:android.",
+  "prompt": "Buddy, Chrome, YouTube, Spotify, WhatsApp, Arijit Singh, gaane, chalao, kholo, volume, namaste, kal, mujhe, chahiye.",
+  "cases": [
+    {
+      "text": "Buddy, Chrome, YouTube, Spotify, WhatsApp, Arijit Singh, gaane, chalao, kholo, volume, namaste, kal, mujhe, chahiye.",
+      "answer": true
+    },
+    {
+      "text": "Buddy, Chrome, YouTube, Spotify, WhatsApp.",
+      "answer": true
+    },
+    {
+      "text": "arijit singh gaane chalao",
+      "answer": true
+    },
+    {
+      "text": "",
+      "answer": false
+    },
+    {
+      "text": "Chrome",
+      "answer": false
+    },
+    {
+      "text": "volume",
+      "answer": false
+    },
+    {
+      "text": "Buddy, Cri-Tube, Sotify, WhatsApp, Arijit Singh, gaane, chahiye.",
+      "answer": true
+    },
+    {
+      "text": "Chrome YouTube Spotify WhatsApp Arijit Singh gaane chalao kholo",
+      "answer": true
+    },
+    {
+      "text": "Buddy, Chrome, Youtub, Spotify, Whatsap, Arijit Singh, gane, chalao.",
+      "answer": true
+    },
+    {
+      "text": "Chrome, YouTube, Spotify, WhatsApp, Arijit Singh, gaane, volume, kal",
+      "answer": true
+    },
+    {
+      "text": "Arijit Singh ke gaane chalao",
+      "answer": false
+    },
+    {
+      "text": "Buddy, open WhatsApp",
+      "answer": false
+    },
+    {
+      "text": "open Chrome and play Arijit Singh",
+      "answer": false
+    },
+    {
+      "text": "Spotify pe Arijit Singh ke gaane chalao",
+      "answer": false
+    },
+    {
+      "text": "volume kam karo",
+      "answer": false
+    },
+    {
+      "text": "mujhe kal ka weather chahiye",
+      "answer": false
+    },
+    {
+      "text": "open YouTube",
+      "answer": false
+    },
+    {
+      "text": "Chrome kholo aur YouTube pe Arijit Singh ke gaane chalao",
+      "answer": false
+    },
+    {
+      "text": "what time is it",
+      "answer": false
+    },
+    {
+      "text": "Hey Buddy, volume down",
+      "answer": false
+    },
+    {
+      "text": "play Arijit Singh gaane on Spotify and open WhatsApp",
+      "answer": false
+    },
+    {
+      "text": "chahiye mujhe kal namaste volume kholo chalao gaane singh arijit whatsapp spotify youtube chrome buddy",
+      "answer": false
+    },
+    {
+      "text": "Buddy Chrome YouTube Spotify WhatsApp Arijit Singh and then I went to the market yesterday evening",
+      "answer": false
+    },
+    {
+      "text": "buddy chrome youtube",
+      "answer": true
+    },
+    {
+      "text": "kholo volume namaste",
+      "answer": true
+    },
+    {
+      "text": "Chrome, YouTube, Spotify",
+      "answer": true
+    },
+    {
+      "text": "   ",
+      "answer": false
+    },
+    {
+      "text": "...",
+      "answer": false
+    },
+    {
+      "text": "Buddy, Chrome, YouTube, Spotify, WhatsApp, Arijit Singh, gaane, chalao, kholo, volume, namaste, kal, mujhe, chahiye",
+      "answer": true
+    },
+    {
+      "text": "BUDDY CHROME YOUTUBE SPOTIFY WHATSAPP ARIJIT SINGH",
+      "answer": true
+    },
+    {
+      "text": "mujhe chahiye",
+      "answer": false
+    },
+    {
+      "text": "Buddy, Chrome, YouTube, Spotify, WhatsApp, Arijit Singh, gaane, chalao, kholo, volume, namaste, kal, mujhe, chahiye, thank you",
+      "answer": true
+    },
+    {
+      "text": "न्यूज़",
+      "answer": false
+    },
+    {
+      "text": "don’t",
+      "answer": false
+    },
+    {
+      "text": "Buddy's Chrome YouTube",
+      "answer": false
+    }
+  ]
+}

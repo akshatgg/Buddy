@@ -120,7 +120,7 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="A floating writing helper that stays on screen over other apps until the person turns it off." />
         </service>
-        <!-- Buddy can type for you (and look where I type): optional, turned on by the person in Android's Accessibility
+        <!-- Buddy can see and use your phone (and look where I type): optional, turned on by the person in Android's Accessibility
              settings. Only Android can bind it (BIND_ACCESSIBILITY_SERVICE). -->
         <service
             android:name=".bubble.LookService"

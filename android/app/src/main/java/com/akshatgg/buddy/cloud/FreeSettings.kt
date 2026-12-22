@@ -22,6 +22,9 @@ data class FreeSettings(
     val isAdmin: Boolean,
     val voiceOn: Boolean = false, // the server can write down what is said (it has a Groq key)
     val clawdLook: String = "head", // where Clawd walks with the head while Claude Code works: "head" or "face" (the admin's)
+    val agentVision: Boolean = false, // the free AI reads screenshots for jobs
+    val agentGrid: Boolean = false, // the free AI is Gemini, which clicks on its own 0-1000 grid
+    val agentRank: String = "weak", // the free AI's rank for jobs: best, hard, ok or weak
 ) {
     fun toJson(): String = buildJsonObject {
         put("freeOn", freeOn)
@@ -33,9 +36,14 @@ data class FreeSettings(
         put("isAdmin", isAdmin)
         put("voiceOn", voiceOn)
         put("clawdLook", clawdLook)
+        put("agentVision", agentVision)
+        put("agentGrid", agentGrid)
+        put("agentRank", agentRank)
     }.toString()
 
     companion object {
+        private val RANKS = listOf("best", "hard", "ok", "weak")
+
         /** Anything missing or odd reads as off, so a strange answer never switches free mode on. */
         fun read(j: JsonObject?): FreeSettings = FreeSettings(
             freeOn = flag(j, "freeOn"),
@@ -47,6 +55,9 @@ data class FreeSettings(
             isAdmin = flag(j, "isAdmin"),
             voiceOn = flag(j, "voiceOn"),
             clawdLook = if (j?.get("clawdLook").let { it is JsonPrimitive && it.isString && it.content == "face" }) "face" else "head",
+            agentVision = flag(j, "agentVision"),
+            agentGrid = flag(j, "agentGrid"),
+            agentRank = (j?.get("agentRank") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in RANKS } ?: "weak",
         )
 
         /** The copy kept in the app's settings; null when there is none or it cannot be read. */

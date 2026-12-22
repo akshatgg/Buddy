@@ -28,11 +28,26 @@ const VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', '
 const MY_VOICE_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'my-voice-cases.json');
 const AGENT_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'agent-cases.json');
 const EARLY_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'early-cases.json');
+const { buildTokenCases, buildHearingCases, buildEchoCases } = require('./hearing-cases');
+const WAKE_VOCAB_FROM = path.join(ROOT, 'shared', 'wake-vocab.json');
+const WAKE_VOCAB_TO = path.join(ROOT, 'android', 'app', 'src', 'main', 'assets', 'wake-vocab.json');
+const WAKE_TOKENS_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'wake-tokens-cases.json');
+const HEARING_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'hearing-rules-cases.json');
+const ECHO_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'prompt-echo-cases.json');
+const earlyJs = require('../src/renderer/panel/voice-early');
+const timingJs = require('../src/renderer/panel/voice-timing');
+const QUESTION_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'question-cases.json');
+const FOLLOW_SHORT_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'follow-short-cases.json');
+const { shortFollowAllowed } = require('../shared/follow-short');
 const QUICK_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'quick-cases.json');
 const quickParse = require('../shared/quick-parse');
 const { CASES: QUICK_CASES, CHAINS: QUICK_CHAINS } = require('../shared/quick-cases');
 const myVoice = require('../shared/my-voice');
-const VoiceEarly = require('../src/renderer/panel/voice-early');
+const { TTS_MODEL, TTS_VOICES, DEFAULT_TTS_VOICE } = require('../shared/tts-model');
+const ttsChunks = require('../shared/tts-chunks');
+const { FIXED_LINES } = require('../src/main/fixed-lines');
+const TTS_TO = path.join(ROOT, 'android', 'app', 'src', 'test', 'resources', 'tts-cases.json');
+const VoiceEarly = earlyJs;
 const { SYSTEM_AGENT, AGENT_LIMITS, SETTINGS_PAGES, agentMaxTokens } = require('../shared/agent/prompt');
 const { ABILITIES, BATCH_ENDERS, STEP_LIMITS, MAX_BATCH } = require('../shared/agent/actions');
 const { LOOP_LINES, FEEDBACK, WHY_DROPPED, LOOP_NUMBERS, CHANGE_CHECKED, NEEDS_PICTURE } = require('../shared/agent/loop');
@@ -200,7 +215,7 @@ const GATE_CASES = [
   return { name, options, feeds, expect: feeds.map(([l, ms]) => { const event = gate.feed(l, ms); return { event, valid: gate.valid() }; }) };
 });
 
-const END_WHYS = ['done', 'too-long', 'nothing', 'tap', 'release', 'hidden', 'mic-lost', 'cancel', 'typing', 'close', 'settings', 'reopened', 'claude', 'unknown'];
+const END_WHYS = ['done', 'too-long', 'nothing', 'tap', 'release', 'hidden', 'mic-lost', 'cancel', 'typing', 'close', 'settings', 'reopened', 'claude', 'unknown', 'who-knows'];
 const END_CASES = END_WHYS.flatMap((why) => [[false, false], [true, false], [false, true], [true, true]]
   .map(([heardVoice, heardAny]) => ({ why, heardVoice, heardAny, expect: VoiceEarly.endOf(why, { heardVoice, heardAny }) })));
 
@@ -251,6 +266,32 @@ async function buildEarlyCases() {
     note: 'Made by tools/sync-android-shared.js from src/renderer/panel/voice-early.js. Do not edit: run npm run sync:android.',
     constants: { pauseMs: VoiceEarly.PAUSE_MS, minSpeechMs: VoiceEarly.MIN_SPEECH_MS, maxRuns: VoiceEarly.MAX_RUNS, waitMs: VoiceEarly.WAIT_MS },
     gate: GATE_CASES,
+    // Runs of levels fed every 100 ms (from, to, level), with what the gate said at each feed (the Kotlin test feeds the same sounds).
+    // JSON has no NaN: a level that is not a number is written null, and the Kotlin test reads it as NaN.
+    runs: EARLY_RUNS.map(([name, from, to, level]) => {
+      const gate = earlyJs.createEarlyGate();
+      const feeds = [];
+      for (let ms = from; ms <= to; ms += 100) {
+        const l = level(ms);
+        feeds.push({ level: Number.isFinite(l) ? l : null, ms, event: gate.feed(l, ms), valid: gate.valid() });
+      }
+      return { name, feeds };
+    }),
+    // When a listening ends (voice-timing.js, with its adaptive room floor): what the timing said at each feed.
+    timing: TIMING_RUNS.map(([name, options, from, to, step, level]) => {
+      const t = timingJs.createVoiceTiming(options);
+      const feeds = [];
+      for (let ms = from; ms <= to; ms += step) {
+        const l = level(ms);
+        feeds.push({ level: Number.isFinite(l) ? l : null, ms, end: t.feed(l, ms), heardVoice: t.heardVoice(), heardAny: t.heardAny(), bar: t.level() });
+      }
+      return { name, options, feeds };
+    }),
+    timingNumbers: {
+      speechLevel: timingJs.SPEECH_LEVEL, minLevel: timingJs.MIN_LEVEL, floorStart: timingJs.FLOOR_START, floorTimes: timingJs.FLOOR_TIMES,
+      floorRiseMs: timingJs.FLOOR_RISE_MS, quietMs: timingJs.QUIET_MS, minSpeechMs: timingJs.MIN_SPEECH_MS, someSpeechMs: timingJs.SOME_SPEECH_MS,
+      nothingMs: timingJs.NOTHING_MS, maxMs: timingJs.MAX_MS,
+    },
     endOf: END_CASES,
     resolveWords: await Promise.all(WORDS.map(resolveWordsCase)),
   };
@@ -264,6 +305,13 @@ function buildShared() {
   return {
     voiceModel: require('../shared/voice-model').VOICE_MODEL,
     speakerModel: myVoice.SPEAKER_MODEL,
+    // Buddy's sharper ears (shared/hearing-model.js): the one .tar.gz Android downloads when the wake switch is on.
+    hearingModel: require('../shared/hearing-model').HEARING_MODEL,
+    // The natural voice (shared/tts-model.js): the model Android downloads when it is switched on, and the voices to choose from.
+    ttsModel: TTS_MODEL,
+    ttsVoices: TTS_VOICES,
+    defaultTtsVoice: DEFAULT_TTS_VOICE,
+    ttsFixedLines: FIXED_LINES,
     note: 'Made by tools/sync-android-shared.js from shared/. Do not edit: run npm run sync:android.',
     maxTokens: prompts.MAX_TOKENS,
     limits: LIMITS,
@@ -378,12 +426,19 @@ const CHAT_INPUTS = [
   // The Android app can call, open apps, see calls and read notifications too; the Mac calls and opens apps.
   { message: 'call prince', canMessage: true, canCall: true, canOpen: true, canSeeCalls: true, canReadNotifs: true },
   { message: 'open youtube', canOpen: true, canCall: false, canSeeCalls: 'true', canReadNotifs: false },
+  // Words heard without "Hey <name>" (the AI may say "ignore"), and a plain question asked again for its answer.
+  { message: 'thanks for the food', heardWithoutName: true },
+  { message: 'hi', heardWithoutName: 'true' },
+  { message: 'what time is it', answerOnly: true },
+  { message: 'what time is it', answerOnly: true, now: 'Friday 19 December 2026 at 16:35' },
+  { message: 'what time is it', answerOnly: true, now: `  Friday\n${'x'.repeat(100)}  ` },
+  { message: 'hi', answerOnly: false, now: 'Friday', heardWithoutName: false },
 ];
 
 /** Model answers, and what parseChat reads in them. */
 const fields = (f) => JSON.stringify({ kind: 'write', say: '', text: '', notes: [], doIt: false, send: false, remember: [], again: false, ...f });
 const CHAT_REPLIES = [
-  ...['write', 'fix', 'answer', 'box', 'screen', 'send', 'code', 'message', 'call', 'open', 'calls', 'notifs', 'do'].map((kind) => fields({ kind, say: 'Here you go.', text: 'Some text' })),
+  ...['write', 'fix', 'answer', 'box', 'screen', 'send', 'code', 'message', 'call', 'open', 'calls', 'notifs', 'do', 'ignore'].map((kind) => fields({ kind, say: 'Here you go.', text: 'Some text', notes: ['n'], doIt: true, send: true, remember: ['A'], again: true })),
   JSON.stringify({ kind: 'fix', say: 'Theek kar diya!', text: 'I am going.', notes: ['"go" should be "going".'], doIt: true, send: true, remember: ['You work in an office.'], again: true }),
   `\`\`\`json\n${fields({ kind: 'fix', text: 'x', doIt: true })}\n\`\`\``,
   `\`\`\`\n${fields({ kind: 'answer', text: 'y' })}\n\`\`\``,
@@ -480,6 +535,49 @@ function buildMyVoiceCases() {
   };
 }
 
+// The early writing down's gate (src/renderer/panel/voice-early.js), as the Kotlin port (voice/VoiceEarly.kt) must answer it: each case is a
+// run of levels fed every 100 ms (from, to, level) with what the gate said at each feed, so the two are checked on the same sounds.
+const LOUD = 0.2;
+const SOFT = 0.009;
+const ROOM = 0.002;
+const EARLY_RUNS = [
+  ['one voice, then quiet', 100, 3000, (ms) => (ms > 500 && ms <= 1500 ? LOUD : ROOM)],
+  ['never a voice', 100, 4000, () => ROOM],
+  ['a click is not a request', 100, 4000, (ms) => (ms === 500 ? LOUD : ROOM)],
+  ['talking again drops the run', 100, 2200, (ms) => (ms > 500 && ms <= 1500 ? LOUD : ms === 2100 ? LOUD : ROOM)],
+  ['a soft last word drops the run too', 100, 2200, (ms) => (ms > 500 && ms <= 1500 ? LOUD : ms === 2100 ? SOFT : ROOM)],
+  ['soft sound all along: no quiet to start on', 100, 1500, (ms) => (ms > 500 && ms <= 1000 ? LOUD : ms > 1000 ? SOFT : ROOM)],
+  ['one run per listening', 100, 9000, (ms) => ((ms > 500 && ms <= 1500) || (ms > 2600 && ms <= 3600) ? LOUD : ROOM)],
+  ['a hum that was there before the voice is the room', 100, 3000, (ms) => (ms > 800 && ms <= 1600 ? LOUD : 0.004)],
+  ['a level that is not a number is ignored', 100, 3000, (ms) => (ms > 500 && ms <= 1500 ? LOUD : ms === 1700 ? NaN : ROOM)],
+  ['a voice that is only just long enough', 100, 3000, (ms) => (ms > 500 && ms <= 800 ? LOUD : ROOM)],
+  ['a voice just short of long enough', 100, 3000, (ms) => (ms > 500 && ms <= 700 ? LOUD : ROOM)],
+  ['a noisy start', 100, 4000, (ms) => (ms > 1500 && ms <= 2500 ? LOUD : 0.02)],
+  ['the room rises slowly under a voice', 100, 6000, (ms) => (ms <= 1000 ? 0.005 : ms <= 2000 ? LOUD : ms <= 3000 ? 0.012 : 0.003)],
+];
+
+// When a listening ends (src/renderer/panel/voice-timing.js, with its adaptive room floor), as the Kotlin port (voice/SpeechEnd.kt) must answer
+// it: [name, options, from, to, step, level(ms), every?] and what the timing said at each feed.
+const TIMING_RUNS = [
+  ['a voice, then 1.5 s of quiet', {}, 100, 5000, 100, (ms) => (ms > 500 && ms <= 1500 ? 0.2 : 0.002)],
+  ['a soft voice in a quiet room counts', {}, 100, 6000, 100, (ms) => (ms > 500 && ms <= 1500 ? 0.03 : 0.002)],
+  ['a soft voice in a very quiet room counts', {}, 100, 6000, 100, (ms) => (ms > 500 && ms <= 1500 ? 0.016 : 0.001)],
+  ['a sound under the bar is no voice', {}, 100, 9000, 100, (ms) => (ms > 500 && ms <= 1500 ? 0.012 : 0.002)],
+  ['a sound over the bar from the very start stays a voice (the room is learned from quiet only)', {}, 100, 12000, 100, () => 0.04],
+  ['a fan just under the bar becomes the room, and the voice over it counts', {}, 100, 12000, 100, (ms) => (ms > 6000 && ms <= 7000 ? 0.2 : 0.025)],
+  ['a noisy room, then a voice over it, then the noise', {}, 100, 16000, 100, (ms) => (ms > 6000 && ms <= 7000 ? 0.2 : 0.035)],
+  ['a loud room never ends on quiet and never hears a voice', {}, 100, 9000, 100, () => 0.03],
+  ['a click is not a voice', {}, 100, 9000, 100, (ms) => (ms === 1000 ? 0.2 : 0.002)],
+  ['short sounds add up to a voice', {}, 100, 4000, 100, (ms) => (ms === 1000 || ms === 1200 || ms === 1400 ? 0.2 : 0.002)],
+  ['nothing said ends at 8 s', {}, 100, 9000, 100, () => 0.002],
+  ['a word begun just before 8 s is heard out', {}, 100, 12000, 100, (ms) => (ms >= 7900 && ms <= 8300 ? 0.2 : 0.002)],
+  ['60 s of talking is too long', {}, 100, 61000, 100, () => 0.2],
+  ['the quiet and the longest are options', { quietMs: 1200, nothingMs: 8000, maxMs: 20000 }, 100, 5000, 100, (ms) => (ms <= 1000 ? 0.2 : 0.002)],
+  ['a level that is not a number is quiet', {}, 100, 2000, 100, () => NaN],
+  ['a long gap with no levels is not that much speech', {}, 3000, 3200, 100, () => 0.2],
+  ['the room is learned from quiet only: a hum that rises slowly', {}, 100, 8000, 100, (ms) => 0.002 + ms * 0.000004],
+];
+
 /**
  * What the Kotlin port of the instant-command parser (shared/quick-parse.js) is checked against: every case (what the
  * words are, the buddy's names, and what the parser makes of them: null when it must not match), and the data the
@@ -495,18 +593,101 @@ function buildQuickCases() {
   };
 }
 
+// What a follow-up of little voice may say (shared/follow-short.js): a goodbye or an instant command is acted on, the rest is dropped.
+const FOLLOW_SHORT_SAID = ['thanks', 'Thank you.', 'bas', 'stop', 'thanks Max', 'Thanks, Max.', 'bye', 'never mind', 'pause', 'next', 'mute', 'unmute', 'volume up',
+  'louder', 'quieter', 'softer', 'turn it up', 'a bit louder', 'open youtube', 'Max, pause', 'hey Max next', 'roko', 'yeah', 'what', 'hmm', 'you', 'ok', 'the', 'Max', '', '   ',
+  'Thank you for watching', 'what is the weather', 'the music is louder than before'];
+
+function buildFollowShortCases() {
+  return {
+    note: 'Made by tools/sync-android-shared.js from shared/follow-short.js. Do not edit: run npm run sync:android.',
+    cases: FOLLOW_SHORT_SAID.flatMap((words) => [['Max'], []].map((names) => ({ words, names, allowed: shortFollowAllowed(words, names) }))),
+  };
+}
+
+/** What isPlainQuestion (shared/question-rules.js) says of each text: the Kotlin port (ai/QuestionRules.kt) must say the same. */
+const QUESTION_TEXTS = [
+  // test/question-rules.test.js
+  'what time is it', "What's the capital of France?", 'who is the prime minister of India', 'when is Diwali this year',
+  'where is Goa', 'why is the sky blue', 'kya time hua hai', 'kaun hai India ka PM', 'kab hai Holi', 'kaise ho', 'kitne baje hain',
+  'tell me a joke', 'tell me what time it is', 'batao 5 ka table', 'how many days are in a leap year',
+  'how do I close a window', 'how to open a PDF in Word', 'youtube kaise kholte hain', 'is it going to rain today', 'does Mumbai have a beach?',
+  'open YouTube', 'search YouTube for lofi music', 'click the blue button', 'type hello', 'send it to Priya', 'play some music',
+  'go to amazon.in', 'scroll down', 'close this window', 'fill the form', 'apply to this job', 'write a reply to this mail',
+  'what time is it, then open Clock', 'what is on my screen', 'what does this page say?', 'who sent this mail in my app',
+  'can you open youtube', 'kya tum youtube khol sakte ho', 'youtube kholo', 'dark mode on karo', 'turn up the volume',
+  'make a folder Trip on my Desktop', 'what is the time and send it to Rahul', '',
+  // more edges: greetings and fillers before the question, case, spaces, "how do I ... and then ...", words that only look like actions
+  'Hey buddy, what time is it', 'hey, please tell me the date', 'ok so who is the PM', 'can you tell me what a noun is', 'could you tell me who won',
+  'do you know when Holi is', 'zara batao kitne baje hain', 'ek baat batao, kya hai AI', 'WHAT IS THE DATE TODAY', '  who is the PM  ',
+  'how do I open a file and then close it', 'how do I open a file then send it', 'how can I save a file', 'what does serendipity mean',
+  'what does this mean', 'why do cats purr', 'why are we here', 'is the app open', 'what is a window', 'what is the best phone to buy',
+  'what should I make for dinner', 'what is 2 plus 2', 'who made this app', 'kya hai ye file', 'kaise karte hain mail', 'kyun ho raha hai ye',
+  'whose phone is this', 'which is bigger, the sun or the moon', 'was Gandhi born in Gujarat', 'are cats mammals', 'did India win',
+  'tell me', 'tell', 'hey', 'what', 'who', 'is', 'whatever', 'whom do I ask', 'where is my inbox', 'what is in my folder', 'which tab is this',
+  'what is the next step', 'who is calling me', 'when does the page load', 'kaun sa gaana chal raha hai', 'konsa app kholun', 'kitna paisa hai',
+  'what time is it. open youtube', 'what is the time, call Priya', 'what is the time and then open the clock', 'what is a stop sign',
+  'show me the time', 'what is the date and set a reminder',
+];
+
+function buildQuestionCases() {
+  const { isPlainQuestion } = require('../shared/question-rules');
+  return {
+    note: 'Made by tools/sync-android-shared.js from shared/question-rules.js. Do not edit: run npm run sync:android.',
+    cases: [...QUESTION_TEXTS, null, 5].map((text) => ({ text, plain: isPlainQuestion(text) })),
+  };
+}
+
+const sentence = (n, label) => `${Array.from({ length: n }, (_, i) => `${label}${i}`).join(' ')}.`;
+const longBody = Array.from({ length: 70 }, (_, i) => `w${i}`);
+longBody[19] += ',';
+/** Texts the natural voice may be given: markdown, links, emoji, odd spaces, Hindi, long runs, and the lines Buddy says most. */
+const TTS_TEXTS = [
+  'Yes?', 'Done. Your volume is down to thirty percent.', '**Done!** I opened `Chrome` for you \u{1F389}', 'See [the docs](https://example.com/a) now',
+  'Go to https://example.com/x?y=1 please', 'Also www.example.com/path and HTTP://X.IO', 'Before\n```js\nconst a = 1;\n```\nAfter', 'Before\n```js\nnever closed',
+  '# Title\n- one\n- two', '1. first\n2) second\n   * third', '> quoted line\n> another', '  too   many\t spaces  ', `${SPACES}hi${SPACES}`, '', '   \n ', '\u{1F389}\u{1F389}', '\u{1F389} ***',
+  '... ?!', 'Hi ❤️ there \u{1F468}‍\u{1F469} ok 1️⃣', '~~gone~~ _soft_ __bold__ snake_case a*b*c',
+  "Sure! I've opened YouTube in Chrome for you. Anything else?", 'Well, since you asked me to look at the weather for tomorrow in Pune, it will rain.',
+  'Because you asked me earlier today, I looked at the weather for tomorrow in Pune and it will rain.',
+  'one two three four five six seven eight nine ten eleven twelve.', 'Sure! Opening it now.', 'Okay. Done.', 'Hello.', 'Sure!',
+  [sentence(5, 'a'), sentence(10, 'b'), sentence(9, 'c'), sentence(12, 'd'), sentence(20, 'e'), sentence(6, 'f')].join(' '),
+  `Hello there. ${longBody.join(' ')}.`, `${longBody.join(' ')}`, 'It costs 3.5 dollars. Mr. Rao paid. e.g. cash.', 'He said "stop." Then left.', 'He said (stop.) Then left. “Why?” she asked.',
+  'Theek hai, main kar deta hoon। Ho gaya\nAur kuch?', 'Wait… what? Really?! Yes.', 'Dr. Mehta, Prof. Rao and St. Mary met Mrs. Das vs. Mr. Lal etc. today.',
+  'No. 5 is here. approx. ten. Inc. Ltd. Jr.', 'a;b: c–d — e, f g h i j k l m n o p q r s t u v w x y z, aa bb cc dd.',
+  'First line\nSecond line without a stop\nThird line.', 'It is half past three, and the weather in Pune is warm, with a light breeze from the west.',
+  'The quick brown fox jumps over the lazy dog near the old river bank today.', // a 14-word line
+  Array.from({ length: 400 }, (_, i) => `Sentence number ${i} is here.`).join(' '), 'x'.repeat(2500), `${'word '.repeat(450)}end`,
+  'Hi, I’m Buddy. This is how I sound.', 'Couldn’t reach it. Try again?', 'Okay!', 'One moment', 'Yes? Yes? Yes?',
+];
+
+/** What the Kotlin port of shared/tts-chunks.js is checked against: the text, how it is spoken, and how it is cut. */
+function buildTtsCases() {
+  return {
+    note: 'Made by tools/sync-android-shared.js from shared/tts-chunks.js. Do not edit: run npm run sync:android.',
+    firstMaxWords: ttsChunks.FIRST_MAX_WORDS,
+    limits: ttsChunks.LIMITS,
+    cases: TTS_TEXTS.map((text) => ({ text, speakable: ttsChunks.speakable(text), chunks: ttsChunks.chunkText(text) })),
+    // Not strings: speakable() and chunkText() read them with String(text ?? '').
+    others: [null, 42, undefined].map((value) => ({ kind: String(value), speakable: ttsChunks.speakable(value), chunks: ttsChunks.chunkText(value) })),
+  };
+}
+
 async function main() {
   const agentCases = await buildAgentCases();
   const earlyCases = await buildEarlyCases();
-  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()], [AGENT_TO, agentCases], [EARLY_TO, earlyCases]]) {
+  for (const [to, made] of [[TO, buildShared()], [CASES_TO, buildChatCases()], [PICK_TO, buildPickCases()], [LINES_TO, buildLineCases()], [VOICE_TO, buildVoiceCases()], [MY_VOICE_TO, buildMyVoiceCases()], [QUICK_TO, buildQuickCases()], [FOLLOW_SHORT_TO, buildFollowShortCases()], [QUESTION_TO, buildQuestionCases()], [AGENT_TO, agentCases], [EARLY_TO, earlyCases],
+    [WAKE_TOKENS_TO, buildTokenCases()], [HEARING_TO, buildHearingCases()], [ECHO_TO, buildEchoCases()], [TTS_TO, buildTtsCases()]]) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, `${JSON.stringify(made, null, 2)}\n`);
     console.log(`wrote ${path.relative(ROOT, to)}`);
   }
+  // The word pieces of the keyword model, as the app reads them (WakeTokens.kt), byte for byte.
+  fs.copyFileSync(WAKE_VOCAB_FROM, WAKE_VOCAB_TO);
+  console.log(`wrote ${path.relative(ROOT, WAKE_VOCAB_TO)}`);
 }
 
 if (require.main === module) {
   main().catch((err) => { console.error(err); process.exitCode = 1; });
 }
 
-module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases, AGENT_TO, EARLY_TO, buildAgentBlock, buildAgentCases, buildEarlyCases };
+module.exports = { buildShared, buildChatCases, buildPickCases, buildLineCases, TO, CASES_TO, PICK_TO, LINES_TO, VOICE_TO, buildVoiceCases, MY_VOICE_TO, buildMyVoiceCases, QUICK_TO, buildQuickCases, FOLLOW_SHORT_TO, buildFollowShortCases, QUESTION_TO, buildQuestionCases, AGENT_TO, EARLY_TO, WAKE_VOCAB_FROM, WAKE_VOCAB_TO, WAKE_TOKENS_TO, HEARING_TO, ECHO_TO, TTS_TO, buildTtsCases, buildAgentBlock, buildAgentCases, buildEarlyCases };

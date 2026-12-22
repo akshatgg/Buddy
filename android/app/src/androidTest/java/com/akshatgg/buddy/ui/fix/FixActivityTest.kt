@@ -27,7 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Fix with Buddy and Share → Buddy: the chat, with the text as its selection. "Buddy can type for you" is off here. */
+/** Fix with Buddy and Share → Buddy: the chat, with the text as its selection. "Buddy can see and use your phone" is off here. */
 @RunWith(AndroidJUnit4::class)
 class FixActivityTest {
     @get:Rule val compose = createEmptyComposeRule()

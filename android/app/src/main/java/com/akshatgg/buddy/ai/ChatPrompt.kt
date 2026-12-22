@@ -63,10 +63,20 @@ internal fun chatPrompt(shared: Shared, input: AskInput): Prompt {
     if (input.canOpen == true) parts += "Buddy can open apps from here."
     if (input.canSeeCalls == true) parts += "Buddy can see their calls from here."
     if (input.canReadNotifs == true) parts += "Buddy can read their notifications from here."
+    if (input.canDo == true) parts += "Buddy can use this computer for them." // shared/prompts.js: the same words on every device
     if (history.isNotEmpty()) parts += "Chat so far (oldest first):\n" + history.joinToString("\n")
     if (selection.isNotEmpty()) parts += "Selected text:\n${quoted(selection)}"
     if (box.isNotEmpty()) parts += "Their text box:\n${quoted(box)}"
     if (image.isNotEmpty()) parts += "A screenshot of the app they are in comes with this message."
+    // Words heard in the quiet after an answer, with no "Hey <name>" (shared/prompts.js): the AI may say they were not for Buddy.
+    if (input.heardWithoutName == true) {
+        parts += "These words were heard without the wake word, so they may be side talk, a call or a TV, not meant for you. If they do not sound like someone talking to you, reply with exactly {\"kind\": \"ignore\", \"say\": \"\", \"text\": \"\", \"notes\": [], \"doIt\": false, \"send\": false, \"remember\": [], \"again\": false} and nothing else."
+    }
+    // A "do" that was a plain question: asked again, for the answer itself.
+    if (input.answerOnly == true) {
+        val now = oneLine(input.now, 80)
+        parts += "Their message is a plain question: answer it yourself with \"answer\". Never \"do\".${if (now.isNotEmpty()) " It is $now on their computer." else ""}"
+    }
     if (input.step == 2) parts += "This is the second step: you already have what you asked for, so do not answer \"box\" or \"screen\"."
     parts += "Their message:\n${quoted(message)}"
     return Prompt(shared.chatSystem, parts.joinToString("\n\n"), image.ifEmpty { null })
@@ -106,7 +116,7 @@ private fun parse(text: String): JsonElement? = try {
 }
 
 /** The JSON in a model's answer, or null: fences stripped, else the part from the first { to the last }, mended. */
-private fun readJson(raw: String): JsonElement? {
+internal fun readJson(raw: String): JsonElement? {
     val cleaned = raw.replaceFirst(FENCE_START, "").replaceFirst(FENCE_END, "")
     parse(cleaned)?.let { return it }
     val start = cleaned.indexOf('{')
@@ -124,6 +134,8 @@ private fun JsonObject.texts(name: String, max: Int, maxChars: Int = Int.MAX_VAL
         .map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.let(::jsTrim).orEmpty() }
         .filter { it.isNotEmpty() && it.length <= maxChars }
         .take(max)
+
+private val MAIL_ADDRESS = Regex("^[^\\s@,;<>\"]+@[^\\s@,;<>\"]+\\.[^\\s@,;<>\"]+$")
 
 /** parseChat: never throws. Not JSON, or a kind it does not know: a written answer with the model's whole text. */
 internal fun readChat(shared: Shared, text: String?): ChatReply {
@@ -153,6 +165,15 @@ internal fun readChat(shared: Shared, text: String?): ChatReply {
         if (plain.text.isEmpty()) return asAnswer("What should I say to $to?")
         return plain.copy(to = to)
     }
+    // A new mail (shared/prompts.js): `to` (blank or valid addresses) and `subject` go along with the whole mail in `text`; never
+    // sent, no notes. The phone asks for one only when Buddy can start a mail from here (it cannot yet), so the panel shows it as written text.
+    if (kind == "mail") {
+        val plain = out.copy(notes = emptyList(), doIt = false, send = false, again = false)
+        if (plain.text.isEmpty()) return plain.copy(kind = "answer", say = "", text = "What should the mail say?")
+        val rawTo = j.string("to").take(200)
+        val to = if (rawTo.isNotEmpty() && rawTo.split(",").all { MAIL_ADDRESS.matches(it.trim { c -> c in JS_SPACES }) }) rawTo else ""
+        return plain.copy(to = to, subject = oneLine(j.string("subject"), 200))
+    }
     // A call, an app to open, their calls or notifications (shared/prompts.js): no text; one that cannot be done says why.
     if (kind == "call" || kind == "open" || kind == "calls" || kind == "notifs") {
         val plain = out.copy(text = "", notes = emptyList(), doIt = false, send = false, again = false)
@@ -174,6 +195,8 @@ internal fun readChat(shared: Shared, text: String?): ChatReply {
             else -> return plain.copy(what = if (j.string("what").lowercase() == "missed") "missed" else "now")
         }
     }
+    // Words heard without the wake word that were not for Buddy: nothing to say, show or do.
+    if (kind == "ignore") return ChatReply("ignore", "", "", emptyList(), false, false, emptyList(), false)
     // A job on a computer (the desktop's computer agent): never put in an app, sent, or with notes; no job asks what to do.
     if (kind == "do") {
         val plain = out.copy(notes = emptyList(), doIt = false, send = false, again = false)

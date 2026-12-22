@@ -307,6 +307,43 @@ class PanelModelTest {
         assertEquals(BuddySaid(2, "I can use apps for you on the Mac for now.", "", emptyList(), emptyList()), m.last())
     }
 
+    @Test fun aJobAnswerToAPlainQuestionIsAskedAgainForTheAnswerItself() = runTest {
+        answers(written("Find the PM on the screen.", kind = "do", say = "On it."), written("Narendra Modi.", kind = "answer"))
+        val m = model()
+        m.say("who is the PM of India")
+        advanceUntilIdle()
+        assertEquals(2, asked.size)
+        assertEquals(null, asked[0].answerOnly)
+        assertEquals(true, asked[1].answerOnly)
+        assertTrue(asked[1].now!!.contains(" at "))
+        assertEquals("Narendra Modi.", m.buddy().text)
+    }
+
+    @Test fun aJobThatComesBackForAPlainQuestionIsShownAsTheWordsItSaid() = runTest {
+        answers(written("x", kind = "do", say = "On it."), written("y", kind = "do", say = "It is Saturday."))
+        val m = model()
+        m.say("what day is it in Goa")
+        advanceUntilIdle()
+        assertEquals(2, asked.size)
+        assertEquals("It is Saturday.", m.buddy().text)
+    }
+
+    @Test fun aRealJobIsNotAskedAgain() = runTest {
+        answers(written("Turn on dark mode.", kind = "do", say = "Theek hai!"))
+        val m = model()
+        m.say("open settings and turn on dark mode")
+        advanceUntilIdle()
+        assertEquals(1, asked.size)
+    }
+
+    @Test fun ignoreIsAPlainLineWhenNoConversationIsOpen() = runTest {
+        answers(written("", kind = "ignore"))
+        val m = model()
+        m.say("thanks for the food")
+        advanceUntilIdle()
+        assertEquals("I didn't understand that.", m.buddy().text)
+    }
+
     @Test fun anAnswerOnlyCopiesAndASendIsThePersonsToDo() = runTest {
         answers(written("It means tomorrow.", kind = "answer"), written("", kind = "send"))
         val m = model()
@@ -421,7 +458,7 @@ class PanelModelTest {
         val m = model()
         m.say("fix my English")
         advanceUntilIdle()
-        assertEquals(ChatError(2, "Turn on \"Buddy can type for you\" in Settings to let me read your box.", "no_type", listOf(ChatButton.SETTINGS)), m.last())
+        assertEquals(ChatError(2, "Turn on \"Buddy can see and use your phone\" in Settings to let me read your box.", "no_type", listOf(ChatButton.SETTINGS)), m.last())
         assertEquals(listOf(Mood.THINKING, Mood.IDLE), moods)
         m.press(2, ChatButton.SETTINGS)
         assertEquals(listOf("settings no_type"), log)

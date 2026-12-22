@@ -24,7 +24,7 @@ The free-mode items need the deployed server and the Admin window on the Mac.
 ## The chat
 Install over the signed-in Buddy with `adb install -r` (never uninstall: the sign-in is on the phone).
 - [ ] Tap the head: the panel shows the buddy's name and the app (`Aarav · WhatsApp`), ⚙︎ and ✕, `Hi <first name>! What should we do?` and the three examples, and the box `Tell me what to do…`.
-- [ ] `boss ko mail likho kal chutti chahiye` → send: your message on the right, `Aarav is thinking…`, the head thinks, then an email on the left with Copy and Share (Insert too with "Buddy can type for you" on); the head is happy.
+- [ ] `boss ko mail likho kal chutti chahiye` → send: your message on the right, `Aarav is thinking…`, the head thinks, then an email on the left with Copy and Share (Insert too with "Buddy can see and use your phone" on); the head is happy.
 - [ ] A second message while it thinks: the send button is off until the answer comes.
 - [ ] `make it shorter`: a shorter version of the same mail (the chat so far went with it).
 - [ ] `kal ka matlab kya hai?`: an answer in Hinglish with Copy only.
@@ -36,7 +36,7 @@ Install over the signed-in Buddy with `adb install -r` (never uninstall: the sig
 - [ ] Rotate the phone with an answer showing: the same chat is there.
 
 ## Buddy types for you
-With "Buddy can type for you" on (see below).
+With "Buddy can see and use your phone" on (see below).
 - [ ] WhatsApp: tap the message box, type `hi`, tap the head, `reply to him that I will come at 5, write it here` → the panel goes away, the text is in the box after `hi`, the head says "Done! It's in WhatsApp ✅" and is happy.
 - [ ] Tap the head again (within 5 minutes): the same chat, with `✅ Put it in WhatsApp`, and Undo and Copy on the text. Undo: the box says `hi` again, and the head says "Undone".
 - [ ] `make it more polite` right after: the new version takes the old one's place in the box (not added after it).
@@ -44,7 +44,7 @@ With "Buddy can type for you" on (see below).
 - [ ] Type `i am go to office tomorow` in Gmail's body, open the panel, `fix my English`: `📖 Read your text`, then the fixed text with Replace; with "fix it here" it goes in at once and replaces the whole box.
 - [ ] After more than 5 minutes, or from another app, the head opens a new chat.
 - [ ] A password box (a sign-in page): `write my password here` never fills it: the text is copied instead.
-- [ ] Turn the service off and ask `fix my English`: "Turn on "Buddy can type for you" in Settings to let me read your box." with Open Settings, which opens Settings at Buddy.
+- [ ] Turn the service off and ask `fix my English`: "Turn on "Buddy can see and use your phone" in Settings to let me read your box." with Open Settings, which opens Settings at Buddy.
 - [ ] Service off, `write a reply here`: the text is copied, the panel goes behind the app, and the head says how to paste it.
 
 ## The screen step
@@ -92,10 +92,10 @@ Set these in the Mac's Admin window, against the deployed server.
 - [ ] A wrong key in Settings → "Your … key was rejected. Check it in Settings."
 - [ ] With no key saved and free mode off → a message shows an error with Open Settings.
 
-## Buddy can type for you (and look where I type)
-- [ ] Settings → Buddy shows "Buddy can type for you" after Size, with "Lets Buddy put its text into the box you are typing in, read that box when you ask, and look at it." and Turn on.
+## Buddy can see and use your phone (and look where I type)
+- [ ] Settings → Buddy shows "Buddy can see and use your phone" after Size, with "Lets Buddy put its text into the box you are typing in, read that box when you ask, and look at it." and Turn on.
 - [ ] Turn on shows the disclosure ("Buddy uses Android's Accessibility to see where the box you are typing in is, so that the head can look at it; to read the text in that box only when you ask Buddy to fix it; …"); Not now closes it and nothing opens; Continue opens Android's Accessibility settings.
-- [ ] Android's Accessibility list names it "Buddy can type for you", with the same words in one sentence. Turn it on there, go back: the row says "On. Buddy reads or writes only the box you ask it about, and only when you ask." and Turn off.
+- [ ] Android's Accessibility list names it "Buddy can see and use your phone", with the same words in one sentence. Turn it on there, go back: the row says "On. Buddy reads or writes only the box you ask it about, and only when you ask." and Turn off.
 - [ ] Turn off opens Android's Accessibility settings; turn it off there, go back: the row says it is off again.
 - [ ] With the head showing, tap a text box in WhatsApp, Gmail and Chrome's address bar: the head turns toward it (toward the cursor while typing), easing, never jumping. A box on the other side of the screen turns it the other way; one near the bottom tips it down.
 - [ ] Stop typing: about 3 s later the head turns back to the front. Leave the app or open another window: it turns back at once.

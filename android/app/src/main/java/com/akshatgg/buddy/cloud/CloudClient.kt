@@ -2,6 +2,7 @@ package com.akshatgg.buddy.cloud
 
 import com.akshatgg.buddy.account.Account
 import com.akshatgg.buddy.account.notSetUp
+import com.akshatgg.buddy.agent.AgentInput
 import com.akshatgg.buddy.ai.Action
 import com.akshatgg.buddy.ai.Answer
 import com.akshatgg.buddy.ai.AskInput
@@ -48,7 +49,7 @@ private val UNREACHABLE = listOf("network", "timeout", "server") // the server c
 // handle() also answers for a failure of its own). An error answer with any other code comes from something in front
 // of the server, such as the hosting platform.
 private val SERVER_CODES = listOf(
-    "bad_request", "free_no_vision", "unauthenticated", "blocked", "free_off", "not_admin", "not_found",
+    "bad_request", "free_no_vision", "free_no_agent", "unauthenticated", "blocked", "free_off", "not_admin", "not_found",
     "method_not_allowed", "free_limit", "upstream", "server", "voice_off", "voice_busy", "mac_offline",
 )
 
@@ -204,6 +205,7 @@ class CloudClient(
             input.canOpen?.let { put("canOpen", it) }
             input.canSeeCalls?.let { put("canSeeCalls", it) }
             input.canReadNotifs?.let { put("canReadNotifs", it) }
+            input.canDo?.let { put("canDo", it) }
         }
         // The Mac's panel gives a free answer the AI's own deadline (actions.js); here it is given where the call is made.
         val j = call("/api/ask", "POST", body, timeoutMs = AI_TIMEOUT_MS)
@@ -212,6 +214,37 @@ class CloudClient(
         // A Check is read here from the text, with the function the own-key route uses: what the server sends as its own
         // reading never reaches the panel. A chat is read by the router, on both routes.
         return Answer(text, model, if (action == Action.CHECK) Prompts.parseCheck(text) else null)
+    }
+
+    /**
+     * One step of a phone job from the server's free AI: `POST /api/ask` with `action: "agent"`, the keys the Mac's runner sends
+     * (shared/agent/prompt.js agentPrompt reads them): the job, where it is, the screen as text, maybe one screenshot. The answer is
+     * the AI's whole reply (up to five steps, one JSON per line). Not counted as a free request after the first step of a job.
+     */
+    suspend fun agent(input: AgentInput): Answer {
+        val body = buildJsonObject {
+            put("action", "agent")
+            put("goal", input.goal)
+            put("log", buildJsonArray { input.log.forEach { add(it) } })
+            put("lastOutput", input.lastOutput)
+            put("note", input.note)
+            put("step", input.step)
+            put("maxSteps", input.maxSteps)
+            put("jobId", input.jobId)
+            put("platform", input.platform)
+            input.format?.let { put("format", it) }
+            put("coords", input.coords)
+            put("screen", input.screen)
+            if (input.image.isNotEmpty()) {
+                put("image", input.image)
+                input.imageSize?.let { put("imageSize", buildJsonObject { put("width", it.width); put("height", it.height) }) }
+            }
+            if (input.userName.isNotEmpty()) put("userName", input.userName)
+            put("facts", buildJsonArray { input.facts.forEach { add(it) } })
+        }
+        val j = call("/api/ask", "POST", body, timeoutMs = AI_TIMEOUT_MS)
+        val text = j.string("text") ?: throw serverProblem()
+        return Answer(text, j.string("model") ?: "")
     }
 
     /** Whether the server can write down what is said (it has a Groq key): from the settings, off when they are unknown. */

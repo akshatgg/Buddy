@@ -14,10 +14,15 @@ import com.akshatgg.buddy.typing.Tag
 import com.akshatgg.buddy.ui.common.Status
 import com.akshatgg.buddy.ui.common.Tone
 import com.akshatgg.buddy.ui.common.failure
+import com.akshatgg.buddy.voice.HearingModelFile
 import com.akshatgg.buddy.voice.ModelState
 import com.akshatgg.buddy.voice.MyVoiceRules
 import com.akshatgg.buddy.voice.MyVoiceSettings
 import com.akshatgg.buddy.voice.Setup
+import com.akshatgg.buddy.voice.NaturalLines
+import com.akshatgg.buddy.voice.NaturalSection
+import com.akshatgg.buddy.voice.TtsVoice
+import com.akshatgg.buddy.voice.NaturalVoice
 import com.akshatgg.buddy.voice.SpeakerModelFile
 import com.akshatgg.buddy.voice.VoiceInfo
 import com.akshatgg.buddy.voice.VoiceModel
@@ -65,7 +70,7 @@ internal fun tagExplanation(name: String, characterId: String): String {
 
 /** Forget everything asks once more first, as the desktop does. */
 /**
- * Whether Android may block Buddy can type for you ("Restricted setting"): from Android 13 it does for an app that did
+ * Whether Android may block Buddy can see and use your phone ("Restricted setting"): from Android 13 it does for an app that did
  * not come from an app store, until the person allows restricted settings on the app's App info page, once.
  */
 internal fun mayBeRestricted(sdk: Int, installer: String?): Boolean = sdk >= 33 && installer != PLAY_STORE
@@ -74,11 +79,11 @@ private const val PLAY_STORE = "com.android.vending"
 
 /** What to do in Android's Accessibility settings, said before they open; with what to do if Android blocks it. */
 internal fun lookSteps(mayBeBlocked: Boolean): String {
-    val steps = "Next: tap Downloaded apps (or Installed apps), then Buddy can type for you, and turn it on."
+    val steps = "Next: tap Downloaded apps (or Installed apps), then Buddy can see and use your phone, and turn it on."
     return if (mayBeBlocked) "$steps If Android says \"Restricted setting\", come back here: Buddy shows you how to unlock it, once." else steps
 }
 
-/** How to unlock Buddy can type for you once Android has blocked it ("Restricted setting"), on Buddy's App info page. */
+/** How to unlock Buddy can see and use your phone once Android has blocked it ("Restricted setting"), on Buddy's App info page. */
 internal val UNLOCK_STEPS = listOf(
     "Tap Open App info below.",
     "Tap ⋮ at the top right, then Allow restricted settings, and confirm. (Not there? Tap Buddy once in Accessibility first.)",
@@ -120,6 +125,8 @@ data class SettingsState(
     val lookMayBeBlocked: Boolean = false,
     /** Fix where I type (@buddy). */
     val tagOn: Boolean = true,
+    /** Use my phone for me: the switch (it does nothing while `lookOn` is off). */
+    val agentOn: Boolean = false,
     val signingIn: Boolean = false,
     /** Learn about me from chats. */
     val learning: Boolean = true,
@@ -139,6 +146,10 @@ data class SettingsState(
     val wakeNameHeard: Boolean = true,
     /** On and the model is there: it is listening (for "Hey Buddy" at least), so a hint shows under the switch. */
     val wakeListening: Boolean = false,
+    /** Keep listening after I answer (conversation mode, bubble/WakeControl.kt). */
+    val wakeFollowOn: Boolean = true,
+    /** Lower other sound while I listen (voice/Ducking.kt). */
+    val lowerSoundOn: Boolean = true,
     /** Only my voice (voice/MyVoice.kt): on, i.e. Buddy answers only the owner. */
     val myVoiceOn: Boolean = false,
     /** What it says under the switch: the setup's steps, "On", or that the voice needs setting up again. */
@@ -149,6 +160,9 @@ data class SettingsState(
     val voices: List<Pair<String, String>> = emptyList(),
     val voiceName: String? = null,
     val playing: Boolean = false,
+    /** The natural voice (voice/NaturalVoice.kt): its switch, what it says under it, and the voice chosen (an id). */
+    val natural: NaturalSection = NaturalSection(on = false, ready = false, line = "", problem = false),
+    val naturalVoice: String = "",
 )
 
 /**
@@ -168,6 +182,8 @@ class SettingsModel(
     private val syncMemory: () -> Unit = {},
     private val lookMayBeBlocked: Boolean = false,
     private val voiceModel: VoiceModel? = null,
+    private val hearingModel: HearingModelFile? = null, // the sharper ears (4.5 MB): fetched first; Vosk is the fallback when they cannot be had
+    private val nameHeard: ((String) -> Boolean)? = null, // whether "Hey <name>" can be heard, by the engine that listens (else Vosk's model)
     private val wakeChanged: () -> Unit = {}, // the switch or the name changed: the service listens, or stops
     private val micAllowed: () -> Boolean = { true },
     private val modelMissing: () -> Set<String> = { emptySet() }, // words the model cannot hear (shared voiceModelMissing)
@@ -181,6 +197,10 @@ class SettingsModel(
     /** Speaks the words with the voice now saved. */
     private val speak: suspend (String) -> Unit = {},
     private val speakerModel: SpeakerModelFile? = null,
+    /** The natural voice (Kokoro): null where the app has none (tests). */
+    private val natural: NaturalVoice? = null,
+    /** The model's size in megabytes, for the words under the switch. */
+    private val naturalMb: Int = 0,
     private val myVoice: MyVoiceSettings? = null,
     /**
      * Setup: listens for `phrase` for `ms`, calling the last argument with each phrase's audio (null when too short). The
@@ -200,7 +220,13 @@ class SettingsModel(
     private val fading = mutableMapOf<Line, Job>()
     private var voiceInfos: List<VoiceInfo> = emptyList()
 
-    init { scope.launch { loadVoices() } }
+    init {
+        scope.launch { loadVoices() }
+        natural?.let { n ->
+            current.update { it.copy(natural = n.section(), naturalVoice = n.voice().id) }
+            scope.launch { n.sectionFlow.collect { section -> current.update { it.copy(natural = section, naturalVoice = n.voice().id) } } }
+        }
+    }
 
     // Buddy on was asked for while it could not float: it comes on once "Display over other apps" is allowed.
     private var waitingToFloat = false
@@ -217,10 +243,13 @@ class SettingsModel(
             lookBlocked = !lookOn && lookMayBeBlocked && settings.lookAsked,
             lookMayBeBlocked = lookMayBeBlocked,
             tagOn = settings.tagOn,
+            agentOn = settings.agentOn,
             learning = memory.learning,
             wakeOn = settings.wakeOn,
-            wakeNameHeard = WakeRules.nameHeard(settings.buddyName, modelMissing()),
-            wakeListening = settings.wakeOn && voiceModel?.ready() != false,
+            wakeFollowOn = settings.wakeFollowOn,
+            lowerSoundOn = settings.lowerSoundOn,
+            wakeNameHeard = heard(settings.buddyName),
+            wakeListening = settings.wakeOn && (voiceModel?.ready() != false || hearingModel?.ready() == true),
             myVoiceOn = settings.myVoiceOn,
             myVoiceLine = restingMyVoiceLine(),
             voiceName = settings.voiceName,
@@ -253,6 +282,31 @@ class SettingsModel(
     fun setVoice(name: String?) {
         settings.voiceName = name
         current.update { it.copy(voiceName = settings.voiceName) }
+    }
+
+    /** The natural voice is part of this app (it is not, in tests that do not build it). */
+    val hasNaturalVoice: Boolean get() = natural != null
+
+    /** The voices of the natural voice, in the order Buddy offers them (TTS_VOICES). */
+    val naturalVoices: List<TtsVoice> get() = natural?.voices.orEmpty()
+
+    /** What stands under the switch: its size and that it needs Wi-Fi. */
+    val naturalAbout: String get() = NaturalLines.about(naturalMb)
+
+    /** The Natural voice switch: on gets the model (about 350 MB, on Wi-Fi) and then Buddy speaks with it; off goes back to the phone's voice. */
+    fun setNaturalOn(on: Boolean) {
+        natural?.setOn(on)
+    }
+
+    /** One of Kokoro's voices (an id of TTS_VOICES). */
+    fun setNaturalVoice(id: String) {
+        natural?.setVoice(id)
+        natural?.let { n -> current.update { it.copy(naturalVoice = n.voice().id) } }
+    }
+
+    /** Remove: the natural voice's model is deleted, and its space is free again. */
+    fun removeNatural() {
+        natural?.remove()
     }
 
     /** Play: "Hi, I'm <name>. This is how I sound." with the voice now chosen. */
@@ -295,6 +349,7 @@ class SettingsModel(
             // a setup in progress keeps its line; one that went wrong keeps what it said until the next thing the person does
             myVoiceLine = if (it.myVoiceSetting) it.myVoiceLine else keptSetupLine ?: restingMyVoiceLine(),
             voices = it.voices, playing = it.playing,
+            natural = natural?.section() ?: it.natural, naturalVoice = natural?.voice()?.id ?: it.naturalVoice,
         )
     }.also { scope.launch { loadVoices() } } // voices installed meanwhile (Voice settings), or a slow first start
 
@@ -342,6 +397,29 @@ class SettingsModel(
         say(Line.BUDDY, Status("Saved ✓", Tone.GOOD))
     }
 
+    /** Keep listening after I answer: for two minutes after an answer a voice with no "Hey <name>" is a request too. */
+    fun setWakeFollowOn(on: Boolean) {
+        settings.wakeFollowOn = on
+        current.update { it.copy(wakeFollowOn = on) }
+        wakeChanged() // the listening starts again with or without it
+        say(Line.BUDDY, Status("Saved ✓", Tone.GOOD))
+    }
+
+    /** Lower other sound while I listen: music and videos turn down while a request is listened to. Read at each listening. */
+    fun setLowerSoundOn(on: Boolean) {
+        settings.lowerSoundOn = on
+        current.update { it.copy(lowerSoundOn = on) }
+        say(Line.BUDDY, Status("Saved ✓", Tone.GOOD))
+    }
+
+    /** Use my phone for me: Buddy may tap and type in the person's apps for a job they ask for. Only while Buddy can see and use your phone is on. */
+    fun setAgentOn(on: Boolean) {
+        if (on && !lookEnabled()) return // the Accessibility service first (the switch shows that)
+        settings.agentOn = on
+        current.update { it.copy(agentOn = on) }
+        say(Line.BUDDY, Status("Saved ✓", Tone.GOOD))
+    }
+
     /** Another buddy; false when it is the one already chosen. */
     fun pick(characterId: String): Boolean {
         if (characterId == current.value.characterId) return false
@@ -356,7 +434,7 @@ class SettingsModel(
         val cut = name.take(NAME_MAX)
         settings.buddyName = cut
         // Which copy applies follows the name at once (the label, Test it's words), even with the switch off.
-        current.update { it.copy(name = cut, wakeNameHeard = WakeRules.nameHeard(cut, modelMissing())) }
+        current.update { it.copy(name = cut, wakeNameHeard = heard(cut)) }
         // The phrase is looked at again once the typing stops, not at each key; an empty box is left alone (it would
         // show the default name's line while the person is still typing).
         renameCheck?.cancel()
@@ -398,6 +476,8 @@ class SettingsModel(
 
     // ---- Listen for "Hey <name>" ----
 
+    private fun heard(name: String): Boolean = nameHeard?.invoke(name) ?: WakeRules.nameHeard(name, modelMissing())
+
     private var fetching: Job? = null
     private var testing: Job? = null
     private var renameCheck: Job? = null
@@ -427,11 +507,32 @@ class SettingsModel(
         settings.wakeOn = true
         current.update { it.copy(wakeOn = true, wakeLine = null) }
         val model = voiceModel
-        if (model == null || model.ready()) return checkWake()
+        val sharper = hearingModel
+        if (sharper?.ready() == true) { // the sharper ears listen; Vosk (the yes/no answers) comes in the background
+            model?.takeIf { !it.ready() }?.fetchInBackground()
+            return checkWake()
+        }
+        if (sharper == null && (model == null || model.ready())) return checkWake()
         current.update { it.copy(wakeLine = Status(VoiceWords.WakeLines.GETTING_EARS)) }
         fetching?.cancel()
         fetching = scope.launch {
             try {
+                if (sharper != null) {
+                    val got = try {
+                        sharper.fetch()
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false // Vosk listens instead, when it can be had
+                    }
+                    if (got) {
+                        model?.takeIf { !it.ready() }?.fetchInBackground()
+                        if (settings.wakeOn) checkWake()
+                        return@launch
+                    }
+                }
+                if (model == null) throw IllegalStateException("no ears")
                 model.fetch()
                 if (settings.wakeOn) checkWake()
             } catch (e: CancellationException) {
@@ -448,7 +549,7 @@ class SettingsModel(
      * "Hey <name>"; a name it cannot hear is only a hint under the switch.
      */
     private fun checkWake() {
-        current.update { it.copy(wakeNameHeard = WakeRules.nameHeard(settings.buddyName, modelMissing()), wakeListening = true, wakeLine = null) }
+        current.update { it.copy(wakeNameHeard = heard(settings.buddyName), wakeListening = true, wakeLine = null) }
         wakeChanged()
     }
 

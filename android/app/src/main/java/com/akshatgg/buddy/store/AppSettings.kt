@@ -63,13 +63,26 @@ class AppSettings(private val kv: KeyValue) {
 
     /**
      * Fix where I type: "@buddy" (or the buddy's name) typed after some text in any app has Buddy rewrite it in place
-     * (typing/TagFlow.kt). It needs Buddy can type for you (LookService) too.
+     * (typing/TagFlow.kt). It needs Buddy can see and use your phone (LookService) too.
      */
     var tagOn: Boolean
         get() = flag("tagOn", true)
         set(v) = kv.putString("tagOn", v.toString())
 
-    /** Buddy can type for you was asked for (off to Android's Accessibility settings) and is not on yet. */
+    /**
+     * "Use my phone for me": Buddy may tap, swipe and type in the person's apps for a job they ask for in the chat. Off until the
+     * person turns it on (and it does nothing while Buddy can see and use your phone, the Accessibility service, is off).
+     */
+    var agentOn: Boolean
+        get() = flag("agentOn", false)
+        set(v) = kv.putString("agentOn", v.toString())
+
+    /** The person said yes to the first-job question ("I will tap and type in your apps for you…"): not asked again. */
+    var agentAgreed: Boolean
+        get() = flag("agentAgreed", false)
+        set(v) = kv.putString("agentAgreed", v.toString())
+
+    /** Buddy can see and use your phone was asked for (off to Android's Accessibility settings) and is not on yet. */
     var lookAsked: Boolean
         get() = flag("lookAsked", false)
         set(v) = kv.putString("lookAsked", v.toString())
@@ -81,6 +94,19 @@ class AppSettings(private val kv: KeyValue) {
     var wakeOn: Boolean
         get() = flag("wakeOn", false)
         set(v) = kv.putString("wakeOn", v.toString())
+
+    /**
+     * "Keep listening after I answer" (conversation mode): after "Hey <name>" and an answer Buddy listens for two more minutes, and
+     * a voice with no wake phrase is a request. On unless the person turns it off; only the sharper ears can do it.
+     */
+    var wakeFollowOn: Boolean
+        get() = flag("wakeFollowOn", true)
+        set(v) = kv.putString("wakeFollowOn", v.toString())
+
+    /** "Lower other sound while I listen": music and videos are turned down while Buddy listens to a request (voice/Ducking.kt). */
+    var lowerSoundOn: Boolean
+        get() = flag("lowerSoundOn", true)
+        set(v) = kv.putString("lowerSoundOn", v.toString())
 
     /**
      * "Only my voice": after "Hey <name>" Buddy answers only the owner. The voice itself is not here: it is in its own
@@ -102,6 +128,28 @@ class AppSettings(private val kv: KeyValue) {
     var voiceName: String?
         get() = kv.getString("voiceName")?.takeIf { it.isNotBlank() }
         set(v) = kv.putString("voiceName", v)
+
+    /**
+     * The natural voice (voice/NaturalVoice.kt): Kokoro, a model the person chooses to download. Off until they turn it on in
+     * Settings (the Mac's naturalVoiceOn).
+     */
+    var naturalVoiceOn: Boolean
+        get() = flag("naturalVoiceOn", false)
+        set(v) = kv.putString("naturalVoiceOn", v.toString())
+
+    /** Which of Kokoro's voices speaks: an id of shared/tts-model.js (the Mac's naturalVoice); null is the default one. */
+    var naturalVoice: String?
+        get() = kv.getString("naturalVoice")?.takeIf { it.isNotBlank() }
+        set(v) = kv.putString("naturalVoice", v)
+
+    /**
+     * Why the natural voice is not being used, when it was tried and failed: "kind@milliseconds" (the Mac's naturalFailure).
+     * Kinds: "checksum", "unpack", "space", "network" (the download), "load" (the engine would not start: kept until the
+     * person turns the voice off and on) and "generate" (it stopped while speaking). Null when nothing went wrong.
+     */
+    var naturalFailure: String?
+        get() = kv.getString("naturalFailure")?.takeIf { it.isNotBlank() }
+        set(v) = kv.putString("naturalFailure", v)
 
     /** The server's last answer about free mode, null when there is none. */
     var cloud: FreeSettings?

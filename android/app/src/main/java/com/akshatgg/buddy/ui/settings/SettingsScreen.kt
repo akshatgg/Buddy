@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -78,6 +79,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akshatgg.buddy.BuildConfig
+import com.akshatgg.buddy.R
 import com.akshatgg.buddy.account.User
 import com.akshatgg.buddy.ai.aiSection
 import com.akshatgg.buddy.store.AppSettings
@@ -102,6 +104,7 @@ import com.akshatgg.buddy.ui.theme.Buddy
 import com.akshatgg.buddy.ui.theme.BuddyRadius
 import com.akshatgg.buddy.update.UpdateState
 import com.akshatgg.buddy.voice.MyVoiceRules
+import com.akshatgg.buddy.voice.NaturalLines
 import com.akshatgg.buddy.voice.VoiceWords
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
@@ -153,7 +156,7 @@ fun SettingsScreen(model: SettingsModel, ai: AiFormModel, section: SectionReques
     val context = LocalContext.current
     val scroll = rememberScrollState()
     val tops = remember { mutableStateMapOf<String, Int>() }
-    var disclosing by rememberSaveable { mutableStateOf(false) } // Buddy can type for you: its disclosure is up
+    var disclosing by rememberSaveable { mutableStateOf(false) } // Buddy can see and use your phone: its disclosure is up
 
     LaunchedEffect(Unit) { model.refreshFree() }
     DisposableEffect(Unit) { onDispose { model.leaveSettings() } } // leaving Settings ends a running Only my voice setup
@@ -226,6 +229,8 @@ fun SettingsScreen(model: SettingsModel, ai: AiFormModel, section: SectionReques
                     Hairline()
                     TagRow(state, onChange = model::setTagOn)
                     Hairline()
+                    AgentRow(state, onChange = model::setAgentOn)
+                    Hairline()
                     WakeRow(
                         state,
                         onChange = { wanted ->
@@ -236,11 +241,29 @@ fun SettingsScreen(model: SettingsModel, ai: AiFormModel, section: SectionReques
                     )
                     if (state.wakeOn && state.wakeListening) {
                         Hairline()
+                        SwitchRow(
+                            title = "Keep listening after I answer",
+                            about = "After \"Hey ${state.name.trim().ifEmpty { "Buddy" }}\" and an answer, Buddy listens for 2 minutes and you can just keep talking. Say \"thanks\" or \"bas karo\" to end it.",
+                            checked = state.wakeFollowOn,
+                            onChange = model::setWakeFollowOn,
+                        )
+                        Hairline()
+                        SwitchRow(
+                            title = "Lower other sound while I listen",
+                            about = "When music or a video is playing, Buddy turns it down while you speak, then puts it back.",
+                            checked = state.lowerSoundOn,
+                            onChange = model::setLowerSoundOn,
+                        )
+                        Hairline()
                         MyVoiceRow(state, onChange = model::setMyVoiceOn, redo = model::redoMyVoice)
                     }
                     Hairline()
                     if (state.voices.isNotEmpty()) {
                         VoiceRow(state, model)
+                        Hairline()
+                    }
+                    if (model.hasNaturalVoice) {
+                        NaturalVoiceRow(state, model)
                         Hairline()
                     }
                     Row(Modifier.rowPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -394,7 +417,7 @@ private fun Avatar(user: User?) {
 }
 
 /**
- * Buddy can type for you: an Accessibility service that only Android's settings turn on or off, through which Buddy
+ * Buddy can see and use your phone: an Accessibility service that only Android's settings turn on or off, through which Buddy
  * puts its text into the box the person types in, reads that box when they ask, looks at it, and looks for "@buddy" in
  * it as they type (Fix where I type). Turn on shows the disclosure first; Turn off opens those settings.
  */
@@ -402,12 +425,12 @@ private fun Avatar(user: User?) {
 private fun LookRow(on: Boolean, turnOn: () -> Unit, turnOff: () -> Unit) {
     Row(Modifier.rowPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
-            Text("Buddy can type for you")
+            Text("Buddy can see and use your phone")
             Text(
                 if (on) {
-                    "On. Buddy reads or writes only the box you ask it about, or the one you type @buddy in."
+                    "On. Buddy reads or writes only the box you ask it about, or the one you type @buddy in. With \"Use my phone for me\" on, it also reads and uses your apps, but only for a job you asked it to do."
                 } else {
-                    "Lets Buddy put its text into the box you are typing in, read that box when you ask or type @buddy, and look at it."
+                    "Lets Buddy put its text into the box you are typing in, read that box when you ask or type @buddy, and look at it. When you ask Buddy to do something on your phone (Use my phone for me), it also reads the screen and taps and types in your apps for you."
                 },
                 color = Buddy.colors.muted,
                 style = MaterialTheme.typography.bodySmall,
@@ -429,7 +452,7 @@ private fun TagRow(state: SettingsState, onChange: (Boolean) -> Unit) {
             Text("Fix where I type (@buddy)")
             Text(tagExplanation(state.name, state.characterId), color = colors.muted, style = MaterialTheme.typography.bodySmall)
             if (state.tagOn && !state.lookOn) {
-                Text("It needs Buddy can type for you, above.", color = colors.muted, style = MaterialTheme.typography.bodySmall)
+                Text("It needs Buddy can see and use your phone, above.", color = colors.muted, style = MaterialTheme.typography.bodySmall)
             }
             // Where it got to last time: when @buddy does nothing in an app, this says where it stopped there.
             val last by TagTrace.last.collectAsState()
@@ -440,6 +463,38 @@ private fun TagRow(state: SettingsState, onChange: (Boolean) -> Unit) {
         Switch(
             checked = state.tagOn,
             onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.accentFg),
+        )
+    }
+}
+
+/**
+ * Use my phone for me: Buddy taps, swipes and types in the person's apps for a job they ask for in the chat. Off until the person turns
+ * it on, and it cannot be turned on until Buddy can see and use your phone (Accessibility) is. The first job asks once more, in the chat.
+ */
+@Composable
+private fun AgentRow(state: SettingsState, onChange: (Boolean) -> Unit) {
+    val colors = Buddy.colors
+    Row(Modifier.rowPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Use my phone for me")
+            Text(
+                "Ask Buddy to do something on your phone (\"open Settings and turn on Bluetooth\") and it taps, swipes and types in your apps until it is done. It asks before sending, paying, deleting or changing settings (and before every tap in the banking and payment apps it knows), never types into a password box or opens a password manager app it knows, and stops when you say stop, tap the head or touch the screen.",
+                color = colors.muted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (!state.lookOn) {
+                Text(
+                    if (state.agentOn) "It needs Buddy can see and use your phone, above, which is off now." else "Turn on Buddy can see and use your phone, above, first.",
+                    color = colors.muted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        Switch(
+            checked = state.agentOn,
+            onCheckedChange = onChange,
+            enabled = state.lookOn || state.agentOn,
             colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.accentFg),
         )
     }
@@ -518,11 +573,92 @@ private fun VoiceRow(state: SettingsState, model: SettingsModel) {
     }
 }
 
+/**
+ * The natural voice (Kokoro): a switch that gets the model (a big download, on Wi-Fi only) and what is happening to it, then
+ * the voice to choose, Play and Remove. Next to Buddy's voice, which is the phone's own and what Buddy uses until this is ready.
+ */
+@Composable
+private fun NaturalVoiceRow(state: SettingsState, model: SettingsModel) {
+    val colors = Buddy.colors
+    val natural = state.natural
+    var open by remember { mutableStateOf(false) }
+    val chosen = model.naturalVoices.firstOrNull { it.id == state.naturalVoice }?.label ?: model.naturalVoices.firstOrNull()?.label.orEmpty()
+    Column(Modifier.rowPadding()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(NaturalLines.LABEL)
+                Text(model.naturalAbout, color = colors.muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(
+                checked = natural.on,
+                onCheckedChange = model::setNaturalOn,
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.accentFg),
+            )
+        }
+        if (natural.line.isNotEmpty()) {
+            Text(
+                natural.line,
+                color = if (natural.problem) colors.error else colors.muted,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        if (natural.on && natural.ready) {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(NaturalLines.VOICE, Modifier.weight(1f))
+                Box(Modifier.widthIn(max = 220.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(ROUNDED)
+                            .border(1.dp, colors.line, ROUNDED)
+                            .selectable(selected = open, role = Role.DropdownList, onClick = { open = true })
+                            .semantics { contentDescription = "Natural voice" }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(chosen, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("▾", color = colors.muted)
+                    }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        for (voice in model.naturalVoices) {
+                            DropdownMenuItem(text = { Text(voice.label) }, onClick = { open = false; model.setNaturalVoice(voice.id) })
+                        }
+                    }
+                }
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Secondary(NaturalLines.PLAY, onClick = model::playVoice)
+                Secondary(NaturalLines.REMOVE, onClick = model::removeNatural)
+            }
+        } else if (natural.on && natural.problem) {
+            Row(Modifier.padding(top = 8.dp)) { Secondary(NaturalLines.REMOVE, onClick = model::removeNatural) }
+        }
+    }
+}
+
 /** Android's text-to-speech settings, where the voices are installed. */
 private fun android.content.Context.openVoiceSettings() {
     val intent = android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     try { startActivity(intent) } catch (_: android.content.ActivityNotFoundException) {
         runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
+
+/** A plain switch with a line of words under its title. */
+@Composable
+private fun SwitchRow(title: String, about: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = Buddy.colors
+    Row(Modifier.rowPadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Text(about, color = colors.muted, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.accentFg),
+        )
     }
 }
 
@@ -553,7 +689,7 @@ private fun MyVoiceRow(state: SettingsState, onChange: (Boolean) -> Unit, redo: 
 }
 
 /**
- * Android blocked Buddy can type for you ("Restricted setting"), as it does for an app that did not come from an app
+ * Android blocked Buddy can see and use your phone ("Restricted setting"), as it does for an app that did not come from an app
  * store: how to unlock it, once, on Buddy's App info page.
  */
 @Composable
@@ -573,17 +709,11 @@ private fun UnlockHelp(openAppInfo: () -> Unit) {
 private fun LookDisclosure(mayBeBlocked: Boolean, proceed: () -> Unit, dismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text("Buddy can type for you") },
+        title = { Text("Buddy can see and use your phone") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                "Buddy uses Android's Accessibility to see where the box you are typing in is, so that the head can look " +
-                    "at it; to read the text in that box only when you ask Buddy to fix it; and to put Buddy's text into it " +
-                    "when you ask. With Fix where I type on, it also looks at what you type in a box (never a password " +
-                    "box), only to spot @buddy; when you type it, Buddy sends only that paragraph to the AI and puts the " +
-                    "new text in its place. It reads nothing else, and nothing is kept or sent anywhere except with your " +
-                    "question, or the paragraph you tagged, to the AI.",
-                )
+                // The same words as Android shows under the service in its Accessibility settings (look_service.xml).
+                Text(stringResource(R.string.look_service_description))
                 Text(lookSteps(mayBeBlocked), fontWeight = FontWeight.Medium)
             }
         },

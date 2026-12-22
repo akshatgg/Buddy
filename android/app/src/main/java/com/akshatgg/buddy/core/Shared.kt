@@ -1,9 +1,13 @@
 package com.akshatgg.buddy.core
 
 import android.content.Context
+import com.akshatgg.buddy.agent.AgentData
 import com.akshatgg.buddy.ai.providers.ProviderFacts
 import com.akshatgg.buddy.voice.ModelSpec
+import com.akshatgg.buddy.voice.HearingModelSpec
 import com.akshatgg.buddy.voice.SpeakerModelSpec
+import com.akshatgg.buddy.voice.TtsModelSpec
+import com.akshatgg.buddy.voice.TtsVoice
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
@@ -96,6 +100,45 @@ class Shared(json: String) {
             bytes = v.getValue("bytes").jsonPrimitive.long, dim = v.getValue("dim").jsonPrimitive.int,
         )
     }
+
+    // Buddy's sharper ears (shared/hearing-model.js): the .tar.gz Android downloads when the wake switch is on.
+    val hearingModel: HearingModelSpec = root.getValue("hearingModel").jsonObject.let { v ->
+        val files = v.getValue("files").jsonObject
+        fun file(key: String) = files.getValue(key).jsonPrimitive.content
+        HearingModelSpec(
+            name = v.getValue("name").jsonPrimitive.content, url = v.getValue("url").jsonPrimitive.content,
+            sha256 = v.getValue("sha256").jsonPrimitive.content, bytes = v.getValue("bytes").jsonPrimitive.long,
+            encoder = file("encoder"), decoder = file("decoder"), joiner = file("joiner"), tokens = file("tokens"), vad = file("vad"),
+        )
+    }
+    // The natural voice (shared/tts-model.js): the model Android downloads when it is switched on, the voices to choose from,
+    // and the short fixed lines whose sound is kept (src/main/fixed-lines.js).
+    val ttsModel: TtsModelSpec = root.getValue("ttsModel").jsonObject.let { v ->
+        fun list(name: String) = v.getValue(name).jsonArray.map { it.jsonPrimitive.content }
+        val files = v.getValue("files").jsonObject.mapValues { it.value.jsonPrimitive.content }
+        TtsModelSpec(
+            name = v.getValue("name").jsonPrimitive.content, file = v.getValue("file").jsonPrimitive.content,
+            url = v.getValue("url").jsonPrimitive.content, sha256 = v.getValue("sha256").jsonPrimitive.content,
+            bytes = v.getValue("bytes").jsonPrimitive.long, keep = list("keep").toSet(), keepSuffixes = list("keepSuffixes"),
+            model = files.getValue("model"), voices = files.getValue("voices"), tokens = files.getValue("tokens"),
+            dataDir = files.getValue("dataDir"), lexiconUs = files.getValue("lexiconUs"), lexiconZh = files.getValue("lexiconZh"),
+            sampleRate = v.getValue("sampleRate").jsonPrimitive.int,
+        )
+    }
+    val ttsVoices: List<TtsVoice> = root.getValue("ttsVoices").jsonArray.map { element ->
+        val v = element.jsonObject
+        TtsVoice(
+            id = v.getValue("id").jsonPrimitive.content, sid = v.getValue("sid").jsonPrimitive.int,
+            name = v.getValue("name").jsonPrimitive.content, label = v.getValue("label").jsonPrimitive.content,
+        )
+    }
+    /** The model's size in megabytes, to the nearest ten: what Settings says it costs. */
+    val ttsModelMb: Int get() = ((ttsModel.bytes + 5_000_000) / 10_000_000 * 10).toInt()
+    val defaultTtsVoice: String = root.getValue("defaultTtsVoice").jsonPrimitive.content
+    val ttsFixedLines: List<String> = root.getValue("ttsFixedLines").jsonArray.map { it.jsonPrimitive.content }
+
+    /** The phone's agent (shared/agent/): its prompts whole, its limits, lists and words, read by agent/. */
+    val agent: AgentData = AgentData(root.getValue("agent").jsonObject)
 
     val providers: List<ProviderFacts> = root.getValue("providers").jsonArray.map { element ->
         val p = element.jsonObject

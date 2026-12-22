@@ -21,6 +21,17 @@ class AppSettingsTest {
         assertTrue("Fix where I type is on", s.tagOn)
     }
 
+    @Test fun theNaturalVoiceIsOffByDefaultAndItsChoicesAreKept() {
+        val kv = MemoryKeyValue()
+        val s = AppSettings(kv)
+        assertFalse(s.naturalVoiceOn); assertNull(s.naturalVoice); assertNull(s.naturalFailure)
+        s.naturalVoiceOn = true; s.naturalVoice = "bm_george"; s.naturalFailure = "load@5"
+        val again = AppSettings(kv)
+        assertTrue(again.naturalVoiceOn); assertEquals("bm_george", again.naturalVoice); assertEquals("load@5", again.naturalFailure)
+        again.naturalFailure = null; again.naturalVoice = null
+        assertNull(AppSettings(kv).naturalFailure); assertNull(AppSettings(kv).naturalVoice)
+    }
+
     @Test fun fixWhereITypeTurnedOffStaysOff() {
         val kv = MemoryKeyValue()
         AppSettings(kv).tagOn = false
@@ -54,6 +65,26 @@ class AppSettingsTest {
         assertFalse(AppSettings(kv).panelFull)
         kv.putString("panelFull", "maybe")
         assertFalse("an odd value reads as the card", AppSettings(kv).panelFull)
+    }
+
+    @Test fun usingThePhoneIsOffAndNotAgreedUntilTheyAre() {
+        val kv = MemoryKeyValue()
+        val s = AppSettings(kv)
+        assertFalse(s.agentOn)
+        assertFalse(s.agentAgreed)
+        s.agentOn = true; s.agentAgreed = true
+        assertTrue(AppSettings(kv).agentOn)
+        assertTrue(AppSettings(kv).agentAgreed)
+    }
+
+    @Test fun theFreeAgentFieldsAreReadAndKept() {
+        val read = FreeSettings.read(Json.parseToJsonElement("""{"freeOn":true,"agentVision":true,"agentGrid":true,"agentRank":"ok"}""").jsonObject)
+        assertTrue(read.agentVision); assertTrue(read.agentGrid); assertEquals("ok", read.agentRank)
+        val s = AppSettings(MemoryKeyValue())
+        s.cloud = read
+        assertEquals(read, s.cloud)
+        val odd = FreeSettings.read(Json.parseToJsonElement("""{"agentVision":"yes","agentGrid":1,"agentRank":"genius"}""").jsonObject)
+        assertFalse(odd.agentVision); assertFalse(odd.agentGrid); assertEquals("weak", odd.agentRank)
     }
 
     @Test fun freeSettingsReadOddAnswersAsOff() {

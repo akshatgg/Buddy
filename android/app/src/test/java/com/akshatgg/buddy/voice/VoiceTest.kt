@@ -6,169 +6,162 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.io.IOException
+import kotlin.coroutines.EmptyCoroutineContext
 
+/** The panel's 🎤 (voice/Voice.kt, MicButton.kt): PCM from the microphone, ends by itself, tap sends, cancel sends nothing. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoiceTest {
-    @get:Rule val tmp = TemporaryFolder()
-
     private val notCaught = listOf("no_words", "I didn't catch that. Try again, or type.")
-    private val sound = "a recording".toByteArray()
 
-    /** Writes `sound` into the file when it is stopped, as MediaRecorder finishes its file on stop(). */
-    private inner class FakeRecorder : Recorder {
-        var file: File? = null
-        var recording = false
-        var starts = 0
-        var stops = 0
-        var failStart: Exception? = null
-        var failStop: Exception? = null
-        var writes: ByteArray = sound
-        override fun start(file: File) {
-            starts++
-            failStart?.let { throw it }
-            file.writeBytes(ByteArray(0)) // the header MediaRecorder writes at once
-            this.file = file
-            recording = true
+    /** A microphone that plays chunks of constant level, then ends; `onRead(n)` runs before the n-th chunk (1-based). */
+    private class ScriptMic(private val chunks: List<Pair<Float, Int>>, val starts: Boolean = true, val onRead: (Int) -> Unit = {}) : PcmSource {
+        var reads = 0
+        var stopped = false
+        var started = false
+        override fun start(): Boolean { started = starts; return starts }
+        override fun read(into: ShortArray): Int {
+            reads++
+            onRead(reads)
+            if (stopped || reads > chunks.size) return -1
+            val (level, n) = chunks[reads - 1]
+            val v = (level * 32767).toInt().toShort()
+            for (i in 0 until minOf(n, into.size)) into[i] = v
+            return n
         }
-        override fun stop() {
-            stops++
-            recording = false
-            failStop?.let { throw it }
-            file!!.writeBytes(writes)
-        }
+        override fun stop() { stopped = true }
     }
 
-    private var clock = 1_000L
+    private fun voice(n: Int) = List(n) { 0.3f to 1_600 }
+    private fun quiet(n: Int) = List(n) { 0.0f to 1_600 }
+
     private var on = true
     private val sent = mutableListOf<ByteArray>()
     private var answer: suspend (ByteArray) -> String = { "Kal mujhe chutti chahiye." }
-    private val recorder = FakeRecorder()
     private val moods = mutableListOf<Mood>()
-    private val cache by lazy { tmp.newFolder("cache") }
+    private var mic = ScriptMic(voice(10) + quiet(30))
+    private var early = false
+    private var mayEarly = true
     private val voice by lazy {
-        Voice(recorder, { sent += it; answer(it) }, { on }, cache, now = { clock }, mood = { moods += it })
+        Voice(
+            mic = { mic }, transcribe = { audio, mime -> assertEquals("audio/wav", mime); sent += audio; answer(audio) },
+            voiceOn = { on }, mood = { moods += it }, early = early, mayEarly = { mayEarly }, handoverMs = 0, io = EmptyCoroutineContext,
+        )
     }
-    private fun cacheFiles() = cache.listFiles()!!.map { it.name }
     private suspend fun error(block: suspend () -> Unit): BuddyError = try { block(); throw AssertionError("no error") } catch (e: BuddyError) { e }
+    private fun wavSize(chunks: Int) = 44 + chunks * 1_600 * 2
 
-    @Test fun startRecordsIntoTheCacheAndStopSendsItAndGivesTheWords() = runTest {
-        assertEquals(VoiceState.Idle, voice.state.value)
+    // ---- ends by itself ----
+
+    @Test fun itEndsByItselfAfterQuietAndSendsTheWholeRecordingAsAWav() = runTest {
         voice.start()
         assertEquals(VoiceState.Recording, voice.state.value)
-        assertEquals(cache, recorder.file!!.parentFile)
-        assertTrue(recorder.file!!.name.endsWith(".m4a"))
-        assertEquals("Kal mujhe chutti chahiye.", voice.stop())
-        assertArrayEquals(sound, sent.single())
+        assertEquals("Kal mujhe chutti chahiye.", voice.listen())
+        // 10 chunks of voice, then 1.5 s (15 chunks) of quiet ends it
+        assertEquals(wavSize(25), sent.single().size)
+        assertEquals("RIFF", String(sent.single(), 0, 4))
         assertEquals(VoiceState.Idle, voice.state.value)
-        assertEquals("no recording is kept", emptyList<String>(), cacheFiles())
+        assertTrue("the microphone is let go of", mic.stopped)
+        assertEquals("the wake listener may have it back", 0, MicBus.busy.value)
     }
 
-    @Test fun itShowsSendingWhileTheWordsAreWrittenDown() = runTest {
+    @Test fun itHoldsTheMicrophoneBusAndShowsSendingWhileTheWordsAreWrittenDown() = runTest {
         val gate = CompletableDeferred<String>()
         answer = { gate.await() }
         voice.start()
-        val words = async { voice.stop() }
+        assertEquals(1, MicBus.busy.value)
+        val words = async { voice.listen() }
         runCurrent()
         assertEquals(VoiceState.Sending, voice.state.value)
-        assertEquals("deleted as soon as it is read", emptyList<String>(), cacheFiles())
+        assertEquals("let go of while it is written down", 0, MicBus.busy.value)
         gate.complete("  hello  ")
         assertEquals("trimmed", "hello", words.await())
         assertEquals(VoiceState.Idle, voice.state.value)
     }
 
-    @Test fun voiceOffDoesNotStart() = runTest {
-        on = false
-        val e = error { voice.start() }
-        assertEquals(listOf("voice_off", "Voice isn't set up yet."), listOf(e.code, e.message))
-        assertEquals(0, recorder.starts)
+    @Test fun nothingSaidInEightSecondsEndsQuietlyWithNothingSent() = runTest {
+        mic = ScriptMic(quiet(100))
+        voice.start()
+        assertNull(voice.listen())
+        assertEquals(80, mic.reads)
+        assertTrue(sent.isEmpty())
         assertEquals(VoiceState.Idle, voice.state.value)
+        assertTrue(mic.stopped)
     }
 
-    @Test fun aServerErrorComesThroughAndTheFileIsStillDeleted() = runTest {
-        answer = { throw BuddyError("voice_busy", "Voice is busy right now. Type, or try again in a minute.") }
+    @Test fun aClickAloneIsNotARequest() = runTest {
+        mic = ScriptMic(voice(1) + quiet(100)) // 100 ms of sound is under the 300 ms of a voice
         voice.start()
-        val e = error { voice.stop() }
-        assertEquals("voice_busy", e.code)
-        assertEquals(VoiceState.Idle, voice.state.value)
-        assertEquals(emptyList<String>(), cacheFiles())
+        assertNull(voice.listen())
+        assertTrue(sent.isEmpty())
     }
 
-    @Test fun noWordsBackSaysItDidNotCatchThat() = runTest {
-        answer = { " \n " }
+    @Test fun itStopsBySixtySecondsAndSendsWhatWasSaid() = runTest {
+        mic = ScriptMic(voice(700))
         voice.start()
-        val e = error { voice.stop() }
+        assertEquals("Kal mujhe chutti chahiye.", voice.listen())
+        assertEquals(wavSize(600), sent.single().size)
+        assertTrue("a minute of 16 kHz audio is under the server's 2 MB", sent.single().size < 2_000_000)
+    }
+
+    // ---- 🎤 tapped again: stop AND send ----
+
+    @Test fun aTapWhileListeningStopsAndSendsAtOnceWithoutWaitingForQuiet() = runTest {
+        mic = ScriptMic(voice(40), onRead = { if (it == 8) voice.stop() })
+        voice.start()
+        assertEquals("Kal mujhe chutti chahiye.", voice.listen())
+        assertEquals("what was said so far, no more", wavSize(8), sent.single().size)
+    }
+
+    @Test fun aTapWithNoVoiceSaysItDidNotCatchThatAndSendsNothing() = runTest {
+        mic = ScriptMic(quiet(40), onRead = { if (it == 5) voice.stop() })
+        voice.start()
+        val e = error { voice.listen() }
         assertEquals(notCaught, listOf(e.code, e.message))
+        assertTrue(sent.isEmpty())
         assertEquals(VoiceState.Idle, voice.state.value)
+        assertTrue(mic.stopped)
     }
 
-    @Test fun anEmptyOrUnfinishedRecordingIsNotSent() = runTest {
-        recorder.writes = ByteArray(0)
-        voice.start()
-        assertEquals(notCaught, error { voice.stop() }.let { listOf(it.code, it.message) })
-        // MediaRecorder's stop() throws when it was stopped before anything was recorded.
-        recorder.writes = sound
-        recorder.failStop = RuntimeException("stop failed")
-        voice.start()
-        assertEquals(notCaught, error { voice.stop() }.let { listOf(it.code, it.message) })
-        assertEquals(emptyList<ByteArray>(), sent)
+    @Test fun aStopWhenNotRecordingDoesNothing() = runTest {
+        voice.stop()
         assertEquals(VoiceState.Idle, voice.state.value)
-        assertEquals(emptyList<String>(), cacheFiles())
+        assertTrue(runCatching { voice.listen() }.exceptionOrNull() is CancellationException)
     }
 
-    @Test fun aMicrophoneThatWillNotStartSaysSo() = runTest {
-        recorder.failStart = IOException("busy")
-        val e = error { voice.start() }
-        assertEquals(listOf("mic_failed", "I couldn't use the microphone. Try again."), listOf(e.code, e.message))
-        recorder.failStart = SecurityException("no permission")
-        val refused = error { voice.start() }
-        assertEquals(listOf("no_microphone", "Buddy needs the microphone to hear you. Allow it in Settings."), listOf(refused.code, refused.message))
+    @Test fun aMicrophoneThatGoesAwayAfterSpeechStillSendsWhatWasSaid() = runTest {
+        mic = ScriptMic(voice(6)) // ends with -1 (unplugged)
+        voice.start()
+        assertEquals("Kal mujhe chutti chahiye.", voice.listen())
+        assertEquals(wavSize(6), sent.single().size)
+        val gone = ScriptMic(quiet(3))
+        mic = gone
+        val v = Voice({ gone }, { _, _ -> "x" }, { true }, handoverMs = 0, io = EmptyCoroutineContext)
+        v.start()
+        val e = error { v.listen() }
+        assertEquals("mic_failed", e.code)
+    }
+
+    // ---- cancel: a close on purpose sends nothing ----
+
+    @Test fun cancelWhileListeningStopsTheMicrophoneAndSendsNothing() = runTest {
+        mic = ScriptMic(voice(40), onRead = { if (it == 5) voice.cancel() })
+        voice.start()
+        assertTrue(runCatching { voice.listen() }.exceptionOrNull() is CancellationException)
+        assertTrue(sent.isEmpty())
+        assertTrue(mic.stopped)
         assertEquals(VoiceState.Idle, voice.state.value)
-        assertEquals(emptyList<String>(), cacheFiles())
-    }
-
-    @Test fun aSecondStartWhileRecordingDoesNothing() = runTest {
-        voice.start()
-        voice.start()
-        assertEquals(1, recorder.starts)
-        assertEquals(VoiceState.Recording, voice.state.value)
-    }
-
-    @Test fun cancelWhileRecordingStopsTheMicrophoneAndSendsNothing() = runTest {
-        voice.start()
-        voice.cancel()
-        assertFalse(recorder.recording)
-        assertEquals(VoiceState.Idle, voice.state.value)
-        assertEquals(emptyList<String>(), cacheFiles())
-        assertEquals(emptyList<ByteArray>(), sent)
-        voice.cancel() // twice, or when idle: nothing happens
-        assertEquals(1, recorder.stops)
-    }
-
-    @Test fun cancelWhileRecordingAlsoDropsTheSixtySecondStop() = runTest {
-        // The panel left the screen (Home, or it stepped aside) while recording: nothing is uploaded later either.
-        voice.start()
-        val atLimit = async { voice.stopAtLimit() }
-        runCurrent()
-        voice.cancel()
-        assertFalse(recorder.recording)
-        assertEquals(emptyList<String>(), cacheFiles())
-        advanceUntilIdle()
-        assertTrue(atLimit.isCancelled)
-        assertEquals(emptyList<ByteArray>(), sent)
+        assertEquals(0, MicBus.busy.value)
+        voice.cancel() // twice: nothing happens
         assertEquals(VoiceState.Idle, voice.state.value)
     }
 
@@ -176,75 +169,153 @@ class VoiceTest {
         val gate = CompletableDeferred<String>()
         answer = { gate.await() }
         voice.start()
-        val words = async { voice.stop() }
+        val words = async { voice.listen() }
         runCurrent()
         voice.cancel()
-        assertEquals(VoiceState.Idle, voice.state.value)
-        voice.start() // a new recording, while the old one is still being written down
         gate.complete("old words")
         advanceUntilIdle()
         assertTrue("dropped", words.isCancelled)
-        assertEquals("the new recording goes on", VoiceState.Recording, voice.state.value)
+        assertEquals(VoiceState.Idle, voice.state.value)
     }
 
     @Test fun cancelWhileTheSettingsAreFetchedDoesNotStart() = runTest {
         val gate = CompletableDeferred<Boolean>()
-        val slow = Voice(recorder, { "x" }, { gate.await() }, cache, now = { clock })
+        val slow = Voice({ mic }, { _, _ -> "x" }, { gate.await() }, handoverMs = 0, io = EmptyCoroutineContext)
         val starting = async { slow.start() }
         runCurrent()
         slow.cancel()
         gate.complete(true)
         starting.await()
-        assertEquals(0, recorder.starts)
+        assertFalse(mic.started)
         assertEquals(VoiceState.Idle, slow.state.value)
     }
 
-    @Test fun itStopsByItselfAfterSixtySecondsAndGivesTheWords() = runTest {
-        voice.start() // at 1 000 ms
-        clock += 10_000 // the caller begins waiting 10 s later
-        val words = async { voice.stopAtLimit() }
-        advanceTimeBy(49_999)
-        runCurrent()
+    @Test fun anOldListeningThatUnwindsAfterANewStartLeavesTheNewOneAlone() = runTest {
+        lateinit var v: Voice
+        var first = true
+        val mics = listOf(ScriptMic(voice(40), onRead = { if (it == 3 && first) { first = false; v.cancel() } }), ScriptMic(voice(5) + quiet(30)))
+        var i = 0
+        v = Voice({ mics[i++] }, { _, _ -> "hello" }, { true }, handoverMs = 0, io = EmptyCoroutineContext)
+        v.start()
+        assertTrue(runCatching { v.listen() }.exceptionOrNull() is CancellationException)
+        v.start()
+        assertEquals("hello", v.listen())
+        assertEquals(0, MicBus.busy.value)
+    }
+
+    // ---- start ----
+
+    @Test fun voiceOffDoesNotStart() = runTest {
+        on = false
+        val e = error { voice.start() }
+        assertEquals(listOf("voice_off", "Voice isn't set up yet."), listOf(e.code, e.message))
+        assertFalse(mic.started)
+        assertEquals(VoiceState.Idle, voice.state.value)
+        assertEquals(0, MicBus.busy.value)
+    }
+
+    @Test fun aMicrophoneThatWillNotStartSaysSo() = runTest {
+        mic = ScriptMic(emptyList(), starts = false)
+        val e = error { voice.start() }
+        assertEquals(listOf("mic_failed", "I couldn't use the microphone. Try again."), listOf(e.code, e.message))
+        assertEquals(VoiceState.Idle, voice.state.value)
+        assertEquals(0, MicBus.busy.value)
+        val denied = Voice({ object : PcmSource { override fun start(): Boolean = throw SecurityException("no"); override fun read(into: ShortArray) = -1; override fun stop() {} } },
+            { _, _ -> "x" }, { true }, handoverMs = 0, io = EmptyCoroutineContext)
+        val refused = error { denied.start() }
+        assertEquals(listOf("no_microphone", "Buddy needs the microphone to hear you. Allow it in Settings."), listOf(refused.code, refused.message))
+    }
+
+    @Test fun aSecondStartWhileRecordingDoesNothing() = runTest {
+        voice.start()
+        voice.start()
         assertEquals(VoiceState.Recording, voice.state.value)
-        advanceTimeBy(2)
-        runCurrent()
-        assertEquals("Kal mujhe chutti chahiye.", words.await())
-        assertEquals(1, sent.size)
+        assertEquals(1, MicBus.busy.value)
+        voice.cancel()
+    }
+
+    @Test fun aServerErrorOrEmptyWordsComeThroughAndTheStateIsIdle() = runTest {
+        answer = { throw BuddyError("voice_busy", "Voice is busy right now. Type, or try again in a minute.") }
+        voice.start()
+        assertEquals("voice_busy", error { voice.listen() }.code)
+        assertEquals(VoiceState.Idle, voice.state.value)
+        answer = { " \n " }
+        mic = ScriptMic(voice(10) + quiet(30))
+        voice.start()
+        val e = error { voice.listen() }
+        assertEquals(notCaught, listOf(e.code, e.message))
         assertEquals(VoiceState.Idle, voice.state.value)
     }
 
-    @Test fun theSixtySecondStopIsDroppedWhenStoppedFirst() = runTest {
+    // ---- early writing down ----
+
+    @Test fun anEarlyRunThatIsStillOutWhenTheListeningEndsRacesTheWholeRecordingAndEitherGivesTheWords() = runTest {
+        // The loop never yields here, so the early run is still on its way at the end: both are written down, the first wins.
+        early = true
         voice.start()
-        val atLimit = async { voice.stopAtLimit() }
-        runCurrent()
-        assertEquals("Kal mujhe chutti chahiye.", voice.stop())
+        assertEquals("Kal mujhe chutti chahiye.", voice.listen())
+        assertEquals(listOf(wavSize(25), wavSize(14)), sent.map { it.size }.sortedDescending())
+    }
+
+    /** A microphone with real time between chunks, so that an early run finishes meanwhile (the phone's own timing). */
+    private fun slowMic(chunks: List<Pair<Float, Int>>) = ScriptMic(chunks, onRead = { Thread.sleep(6) })
+
+    @Test fun anEarlyRunThatCameBackWhileThePersonStayedQuietIsTheAnswerAndTheEndSendsNothingMore() = runBlocking {
+        val calls = java.util.Collections.synchronizedList(ArrayList<Int>())
+        val v = Voice({ slowMic(voice(10) + quiet(30)) }, { audio, _ -> calls += audio.size; "open chrome" }, { true }, early = true, handoverMs = 0)
+        v.start()
+        assertEquals("open chrome", v.listen())
+        // one request only: the early one, from the pause (10 chunks of voice and 400 ms of quiet), not the recording
+        assertEquals(listOf(wavSize(14)), calls)
+    }
+
+    @Test fun talkingAgainAfterAnEarlyRunSendsTheWholeRecording() = runBlocking {
+        val calls = java.util.Collections.synchronizedList(ArrayList<Int>())
+        val v = Voice({ slowMic(voice(10) + quiet(5) + voice(5) + quiet(30)) }, { audio, _ -> calls += audio.size; if (audio.size == wavSize(14)) "first half" else "whole" }, { true }, early = true, handoverMs = 0)
+        v.start()
+        assertEquals("whole", v.listen())
+        assertEquals(wavSize(10 + 5 + 5 + 15), calls.last())
+    }
+
+    @Test fun talkingAgainDropsTheEarlyRunAndTheWholeRecordingIsWrittenDown() = runTest {
+        early = true
+        mic = ScriptMic(voice(10) + quiet(5) + voice(5) + quiet(30))
+        voice.start()
+        assertEquals("Kal mujhe chutti chahiye.", voice.listen())
+        assertEquals(1, sent.size)
+        assertEquals("the whole recording", wavSize(10 + 5 + 5 + 15), sent.single().size)
+    }
+
+    @Test fun noEarlyRunWithoutEarlyOrWhileBuddyIsOff() = runTest {
+        voice.start() // early = false
+        voice.listen()
+        assertEquals(wavSize(25), sent.single().size)
+        sent.clear()
+        early = true
+        mayEarly = false
+        val v = Voice({ ScriptMic(voice(10) + quiet(30)) }, { a, _ -> sent += a; "x" }, { true }, early = true, mayEarly = { false }, handoverMs = 0, io = EmptyCoroutineContext)
+        v.start()
+        v.listen()
+        assertEquals(wavSize(25), sent.single().size)
+    }
+
+    @Test fun aCancelAfterAnEarlyRunWasStartedNeverUsesItsWords() = runTest {
+        early = true
+        mic = ScriptMic(voice(10) + quiet(30), onRead = { if (it == 20) voice.cancel() })
+        voice.start()
+        assertTrue(runCatching { voice.listen() }.exceptionOrNull() is CancellationException)
         advanceUntilIdle()
-        assertTrue(atLimit.isCancelled)
-        assertEquals("sent once", 1, sent.size)
-    }
-
-    @Test fun recordingsLeftFromAnEarlierRunAreDeletedOnStart() = runTest {
-        File(cache, "voice-1.m4a").writeBytes(sound)
-        File(cache, "other.txt").writeBytes(sound)
-        voice.start()
-        voice.cancel()
-        assertEquals(listOf("other.txt"), cacheFiles())
-    }
-
-    @Test fun stopWhenNotRecordingIsDropped() = runTest {
-        val e = try { voice.stop(); null } catch (e: CancellationException) { e }
-        assertTrue(e != null)
         assertEquals(VoiceState.Idle, voice.state.value)
     }
 
     // ---- the head while it listens (Android has no "listening" face: it thinks) ----
 
-    @Test fun theHeadThinksWhileRecordingAndIsIdleWhenTheWordsAreBack() = runTest {
+    @Test fun theHeadThinksWhileListeningAndIsIdleWhenTheWordsAreBack() = runTest {
         val gate = CompletableDeferred<String>()
         answer = { gate.await() }
         voice.start()
         assertEquals(listOf(Mood.THINKING), moods)
-        val words = async { voice.stop() }
+        val words = async { voice.listen() }
         runCurrent()
         assertEquals("still thinking while the words are written down", listOf(Mood.THINKING), moods)
         gate.complete("hello")
@@ -258,8 +329,9 @@ class VoiceTest {
         assertEquals(listOf(Mood.THINKING, Mood.IDLE), moods)
         moods.clear()
         answer = { throw BuddyError("voice_busy", "Voice is busy right now. Type, or try again in a minute.") }
+        mic = ScriptMic(voice(10) + quiet(30))
         voice.start()
-        error { voice.stop() }
+        error { voice.listen() }
         assertEquals(listOf(Mood.THINKING, Mood.IDLE), moods)
     }
 
@@ -267,8 +339,8 @@ class VoiceTest {
         voice.cancel() // the panel stepping aside, with the microphone off: the head's mood is someone else's
         on = false
         error { voice.start() }
-        recorder.failStart = IOException("busy")
         on = true
+        mic = ScriptMic(emptyList(), starts = false)
         error { voice.start() }
         assertEquals(emptyList<Mood>(), moods)
     }
@@ -277,48 +349,79 @@ class VoiceTest {
 
     private val heard = mutableListOf<String>()
     private val failed = mutableListOf<String>()
-    private fun TestScope.mic() = MicPresses(voice, this, { heard += it }, { failed += it.code })
+    private fun TestScope.presses() = MicPresses(voice, this, { heard += it }, { failed += it.code })
 
-    @Test fun stopGivesTheWordsOnceAndDropsTheSixtySecondStop() = runTest {
-        val mic = mic()
-        mic.talk()
+    @Test fun talkListensAndTheWordsGoToTheBoxWhenThePersonStopsTalking() = runTest {
+        val p = presses()
+        p.talk()
         runCurrent()
-        assertEquals(VoiceState.Recording, voice.state.value)
-        mic.stop()
-        advanceUntilIdle()
         assertEquals(listOf("Kal mujhe chutti chahiye."), heard)
         assertEquals(1, sent.size)
         assertEquals(emptyList<String>(), failed)
+        assertEquals(VoiceState.Idle, voice.state.value)
     }
 
-    @Test fun aStopPressedJustAfterTheSixtySecondStopKeepsTheWords() = runTest {
+    @Test fun stopIsATapThatSendsAndGivesTheWordsOnce() = runTest {
+        lateinit var p: MicPresses
+        mic = ScriptMic(voice(40), onRead = { if (it == 6) p.stop() })
+        p = presses()
+        p.talk()
+        runCurrent()
+        assertEquals(listOf("Kal mujhe chutti chahiye."), heard)
+        assertEquals(wavSize(6), sent.single().size)
+    }
+
+    @Test fun talkWhileListeningDoesNotStartASecondListening() = runTest {
         val gate = CompletableDeferred<String>()
         answer = { gate.await() }
-        val mic = mic()
-        mic.talk()
+        val p = presses()
+        p.talk()
         runCurrent()
-        advanceTimeBy(60_001) // the limit has fired: its words are being written down
+        p.talk()
+        runCurrent()
+        gate.complete("x")
+        advanceUntilIdle()
+        assertEquals(1, sent.size)
+        assertEquals(listOf("x"), heard)
+    }
+
+    @Test fun leavingTheScreenWhileListeningSendsNothingEver() = runTest {
+        lateinit var p: MicPresses
+        mic = ScriptMic(voice(40), onRead = { if (it == 5) p.leave() })
+        p = presses()
+        p.talk()
+        advanceUntilIdle()
+        assertTrue(sent.isEmpty())
+        assertEquals(emptyList<String>(), heard)
+        assertEquals(VoiceState.Idle, voice.state.value)
+        assertTrue(mic.stopped)
+    }
+
+    @Test fun leavingWhileTheWordsAreWrittenDownDropsThem() = runTest {
+        val gate = CompletableDeferred<String>()
+        answer = { gate.await() }
+        val p = presses()
+        p.talk()
         runCurrent()
         assertEquals(VoiceState.Sending, voice.state.value)
-        mic.stop() // ■, tapped as the button was turning into the spinner
-        runCurrent()
-        gate.complete("Kal mujhe chutti chahiye.")
+        p.leave()
+        gate.complete("late")
         advanceUntilIdle()
-        assertEquals(listOf("Kal mujhe chutti chahiye."), heard)
-        assertEquals("sent once", 1, sent.size)
+        assertEquals(emptyList<String>(), heard)
         assertEquals(VoiceState.Idle, voice.state.value)
     }
 
-    @Test fun leavingTheScreenWhileRecordingSendsNothingEver() = runTest {
-        val mic = mic()
-        mic.talk()
+    @Test fun aFailureGoesToOnErrorAndANothingEndIsQuiet() = runTest {
+        answer = { throw BuddyError("voice_busy", "busy") }
+        val p = presses()
+        p.talk()
         runCurrent()
-        mic.leave()
-        advanceTimeBy(120_000)
-        advanceUntilIdle()
-        assertFalse(recorder.recording)
-        assertEquals(emptyList<ByteArray>(), sent)
+        assertEquals(listOf("voice_busy"), failed)
+        failed.clear()
+        mic = ScriptMic(quiet(100))
+        p.talk()
+        runCurrent()
+        assertEquals(emptyList<String>(), failed)
         assertEquals(emptyList<String>(), heard)
-        assertEquals(VoiceState.Idle, voice.state.value)
     }
 }

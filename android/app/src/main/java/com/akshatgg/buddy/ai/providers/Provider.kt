@@ -13,11 +13,14 @@ data class ProviderFacts(
 
 data class Completion(val text: String, val model: String)
 
+/** `thinking` for a request that must answer fast: the least thinking the model takes (only Gemini has a setting for it; the others ignore it). */
+const val THINKING_MIN = "min"
+
 /** One AI service. `shortLabel` is the name used in messages ("Claude"); `facts.label` is the long one for Settings. */
 interface Provider {
     val facts: ProviderFacts
     val shortLabel: String
     fun isVisionModel(model: String): Boolean
-    suspend fun complete(apiKey: String, model: String, prompt: Prompt, maxTokens: Int): Completion
+    suspend fun complete(apiKey: String, model: String, prompt: Prompt, maxTokens: Int, thinking: String? = null): Completion
     suspend fun listModels(apiKey: String): List<String>
 }

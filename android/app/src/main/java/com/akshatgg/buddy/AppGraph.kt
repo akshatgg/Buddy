@@ -8,6 +8,24 @@ import com.akshatgg.buddy.account.Account
 import com.akshatgg.buddy.account.CredentialManagerGoogle
 import com.akshatgg.buddy.account.FirebaseAuthApi
 import com.akshatgg.buddy.account.GoogleIdTokens
+import com.akshatgg.buddy.agent.AgentBridge
+import com.akshatgg.buddy.agent.AgentPrompt
+import com.akshatgg.buddy.agent.AgentSwitch
+import com.akshatgg.buddy.agent.AndroidPhoneDevice
+import com.akshatgg.buddy.agent.AppRef
+import com.akshatgg.buddy.agent.PhoneAgent
+import com.akshatgg.buddy.agent.PhoneHands
+import com.akshatgg.buddy.agent.PhoneJobs
+import com.akshatgg.buddy.agent.RouterBrain
+import com.akshatgg.buddy.agent.RunnerLines
+import com.akshatgg.buddy.agent.Safety
+import com.akshatgg.buddy.agent.ScreenHands
+import com.akshatgg.buddy.agent.ServiceHands
+import com.akshatgg.buddy.bubble.Mood
+import com.akshatgg.buddy.capture.JobPicture
+import com.akshatgg.buddy.capture.ProjectionShots
+import com.akshatgg.buddy.capture.ScreenCapture
+import android.util.Log
 import com.akshatgg.buddy.ai.Action
 import com.akshatgg.buddy.ai.Answer
 import com.akshatgg.buddy.ai.AskInput
@@ -62,16 +80,29 @@ import com.akshatgg.buddy.notify.NotifReader
 import com.akshatgg.buddy.ui.panel.PanelHands
 import com.akshatgg.buddy.ui.panel.PanelModel
 import com.akshatgg.buddy.voice.HandsFree
+import com.akshatgg.buddy.voice.HearingHealth
+import com.akshatgg.buddy.voice.HearingModelFile
+import com.akshatgg.buddy.voice.WakeTokens
+import com.akshatgg.buddy.voice.WakeVocab
 import com.akshatgg.buddy.voice.SpokenChat
 import com.akshatgg.buddy.voice.WakeRules
+import com.akshatgg.buddy.quick.PhoneQuickDevice
+import com.akshatgg.buddy.quick.QuickRunner
 import com.akshatgg.buddy.voice.AudioRecordSource
 import com.akshatgg.buddy.voice.Ears
 import com.akshatgg.buddy.voice.KeyguardLock
 import com.akshatgg.buddy.voice.Lock
-import com.akshatgg.buddy.voice.MediaRecorderRecorder
 import com.akshatgg.buddy.voice.PhoneTalkBack
 import com.akshatgg.buddy.voice.TalkBack
 import com.akshatgg.buddy.voice.TtsSpeaker
+import com.akshatgg.buddy.voice.AndroidUnmetered
+import com.akshatgg.buddy.voice.AudioTrackSink
+import com.akshatgg.buddy.voice.KokoroSpeaker
+import com.akshatgg.buddy.voice.LineCache
+import com.akshatgg.buddy.voice.RangeDownload
+import com.akshatgg.buddy.voice.NaturalVoice
+import com.akshatgg.buddy.voice.SherpaKokoroEngine
+import com.akshatgg.buddy.voice.TtsModelFile
 import com.akshatgg.buddy.voice.MyVoice
 import com.akshatgg.buddy.voice.SharedEmbedder
 import com.akshatgg.buddy.voice.SharedSpotters
@@ -84,6 +115,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -109,6 +141,57 @@ class AppGraph(
     val account = Account(kv, secrets, BuildConfig.FIREBASE_API_KEY.ifEmpty { null }?.let { FirebaseAuthApi(http, it) })
     val cloud = CloudClient(http, BuildConfig.SERVER_URL, account, settings)
 
+    /** What the phone's jobs show: the chat that started one, the head's speech bubble and thinking, and the notification (Stop, Yes / No). */
+    val agentBridge = AgentBridge(
+        say = BubbleBus::say,
+        thinking = { BubbleBus.mood(if (it) Mood.THINKING else Mood.IDLE) },
+        sayQuestion = { BubbleBus.say(it, onTap = { BubbleBus.openChat() }) },
+    )
+
+    /** The screenshot agreement of one job on Android 8 to 10 (capture/JobPicture.kt): asked by the panel that is on screen. */
+    val jobPicture = JobPicture()
+
+    /**
+     * Use my phone for me (agent/PhoneAgent.kt): one job at a time, the chat's "do" kind. The hands are LookService's, and below Android
+     * 11 its pictures come from MediaProjection (agreed once per job). The AI is the router's (the server's free AI, or the person's key).
+     */
+    val phoneAgent: PhoneAgent by lazy {
+        val legacy = ProjectionShots(ScreenCapture(appContext)) { jobPicture.consent }
+        PhoneAgent(
+            data = shared.agent,
+            switch = object : AgentSwitch {
+                override val on: Boolean get() = settings.agentOn
+                override var agreed: Boolean
+                    get() = settings.agentAgreed
+                    set(v) { settings.agentAgreed = v }
+            },
+            lookOn = lookEnabled,
+            brainInfo = router::brainInfo,
+            brain = { _, jobId ->
+                RouterBrain(router::agentStep, AgentPrompt(shared.agent), jobId, ::firstName, { facts.facts().map { it.text } })
+            },
+            hands = {
+                val screen = ScreenHands.current()
+                (screen as? ServiceHands)?.legacyShots = legacy
+                // The agent's opener never starts a password manager (the chat's own "open Bitwarden" is the person's own request: not this).
+                val safety = Safety(shared.agent.safety)
+                val opener = AppOpener(launcher, vet = { app -> if (safety.isPasswordApp(AppRef(app.label, app.pkg))) "I don't open password apps." else null })
+                PhoneHands(screen, shared.agent, opener, AndroidPhoneDevice(appContext))
+            },
+            ui = agentBridge,
+            lock = lock,
+            talkBack = talkBack,
+            myVoiceOn = { settings.myVoiceOn },
+            freeGrid = { cloud.free.value?.agentGrid == true },
+            projection = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) ({ jobPicture.ask() }) else null,
+            projectionDone = jobPicture::release,
+            log = { Log.i("Buddy", it) },
+        )
+    }
+
+    /** The phone's jobs as the chat sees them. */
+    val phoneJobs: PhoneJobs by lazy { PhoneJobs(phoneAgent, agentBridge, { settings.agentOn }, lookEnabled, RunnerLines(shared.agent), { settings.buddyOn }) }
+
     /** "Update now" (update/Updater.kt): the newest Android release on GitHub, downloaded and installed over this one. */
     val updater: Updater by lazy {
         Updater(
@@ -121,20 +204,45 @@ class AppGraph(
     }
     /** Buddy's ears (voice/VoiceModel.kt): the Vosk model, downloaded from Buddy's release the first time it is needed. */
     val voiceModel: VoiceModel by lazy { VoiceModel(File(appContext.filesDir, "voice-model"), shared.voiceModel, ApkInstaller::download, scope) }
-    val router = Router(account, cloud, settings, secrets, providers, prompts)
+    /** Buddy's sharper ears (voice/HearingModelFile.kt): the 4.5 MB keyword model and voice detector, downloaded when the wake switch is turned on. */
+    val hearingModel: HearingModelFile by lazy { HearingModelFile(File(appContext.filesDir, "voice-model"), shared.hearingModel, ApkInstaller::download, scope) }
+    /** The word pieces of the keyword model, so that any name can be a wake word (voice/WakeTokens.kt). */
+    val wakeVocab: WakeVocab by lazy { WakeVocab.parse(appContext.assets.open("wake-vocab.json").bufferedReader().use { it.readText() }) }
+    /** Whether the sharper ears are the ones that listen: their model is there and they have not broken twice in a minute. */
+    val hearingHealth = HearingHealth()
+    fun sharperEars(): Boolean = hearingModel.ready() && !hearingHealth.gaveUp
+    /** Whether "Hey <name>" can be heard besides "Hey Buddy", by the engine that listens (the sharper ears hear any name their pieces can write). */
+    fun nameHeard(name: String): Boolean =
+        if (sharperEars()) runCatching { WakeTokens.nameHeard(name, wakeVocab) }.getOrDefault(false) else WakeRules.nameHeard(name, shared.voiceModelMissing)
+    val router = Router(account, cloud, settings, secrets, providers, prompts, shared.agent)
     val keySaver = KeySaver(settings, secrets, providers)
     val memory = Memory(kv, MemorySync(shared))
 
-    /** Whether Buddy can type for you (LookService) is on in Android's Accessibility settings. */
+    /** Whether Buddy can see and use your phone (LookService) is on in Android's Accessibility settings. */
     val lookEnabled: () -> Boolean = { LookService.isEnabled(context) }
 
-    /** Whether Android may block Buddy can type for you until restricted settings are allowed (mayBeRestricted). */
+    /** Whether Android may block Buddy can see and use your phone until restricted settings are allowed (mayBeRestricted). */
     val lookMayBeBlocked: Boolean by lazy { mayBeRestricted(Build.VERSION.SDK_INT, context.installer()) }
 
-    /** A Voice for a screen with a 🎤: the microphone recorded into the app's cache, written down by Buddy's server. */
-    val voiceFactory: (Context) -> Voice = { c ->
-        Voice(MediaRecorderRecorder(c), { cloud.transcribe(it) }, { cloud.voiceOn() }, c.cacheDir, mood = BubbleBus::mood)
-    }
+    /** A Voice for a screen with a 🎤: PCM from the microphone in memory, written down by Buddy's server (voice/Voice.kt). */
+    private fun newVoice(early: Boolean) =
+        Voice(
+            mic = { AudioRecordSource() },
+            transcribe = { audio, mime -> cloud.transcribe(audio, mime) },
+            voiceOn = { cloud.voiceOn() },
+            mood = BubbleBus::mood,
+            early = early,
+            mayEarly = { settings.buddyOn },
+        )
+
+    /** The Fix sheet's and Claude mode's 🎤: no early writing down (what is said goes to Claude, or a box to edit). */
+    val voiceFactory: (Context) -> Voice = { newVoice(early = false) }
+
+    /** Instant commands (quick/QuickRun.kt): open, search, volume, media; tried before the AI by the panel and the hands-free chat. */
+    val quick: QuickRunner by lazy { QuickRunner(PhoneQuickDevice(appContext), AppOpener(launcher), { listOf(settings.buddyName) }) }
+
+    /** The panel's 🎤: also writes down early while the person pauses (voice/VoiceEarly.kt). */
+    val panelVoiceFactory: (Context) -> Voice = { newVoice(early = true) }
 
     /**
      * Buddy's voice and ears for a spoken chat (voice/TalkBack.kt): TextToSpeech, and yes or no on the phone. The model
@@ -151,17 +259,36 @@ class AppGraph(
     val spotters: SharedSpotters by lazy {
         SharedSpotters(ready = voiceModel::ready, generation = { voiceModel.generation }, load = { VoskSpotters(voiceModel.folder()) })
     }
-    /** Buddy's voice for every spoken line, and for Settings' Play. */
-    val speaker: TtsSpeaker by lazy { TtsSpeaker(appContext) { settings.voiceName } }
+    /** The phone's own TextToSpeech voice (voice/Speaker.kt): what Buddy speaks with unless the natural voice is on and ready. */
+    val phoneSpeaker: TtsSpeaker by lazy { TtsSpeaker(appContext) { settings.voiceName } }
+
+    /** The natural voice (voice/NaturalVoice.kt): Kokoro, fetched on Wi-Fi when the person turns it on, and where its choices are kept. */
+    val naturalVoice: NaturalVoice by lazy {
+        val spec = shared.ttsModel
+        val model = TtsModelFile(File(appContext.filesDir, "tts-model"), spec, RangeDownload::download, AndroidUnmetered(appContext), scope)
+        NaturalVoice(settings, model, shared.ttsVoices, shared.defaultTtsVoice, shared.ttsModelMb, scope)
+    }
+
+    /** Buddy's voice for every spoken line, and for Settings' Play: natural when it is on and ready, else the phone's own. */
+    val speaker: KokoroSpeaker by lazy {
+        KokoroSpeaker(
+            natural = naturalVoice, fallback = phoneSpeaker, paths = naturalVoice.model::paths,
+            loadEngine = { SherpaKokoroEngine(it) }, newSink = { AudioTrackSink(it) },
+            cache = LineCache(File(appContext.filesDir, "tts-cache"), shared.ttsModel.name), fixedLines = shared.ttsFixedLines,
+            scope = scope, work = Dispatchers.Default, io = Dispatchers.IO,
+            onFirstSound = { Log.i("Buddy", "natural voice: first sound ${it.ms} ms after the line was asked for (${if (it.fromCache) "from the cache" else if (it.cold) "engine cold" else "engine warm"}, ${it.chunks} chunk${if (it.chunks == 1) "" else "s"}, first chunk ${it.madeMs} ms for ${it.audioMs} ms of speech)") },
+        )
+    }
     val talkBack: TalkBack by lazy {
         val ears = Ears(
             mic = { AudioRecordSource() },
             spotters = { spotters.get() },
             missing = { shared.voiceModelMissing }, // words the model lacks: not offered, and the server hears the answer too
             transcribe = { audio, mime -> cloud.transcribe(audio, mime) },
+            mayEarly = { settings.buddyOn }, // a request is written down early only while Buddy is on
         )
         PhoneTalkBack(speaker, ears, voiceModel, { audio, mime -> cloud.transcribe(audio, mime) },
-            warm = { scope.launch(Dispatchers.Default) { spotters.warm() } })
+            warm = { scope.launch(Dispatchers.Default) { spotters.warm() }; speaker.warm() })
     }
     val lock: Lock by lazy { KeyguardLock(appContext) }
 
@@ -175,7 +302,14 @@ class AppGraph(
         val hands = PanelHands(
             contacts = { held(Manifest.permission.READ_CONTACTS) },
             allow = { held(it) },
-            stepAside = {},
+            // When the person has opened this chat on screen (HandsFreeChatActivity), a phone job's taps must not land on it.
+            stepAside = {
+                val aside = handsFreeAside
+                if (aside != null) {
+                    aside()
+                    delay(HANDS_FREE_ASIDE_MS)
+                }
+            },
             screen = { null },
         )
         val model = PanelModel(
@@ -198,9 +332,17 @@ class AppGraph(
             maxSelection = shared.limitText,
             readyLine = "Open me and ask again, and I'll write it.",
             showSpoken = true,
+            quick = quick,
+            agent = phoneJobs,
         )
         model
     }
+
+    /**
+     * Moves the hands-free chat out of the way, while its screen is up (HandsFreeChatActivity sets it in onStart and clears it in
+     * onStop): a phone job it started must not tap on top of it.
+     */
+    @Volatile var handsFreeAside: (() -> Unit)? = null
 
     /** What follows "Hey <name>" (voice/HandsFree.kt), on handsFreeChat. */
     val handsFree: HandsFree by lazy {
@@ -210,15 +352,16 @@ class AppGraph(
             override fun hidden() = model.hidden()
             override val onScreen: Boolean get() = model.onScreen
             override fun sendSpoken(text: String) = model.sendSpoken(text)
+            override suspend fun converse(text: String, heardWithoutName: Boolean) = model.converse(text, heardWithoutName)
             override val busy: Boolean get() = model.state.value.busy
         }
-        HandsFree(chat, talkBack, { audio, mime -> cloud.transcribe(audio, mime) }, { settings.buddyName }, BubbleBus::say, { WakeRules.nameHeard(settings.buddyName, shared.voiceModelMissing) })
+        HandsFree(chat, talkBack, { audio, mime -> cloud.transcribe(audio, mime) }, { settings.buddyName }, BubbleBus::say, { nameHeard(settings.buddyName) })
     }
 
     /** How the panel and the Fix sheet ask the AI: through the router, unless a test answers instead. */
     val ask: suspend (Action, AskInput) -> Answer = ask ?: router::ask
 
-    /** Buddy can type for you: the box the person types in, through LookService. */
+    /** Buddy can see and use your phone: the box the person types in, through LookService. */
     val typeIn: TypeIn = ServiceTypeIn(appContext)
 
     /** Message a friend: who is on WhatsApp in the phone's contacts, and their chat (message/WhatsApp.kt). */
@@ -266,3 +409,6 @@ class AppGraph(
         lateinit var instance: AppGraph
     }
 }
+
+// The app the hands-free chat stepped away from becomes the active window again (the panel's own wait, ui/panel/ChatHost.kt).
+private const val HANDS_FREE_ASIDE_MS = 400L

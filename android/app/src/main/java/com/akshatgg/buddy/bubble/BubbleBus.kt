@@ -15,11 +15,23 @@ sealed interface BubbleEvent {
     data class Say(val text: String, val onTap: (() -> Unit)? = null) : BubbleEvent
     data class HideFor(val ms: Long) : BubbleEvent
 
+    /** Hide (or show again) the head and its words for a picture of the screen the agent takes. */
+    data class HideForShot(val hidden: Boolean) : BubbleEvent
+
+    /**
+     * The head and its words take no touches (`true`), or take them again (`false`): while the agent touches the screen, a tap that
+     * goes through the head must not be the head's. Like HideForShot, it has no timer: whoever sets it clears it.
+     */
+    data class Untouchable(val on: Boolean) : BubbleEvent
+
     /** Look at this place on the screen (pixels): where the person types, from LookService. */
     data class LookAt(val x: Float, val y: Float) : BubbleEvent
 
     /** Look back to the front: the box lost the focus, or another window came up. */
     data object LookAway : BubbleEvent
+
+    /** Open the panel (the chat): a tap on the words of a question a phone job asks. */
+    data object OpenChat : BubbleEvent
 
     /** A hands-free answer (or its question) in the speech bubble, held until SpeechDone; null holds what is up. A tap opens that chat. */
     data class Speech(val text: String?) : BubbleEvent
@@ -98,12 +110,24 @@ object BubbleBus {
     fun hideFor(ms: Long) = send(BubbleEvent.HideFor(ms))
 
     /**
+     * Hide the head and its words while a picture of the screen is taken for the agent (`true`), and show them again
+     * after (`false`). Unlike hideFor it has no timer: whoever hides it shows it again. No buddy on screen: nothing to do.
+     */
+    fun hideForShot(hidden: Boolean) = send(BubbleEvent.HideForShot(hidden))
+
+    /** The head and its words stop taking touches while the agent touches the screen (`true`), and take them again after (`false`). */
+    fun untouchable(on: Boolean) = send(BubbleEvent.Untouchable(on))
+
+    /**
      * Look where the person types, at (x, y) on the screen in pixels. It only turns the head: a head hidden for a
      * sheet stays hidden.
      */
     fun lookAt(x: Float, y: Float) = send(BubbleEvent.LookAt(x, y))
 
     fun lookAway() = send(BubbleEvent.LookAway)
+
+    /** The panel opens on the chat (from the buddy's service, which owns the activities it starts). */
+    fun openChat() = send(BubbleEvent.OpenChat)
 
     /** Never waits: a buddy that is slow to take an event must not hold up whoever sent it. */
     fun send(event: BubbleEvent) {

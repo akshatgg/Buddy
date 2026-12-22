@@ -4,6 +4,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import java.io.File
 
 /** When listening ends (src/renderer/panel/voice-timing.js, test/voice-timing.test.js). */
 class SpeechEndTest {
@@ -41,9 +50,9 @@ class SpeechEndTest {
         assertEquals(End.DONE, out[4_500])
     }
 
-    @Test fun aLevelAtTheSpeechLevelIsSpeechAndOneJustUnderIsNot() {
+    @Test fun aLevelAtTheSpeechLevelIsSpeechAndOneUnderTheMinimumBarIsNot() {
         val a = SpeechEnd(); run(a, 100, 300) { SpeechEnd.SPEECH_LEVEL }; assertTrue(a.heardVoice)
-        val b = SpeechEnd(); run(b, 100, 3_000) { SpeechEnd.SPEECH_LEVEL - 0.001f }; assertFalse(b.heardVoice)
+        val b = SpeechEnd(); run(b, 100, 3_000) { SpeechEnd.MIN_LEVEL.toFloat() - 0.001f }; assertFalse(b.heardVoice)
     }
 
     @Test fun tooLittleSoundIsNoiseNotAVoice() {
@@ -111,5 +120,57 @@ class SpeechEndTest {
         assertEquals(End.LISTEN, end.feed(0f, 7_900))
         assertEquals(End.NOTHING, end.feed(0f, 8_000))
         assertFalse(end.heardVoice)
+    }
+
+    // ---- the JavaScript's own traces (early-cases.json: timing) ----
+
+    private val cases = Json.parseToJsonElement(File("src/test/resources/early-cases.json").readText()).jsonObject
+
+    @Test fun theNumbersAreTheJavaScriptsOwn() {
+        val n = cases.getValue("timingNumbers").jsonObject
+        assertEquals(n.getValue("speechLevel").jsonPrimitive.double, SpeechEnd.SPEECH_LEVEL.toDouble(), 1e-6)
+        assertEquals(n.getValue("minLevel").jsonPrimitive.double, SpeechEnd.MIN_LEVEL, 0.0)
+        assertEquals(n.getValue("floorStart").jsonPrimitive.double, SpeechEnd.FLOOR_START, 0.0)
+        assertEquals(n.getValue("floorTimes").jsonPrimitive.double, SpeechEnd.FLOOR_TIMES, 0.0)
+        assertEquals(n.getValue("floorRiseMs").jsonPrimitive.double, SpeechEnd.FLOOR_RISE_MS, 0.0)
+        assertEquals(n.getValue("quietMs").jsonPrimitive.long, SpeechEnd.QUIET_MS)
+        assertEquals(n.getValue("nothingMs").jsonPrimitive.long, SpeechEnd.NOTHING_MS)
+        assertEquals(n.getValue("maxMs").jsonPrimitive.long, SpeechEnd.MAX_MS)
+        assertEquals(n.getValue("minSpeechMs").jsonPrimitive.long, SpeechEnd.MIN_SPEECH_MS)
+    }
+
+    @Test fun everyTraceEndsWhenTheJavaScriptEndsAndHearsWhatItHears() {
+        val runs = cases.getValue("timing").jsonArray.map { it.jsonObject }
+        assertTrue(runs.size >= 15)
+        for (run in runs) {
+            val name = run.getValue("name").jsonPrimitive.content
+            val o = run.getValue("options").jsonObject
+            val end = SpeechEnd(
+                o["quietMs"]?.jsonPrimitive?.long ?: SpeechEnd.QUIET_MS,
+                o["nothingMs"]?.jsonPrimitive?.long ?: SpeechEnd.NOTHING_MS,
+                o["maxMs"]?.jsonPrimitive?.long ?: SpeechEnd.MAX_MS,
+            )
+            for (f in run.getValue("feeds").jsonArray.map { it.jsonObject }) {
+                val level = f.getValue("level").let { if (it is JsonNull) Double.NaN else it.jsonPrimitive.double }
+                val ms = f.getValue("ms").jsonPrimitive.long
+                val got = end.feed(level, ms)
+                val want = when (f.getValue("end").jsonPrimitive.content) { "listen" -> End.LISTEN; "done" -> End.DONE; "nothing" -> End.NOTHING; else -> End.TOO_LONG }
+                assertEquals("$name at $ms", want, got)
+                assertEquals("$name heard at $ms", f.getValue("heardVoice").jsonPrimitive.boolean, end.heardVoice)
+                if (want == End.LISTEN) assertEquals("$name bar at $ms", f.getValue("bar").jsonPrimitive.double, end.bar, 1e-9)
+            }
+        }
+    }
+
+    @Test fun aSoftVoiceInAQuietRoomCountsAndAFanDoesNot() {
+        val soft = SpeechEnd()
+        run(soft, 100, 3_000) { if (it in 501..1_500) 0.03f else 0.002f }
+        assertTrue("0.03 is under the old fixed bar of 0.06, but ten times the room", soft.heardVoice)
+        val fan = SpeechEnd()
+        run(fan, 100, 20_000) { 0.025f }
+        assertFalse("a fan just under the bar is not a voice", fan.heardVoice)
+        assertEquals("its level becomes the room, so the bar rises over it", 0.06, fan.bar, 1e-3)
+        run(fan, 20_100, 21_000) { 0.04f }
+        assertFalse("0.04 was a voice before the fan, and is not now", fan.heardVoice)
     }
 }

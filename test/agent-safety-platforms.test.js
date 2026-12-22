@@ -83,11 +83,34 @@ test('Android pay apps: every tap, toggle, pick, swipe and typed word asks; look
       assert.strictEqual(r.risk, 'ask', `${id} ${action.type}`);
       assert.match(r.question, /It may pay\.$/);
     }
-    for (const action of [{ type: 'scroll', dir: 'down' }, { type: 'look' }, { type: 'back' }, { type: 'home' }, { type: 'wait', ms: 100 }]) assert.strictEqual(risk(action, ctx), 'safe', action.type);
+    // a scroll can drive a "Slide to pay" slider or fall back to a swipe, and focusing a box can press it: they ask too
+    for (const action of [{ type: 'scroll', dir: 'down' }, { type: 'focus', id: 'e1' }]) assert.strictEqual(risk(action, ctx), 'ask', `${id} ${action.type}`);
+    for (const action of [{ type: 'look' }, { type: 'back' }, { type: 'home' }, { type: 'wait', ms: 100 }]) assert.strictEqual(risk(action, ctx), 'safe', action.type);
   }
+  assert.strictEqual(riskOf({ type: 'scroll', dir: 'down' }, phone({ app: { id: 'net.one97.paytm', name: 'Paytm' } })).question, 'Scroll in Paytm? It may pay.');
   assert.strictEqual(riskOf({ type: 'click', id: 'e1' }, phone({ app: { id: 'net.one97.paytm', name: 'Paytm' } })).question, 'Tap in Paytm? It may pay.');
   assert.strictEqual(risk({ type: 'click', id: 'e1' }, phone({ target: { role: 'button', name: 'Play' } })), 'safe', 'another app is not a pay app');
   assert.strictEqual(risk({ type: 'click', id: 'e1' }, { app: { id: 'net.one97.paytm', name: 'Paytm' }, target: { role: 'button', name: 'Play' } }), 'safe', 'the Mac has no pay apps');
+});
+
+test('the common Indian bank and payment apps are pay apps, and Termux and the other Android terminals are terminals', () => {
+  for (const id of ['com.sbi.lotusintouch', 'com.snapwork.hdfc', 'com.csam.icici.bank.imobile', 'com.axis.mobile', 'com.msf.kbank.mobile', 'com.paytmmoney', 'com.dreamplug.androidapp', 'in.org.npci.upiapp', 'com.mobikwik_new', 'in.amazon.mShop.android.shopping']) {
+    assert.ok(rules.PAY_APPS.android.includes(id), id);
+    assert.strictEqual(risk({ type: 'click', id: 'e1' }, phone({ app: { id, name: 'Bank' }, target: { role: 'button', name: 'Open' } })), 'ask', id);
+  }
+  for (const id of ['com.termux', 'jackpal.androidterm', 'org.connectbot']) {
+    assert.strictEqual(risk({ type: 'type', text: 'pip install requests' }, phone({ app: { id, name: 'Shell' } })), 'ask', id);
+    assert.strictEqual(risk({ type: 'type', text: 'sudo rm -rf /' }, phone({ app: { id, name: 'Shell' } })), 'never', id);
+  }
+});
+
+test('a phone touch with no app read is never allowed: nothing says what it would hit', () => {
+  for (const app of [undefined, null, { name: '', id: '' }]) {
+    for (const action of [{ type: 'click_at', x: 1, y: 2 }, { type: 'swipe', from: { x: 1, y: 2 }, to: { x: 3, y: 4 } }, { type: 'drag', from: { x: 1, y: 2 }, to: { x: 3, y: 4 } }]) {
+      assert.strictEqual(risk(action, { platform: 'android', app }), 'never', action.type);
+    }
+  }
+  assert.strictEqual(risk({ type: 'click_at', x: 1, y: 2 }, { app: undefined }), 'safe', 'the Mac has its own rules');
 });
 
 test('the phone actions: long_press is judged like click, swipe like drag, the global ones are safe', () => {

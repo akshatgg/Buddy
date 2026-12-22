@@ -10,8 +10,16 @@ sealed interface WakeEvent {
     class Woke(val phrase: ShortArray? = null) : WakeEvent
     /** Test it only: a wake that did not pass the voice check. */
     data object NotYou : WakeEvent
-    /** What was said after the wake, as a WAV; null when nothing was. */
-    class Request(val wav: ByteArray?) : WakeEvent
+    /**
+     * What was said after the wake: its words when they were written down early while the person paused (then there is no
+     * recording: nothing more is sent), else a WAV of it for the server to write down; both null when nothing was said.
+     */
+    class Request(val wav: ByteArray?, val words: String? = null) : WakeEvent
+    /**
+     * Conversation mode: a voice with no wake phrase in the quiet after an answer (HearingListener only), recorded and handed over
+     * as a Request is. The words (or the recording) are heard without Buddy's name, so they may be talk that is not for Buddy.
+     */
+    class FollowUp(val wav: ByteArray?, val words: String? = null, val short: Boolean = false) : WakeEvent
 }
 
 /**
@@ -36,6 +44,14 @@ class WakeListener(
     // only then is the microphone started again for the request, so Buddy's own voice is never in it.
     private val canAsk: () -> Boolean = { false },
     private val ask: suspend () -> Unit = {},
+    // Early writing down (VoiceEarly): once the person pauses, what was said so far goes to be written down (`early`, which
+    // throws when it fails); when only quiet follows, those words are the request and no recording is sent. Never before the
+    // wake, and only while `mayEarly()` (Buddy is on, and not busy answering): a request that would be dropped is not sent
+    // early either. Null: no early writing down.
+    private val early: (suspend (ByteArray) -> String)? = null,
+    private val mayEarly: () -> Boolean = { true },
+    private val duck: Ducking = Ducking.NONE, // other sound is lowered while the request is listened to, and always put back
+    private val checkOn: kotlin.coroutines.CoroutineContext = kotlinx.coroutines.Dispatchers.Default, // where the voice check runs
 ) {
     private companion object {
         const val CHUNK = 1_600 // 100 ms
@@ -44,6 +60,8 @@ class WakeListener(
         const val PAUSED_MS = 1_000L
         const val AFTER_YES_MS = 250L // quiet after "Yes?", so its tail is not heard
     }
+
+    private val taker = RequestTaker(early, mayEarly, duck)
 
     /** Listens until cancelled: each wake gives Woke, then (unless testOnly) Request with the WAV of what followed. */
     suspend fun run(on: suspend (WakeEvent) -> Unit) {
@@ -82,7 +100,9 @@ class WakeListener(
 
                 // The phrase's own audio, cut out of what is kept (spotter times count from where the recognizer began).
                 val phrase = MyVoiceRules.phraseSpan(wake.startSec, wake.endSec)?.let { kept.range(spotterStart + it.from, spotterStart + it.to) }
-                if (check != null && !check.invoke(phrase)) {
+                // The check takes up to 3 s: the microphone goes on being read meanwhile (kept, for a request said in the same breath).
+                val allowed = check == null || readWhile(live, chunk, { n -> total += n; kept.add(chunk, n) }, checkOn) { check.invoke(phrase) }
+                if (!allowed) {
                     if (testOnly) on(WakeEvent.NotYou)
                     runCatching { spotter?.close() }
                     spotter = spotters.make(grammar); spotterStart = total
@@ -99,44 +119,23 @@ class WakeListener(
                     ask()
                     delay(AFTER_YES_MS)
                     val m = mic()
-                    val wav = try {
-                        if (m.start()) takeRequest(m, chunk, PcmKeeper(KEEP_SAMPLES), 0L, 0L).first else null
+                    val taken = try {
+                        if (m.start()) taker.take(m, chunk, PcmKeeper(KEEP_SAMPLES), 0L, 0L) else null
                     } finally {
                         runCatching { m.stop() }
                     }
                     currentCoroutineContext().ensureActive() // switched off while listening: nothing is handed over
-                    on(WakeEvent.Request(wav))
+                    on(WakeEvent.Request(taken?.wav, taken?.words))
                     continue
                 }
                 val from = (spotterStart + (wake.endSec * Wav.RATE).toLong()).coerceIn(maxOf(0L, total - KEEP_SAMPLES), total)
-                val wav = takeRequest(live, chunk, kept, from, total).let { (w, t) -> total = t; w }
+                val taken = taker.take(live, chunk, kept, from, total)
+                total = taken.total
                 release()
-                on(WakeEvent.Request(wav))
+                on(WakeEvent.Request(taken.wav, taken.words))
             }
         } finally {
             release()
         }
-    }
-
-    /** The request from `from` on: what is kept is judged first, then the microphone, until quiet. */
-    private suspend fun takeRequest(mic: PcmSource, chunk: ShortArray, kept: PcmKeeper, from: Long, now: Long): Pair<ByteArray?, Long> {
-        var total = now
-        val end = SpeechEnd(VoiceWords.REQUEST_QUIET_MS, VoiceWords.REQUEST_NOTHING_MS, VoiceWords.REQUEST_MAX_MS)
-        var state = End.LISTEN
-        val old = kept.from(from)
-        var i = 0
-        while (i < old.size && state == End.LISTEN) {
-            val len = minOf(CHUNK, old.size - i)
-            state = end.feed(levelOf(old.copyOfRange(i, i + len), len), (i + len) / 16L)
-            i += len
-        }
-        while (state == End.LISTEN && currentCoroutineContext().isActive) {
-            val n = mic.read(chunk)
-            if (n <= 0) break
-            total += n
-            kept.add(chunk, n)
-            state = end.feed(levelOf(chunk, n), (total - from) / 16)
-        }
-        return (if (end.heardVoice) Wav.of(kept.from(from)) else null) to total
     }
 }

@@ -56,6 +56,73 @@ class WakeListenerTest {
         assertEquals(44 + 32 * 1_600 * 2, wav!!.size)
     }
 
+    // --- early writing down of the request (VoiceEarly) ---
+
+    private fun earlyListener(mic: FakeMic, spotters: Made, early: suspend (ByteArray) -> String, mayEarly: () -> Boolean = { true }) =
+        WakeListener({ mic }, spotters, RAHUL, early = early, mayEarly = mayEarly)
+
+    @Test fun aPauseInTheRequestWritesItDownEarlyAndItsWordsReplaceTheRecording() = runTest {
+        val mic = FakeMic(voice(21) + voice(15) + quiet(15))
+        val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to hey("hey" to 1.0f, "rahul" to 1.6f)), "")))
+        val sent = ArrayList<Int>()
+        val events = ArrayList<WakeEvent>()
+        val job = collect(earlyListener(mic, spotters, { sent.add(it.size); "call mom" }), events)
+        runCurrent()
+        job.cancel()
+        val request = events[1] as WakeEvent.Request
+        assertEquals("call mom", request.words)
+        assertNull("nothing more is sent", request.wav)
+        // from 1.6 s: 16 chunks of voice, then 400 ms of quiet starts it
+        assertEquals(1, sent.size)
+        assertTrue("only the request, never the wake phrase before it", sent.single() < 44 + (21 + 15 + 4) * 1_600 * 2)
+    }
+
+    @Test fun nothingIsWrittenDownEarlyBeforeTheWake() = runTest {
+        val mic = FakeMic(voice(21) + quiet(30)) // a voice that is not the wake phrase
+        val sent = ArrayList<Int>()
+        val events = ArrayList<WakeEvent>()
+        val job = collect(earlyListener(mic, Made(mutableListOf(FakeSpotter(emptyMap(), ""))), { sent.add(it.size); "x" }), events)
+        runCurrent()
+        job.cancel()
+        assertEquals(emptyList<Int>(), sent)
+        assertEquals(emptyList<WakeEvent>(), events)
+    }
+
+    @Test fun noEarlyWritingDownWhileItMayNotOrWhenTheWakeFailedTheVoiceCheck() = runTest {
+        val spotters = { Made(mutableListOf(FakeSpotter(mapOf(20 to hey("hey" to 1.0f, "rahul" to 1.6f)), ""))) }
+        val sent = ArrayList<Int>()
+        val events = ArrayList<WakeEvent>()
+        val job = collect(earlyListener(FakeMic(voice(21) + voice(15) + quiet(15)), spotters(), { sent.add(it.size); "x" }, mayEarly = { false }), events)
+        runCurrent()
+        job.cancel()
+        assertEquals(emptyList<Int>(), sent)
+        val request = events[1] as WakeEvent.Request
+        assertNull(request.words)
+        assertNotNull("the whole recording as before", request.wav)
+        val denied = ArrayList<WakeEvent>()
+        val job2 = collect(WakeListener({ FakeMic(voice(21) + voice(15) + quiet(15)) }, spotters(), RAHUL, check = { false }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined, early = { sent.add(it.size); "x" }), denied)
+        runCurrent()
+        job2.cancel()
+        assertEquals("not the owner: silence, nothing leaves the phone", emptyList<Int>(), sent)
+    }
+
+    @Test fun anEarlyRunThatFailedOrWasDroppedSendsTheWholeRecording() = runTest {
+        val spotters = { Made(mutableListOf(FakeSpotter(mapOf(20 to hey("hey" to 1.0f, "rahul" to 1.6f)), ""))) }
+        val failed = ArrayList<WakeEvent>()
+        val job = collect(earlyListener(FakeMic(voice(21) + voice(15) + quiet(15)), spotters(), { throw IllegalStateException("net") }), failed)
+        runCurrent()
+        job.cancel()
+        val a = failed[1] as WakeEvent.Request
+        assertNull(a.words); assertNotNull(a.wav)
+        // they talked again after the pause: the early words are dropped
+        val again = ArrayList<WakeEvent>()
+        val job2 = collect(earlyListener(FakeMic(voice(21) + voice(15) + quiet(5) + voice(5) + quiet(15)), spotters(), { "first half" }), again)
+        runCurrent()
+        job2.cancel()
+        val b = again[1] as WakeEvent.Request
+        assertNull(b.words); assertNotNull(b.wav)
+    }
+
     @Test fun aRequestInTheSameBreathIsTakenFromWhatWasKept() = runTest {
         // the final comes at chunk 40; the voice after 1.6 s is already kept, and 1.2 s of quiet too
         val mic = FakeMic(voice(41 - 12) + quiet(12) )
@@ -69,10 +136,14 @@ class WakeListenerTest {
     }
 
     @Test fun aPhraseInTheMiddleOrNotSureEnoughDoesNotWake() = runTest {
-        val mic = FakeMic(voice(10))
+        // A real word before the phrase, three [unk], a long [unk] (all more than a breath), and a phrase not sure enough.
+        fun word(w: String, start: Float, end: Float, conf: Float = 0.9f) = """{"word":"$w","conf":$conf,"start":$start,"end":$end}"""
+        fun said(vararg parts: String) = """{"text":"x","result":[${parts.joinToString(",")}]}"""
+        val mic = FakeMic(voice(12))
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(
-            2 to hey("[unk]" to 0.5f, "hey" to 1.0f, "rahul" to 1.5f),
-            5 to hey("[unk]" to 0.5f, "buddy" to 1.0f),
+            2 to said(word("call", 0.2f, 0.5f), word("hey", 0.6f, 1.0f), word("rahul", 1.0f, 1.5f)),
+            4 to said(word("[unk]", 0f, 0.1f), word("[unk]", 0.1f, 0.2f), word("[unk]", 0.2f, 0.3f), word("hey", 0.4f, 0.8f), word("buddy", 0.8f, 1.2f)),
+            6 to said(word("[unk]", 0f, 0.9f), word("hey", 0.9f, 1.2f), word("buddy", 1.2f, 1.5f)),
             8 to hey("hey" to 1.0f, "rahul" to 1.5f, conf = 0.3f),
         ), "")))
         val events = ArrayList<WakeEvent>()
@@ -80,6 +151,17 @@ class WakeListenerTest {
         runCurrent()
         job.cancel()
         assertTrue(events.isEmpty())
+    }
+
+    @Test fun aBreathBeforeThePhraseIsLetBy() = runTest {
+        // One short [unk] (0.3 s) before "hey buddy": the shared rule lets up to two, 0.6 s in all (VoiceWordsTest has the rest).
+        val mic = FakeMic(voice(21) + quiet(20))
+        val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to hey("[unk]" to 0.5f, "hey" to 1.0f, "buddy" to 1.5f)), "")))
+        val events = ArrayList<WakeEvent>()
+        val job = collect(WakeListener({ mic }, spotters, RAHUL), events)
+        runCurrent()
+        job.cancel()
+        assertTrue(events[0] is WakeEvent.Woke)
     }
 
     @Test fun nothingAfterTheWakeIsARequestWithNoRecording() = runTest {
@@ -196,7 +278,7 @@ class WakeListenerTest {
         val mic = FakeMic(voice(21) + voice(15) + quiet(15))
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to said), ""), FakeSpotter(emptyMap(), "")))
         val events = ArrayList<WakeEvent>()
-        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { false }), events)
+        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { false }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined), events)
         runCurrent()
         job.cancel()
         assertTrue(events.isEmpty())
@@ -209,7 +291,7 @@ class WakeListenerTest {
         val mic = FakeMic(ramp(21) + voice(15) + quiet(15))
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to hey("hey" to 1.0f, "rahul" to 1.6f)), "")))
         val events = ArrayList<WakeEvent>()
-        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { true }), events)
+        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { true }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined), events)
         runCurrent()
         job.cancel()
         assertEquals(2, events.size)
@@ -226,7 +308,7 @@ class WakeListenerTest {
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to hey("hey" to 1.0f, "rahul" to 1.6f)), "")))
         val events = ArrayList<WakeEvent>()
         var seen: ShortArray? = null
-        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { seen = it; true }), events)
+        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { seen = it; true }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined), events)
         runCurrent()
         job.cancel()
         assertArrayEquals((events[0] as WakeEvent.Woke).phrase, seen)
@@ -238,7 +320,7 @@ class WakeListenerTest {
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to hey("hey" to 1.5f, "rahul" to 1.5f)), "")))
         var calls = 0
         var seen: ShortArray? = ShortArray(1)
-        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { calls++; seen = it; false }), ArrayList())
+        val job = collect(WakeListener({ mic }, spotters, RAHUL, check = { calls++; seen = it; false }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined), ArrayList())
         runCurrent()
         job.cancel()
         assertEquals(1, calls)
@@ -249,7 +331,7 @@ class WakeListenerTest {
         val mic = FakeMic(voice(21) + quiet(5))
         val spotters = Made(mutableListOf(FakeSpotter(mapOf(20 to hey("hey" to 1.0f, "rahul" to 1.6f)), "")))
         val events = ArrayList<WakeEvent>()
-        val job = collect(WakeListener({ mic }, spotters, RAHUL, testOnly = true, check = { false }), events)
+        val job = collect(WakeListener({ mic }, spotters, RAHUL, testOnly = true, check = { false }, checkOn = kotlinx.coroutines.Dispatchers.Unconfined), events)
         runCurrent()
         job.cancel()
         assertEquals(listOf(WakeEvent.NotYou), events)
@@ -279,7 +361,7 @@ class WakeListenerTest {
                 (if (a.mics.isEmpty()) FakeMic(voice(21)) else FakeMic(second)).also { a.mics.add(it) }
             },
             spotters = Made(mutableListOf(FakeSpotter(mapOf(2 to said), ""), FakeSpotter(emptyMap(), ""))),
-            phrases = RAHUL, testOnly = testOnly, check = check,
+            phrases = RAHUL, testOnly = testOnly, check = check, checkOn = kotlinx.coroutines.Dispatchers.Unconfined,
             canAsk = { canAsk }, ask = { a.log += "yes (mic0 stopped=${a.mics[0].stopped})" },
         )
 

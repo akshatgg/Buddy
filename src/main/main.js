@@ -6,6 +6,8 @@
  * in place of the parts that touch the system.
  */
 
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { execFile, execFileSync, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
@@ -54,6 +56,7 @@ const { installAppMenu } = require('./app-menu');
 const { createActions } = require('./actions');
 const { createQuick } = require('./quick');
 const { createMail } = require('./mail');
+const { createInstinct } = require('./instinct');
 const { createApps, appDirs, ownBundle, createSpotlight } = require('./apps');
 const { createMacHands } = require('./agent/mac-hands');
 const { createWindowsHands } = require('./agent/windows-hands');
@@ -450,6 +453,25 @@ async function start(options = {}) {
     // The helper's points are the whole desktop's pixels; Windows' pointer comes in scaled ones (Electron's DIP).
     pointer: () => (onPc ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : screen.getCursorScreenPoint()),
   });
+  // "Ask Instinct" (Mac): sends through Messages and reads Instinct's answers from its database, which needs Full Disk
+  // Access. Made lazily: nothing is opened until the person asks Instinct something. A test passes its own (or null).
+  const messagesFolder = path.join(os.homedir(), 'Library', 'Messages');
+  const instinct = options.instinct !== undefined ? options.instinct : process.platform === 'darwin' ? createInstinct({
+    openDb: () => new (require('node:sqlite').DatabaseSync)(path.join(messagesFolder, 'chat.db'), { readOnly: true }),
+    // A first send waits on macOS's "Buddy wants to control Messages" question: a minute to answer it.
+    osascript: (args) => runOsascript('osascript', args, { timeout: 60_000 }),
+    watchFolder: (dir, fn) => {
+      const w = fs.watch(dir, (_event, name) => fn(name));
+      w.on('error', () => {});
+      return () => w.close();
+    },
+    folder: messagesFolder,
+    store,
+    openUrl: (u) => shell.openExternal(u),
+    warmVoice: () => natural?.warm(),
+    onWorking: (working) => buddy.instinct(working), // Instinct's logo turns beside Buddy while it works
+  }) : null;
+  quit.onQuit(() => instinct?.stop());
   const actions = createActions({
     helper,
     ai,
@@ -480,6 +502,9 @@ async function start(options = {}) {
     apps: macApps || windowsApps,
     quick,
     mail,
+    instinct, // "ask Instinct …" (Mac)
+    instinctMode: () => store.get('instinctMode') === true, // Instinct mode: what is typed or said goes to Instinct
+    setInstinctMode: (on) => store.set({ instinctMode: on }),
     agent: agentRunner,
     eyes: hands, // "what is this?" sees the whole screen and reads its text
   });
@@ -570,6 +595,7 @@ async function start(options = {}) {
         // Through actions, as closing the panel does: the chat ends, and an answer still on its way does nothing.
         actions.dismiss().catch((err) => console.error('[buddy] could not close the panel', err));
         watch.stop(); // the buddy goes idle if Claude Code had moved it
+        instinct?.stop(); // nothing is read from Messages while Buddy is off
         share.stop();
         tagWatch.stop();
         wake?.refresh(); // Buddy is off: the ear lets go
@@ -653,6 +679,8 @@ async function start(options = {}) {
   const settingsIpc = registerSettingsIpc({
     ipcMain, windows, store, secrets, ai, characters, helper, buddy, power, shortcut, keyWatch, holdToTalk, tagWatch, wake, myVoice, talkBack, natural,
     account, cloud, memory, memorySync, microphone, canSignIn: Boolean(cloudConfig),
+    instinct, // Settings → Instinct (Mac): status, Allow, and Instinct mode
+    onInstinctMode: () => actions.refresh(), // an open panel follows Instinct mode as Settings changed it
     home: buddy, // Settings → Buddy → Where Buddy lives: whether there is a notch, and moving Buddy when it changes
     find, // Claude Code on this computer: the fifth AI choice, with no key
     version: VERSION,

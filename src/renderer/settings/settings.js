@@ -1,8 +1,8 @@
 'use strict';
-/* global mountAiForm, renderBuddyGrid, ShortcutKeys, updateView */
+/* global mountAiForm, renderBuddyGrid, ShortcutKeys, updateView, instinctView */
 
 const $ = (id) => document.getElementById(id);
-const SECTIONS = ['buddy', 'shortcut', 'ai', 'claude', 'memory', 'permissions', 'general'];
+const SECTIONS = ['buddy', 'shortcut', 'ai', 'claude', 'instinct', 'memory', 'permissions', 'general'];
 // Windows asks for no permissions (its Permissions section has only "Use my PC for me"), and writes its shortcuts with Ctrl, Alt and Shift (shortcut-keys.js).
 const onWindows = () => snap?.platform === 'win32';
 const shortcutKeys = () => ShortcutKeys.forPlatform(snap?.platform);
@@ -96,6 +96,72 @@ $('claude-get').addEventListener('click', async (e) => {
     $('claude-status').className = 'error';
   }
 });
+
+// ---- Instinct (Mac) ----
+
+const INSTINCT_URL = 'https://instinct.com/';
+let asking = false; // the Allow click waits on macOS's question (up to a minute): the button says so
+let lastSending = 'unknown'; // the answer about sending the page last showed: Check again asks macOS again only after 'denied'
+let sendProblem = null; // what the last Allow found when it did not work: 'no_answer' (Messages did not answer), else null
+
+/** Settings → Instinct: the three steps and where each stands (instinct-view.js), asked of main when the section shows and after each button. */
+async function renderInstinct(status) {
+  if (onWindows()) return;
+  const r = status ?? await window.buddy.instinctStatus();
+  if (!r.ok) {
+    showStatus('instinct-status', r.error.message, 'error');
+    return;
+  }
+  lastSending = r.sending;
+  const view = instinctView({ ...r, problem: sendProblem });
+  if (!view.available) {
+    showStatus('instinct-status', "Instinct isn't available on this computer.", 'muted');
+    return;
+  }
+  for (const row of view.rows) {
+    $(`instinct-${row.key}`).textContent = row.badge;
+    $(`instinct-${row.key}`).className = `badge ${row.ok ? 'good' : 'off'}`;
+    $(`instinct-${row.key}-line`).textContent = row.line;
+    const button = $(`instinct-${row.key}-btn`);
+    button.hidden = !row.button;
+    button.dataset.action = row.button?.action ?? '';
+    if (row.button && !(row.key === 'sending' && asking)) button.textContent = row.button.label;
+  }
+  showStatus('instinct-status', view.ready ? 'Instinct is connected.' : '', view.ready ? 'good' : 'muted');
+}
+
+/** A button of a row: open Instinct's site, ask macOS for Messages (Allow), or open Full Disk Access; then look again. */
+async function instinctAction(action, opts) {
+  let r = null;
+  if (action === 'open-site') r = await window.buddy.openUrl(INSTINCT_URL);
+  else if (action === 'open-disk') r = await window.buddy.openInstinctPrivacy('instinct_disk');
+  else if (action === 'allow') {
+    if (asking) return;
+    asking = true;
+    $('instinct-sending-btn').disabled = true;
+    $('instinct-sending-btn').textContent = 'Asking…';
+    try {
+      r = await window.buddy.allowInstinct(opts);
+    } finally {
+      asking = false;
+      $('instinct-sending-btn').disabled = false;
+    }
+    sendProblem = r.ok ? r.problem ?? null : null; // the row says what to do: turn Buddy on under Automation, or check Messages is signed in
+    await renderInstinct(r.ok ? r : undefined);
+    if (!r.ok) showStatus('instinct-status', r.error.message, 'error');
+    return;
+  }
+  await renderInstinct();
+  if (r && !r.ok) showStatus('instinct-status', r.error.message, 'error');
+}
+for (const key of ['chat', 'sending', 'reading']) {
+  $(`instinct-${key}-btn`).addEventListener('click', () => instinctAction($(`instinct-${key}-btn`).dataset.action));
+}
+$('instinct-check').addEventListener('click', () => {
+  if (instinctView.checkAgainAllows(lastSending)) instinctAction('allow', { recheck: true }); // System Settings stays closed here; the person may have turned Buddy on under Automation: macOS cannot ask again, so Allow finds out
+  else renderInstinct();
+});
+$('instinct-on').addEventListener('change', () => save({ instinctMode: $('instinct-on').checked }, 'instinct-mode-status'));
 
 // ---- Claude Code's projects ----
 
@@ -228,7 +294,8 @@ $('claude-share-switch').addEventListener('change', async () => {
 
 function showSection(name) {
   if (loadFailed) return; // there is no section to show
-  const section = SECTIONS.includes(name) ? name : 'buddy';
+  let section = SECTIONS.includes(name) ? name : 'buddy';
+  if (section === 'instinct' && onWindows()) section = 'buddy'; // Instinct is the Mac's
   if (recording && section !== 'shortcut') stopRecording();
   if (section !== 'memory') closeForgetAll(); // "Forget all N things?" is not left waiting in a section out of sight
   for (const s of SECTIONS) {
@@ -239,6 +306,7 @@ function showSection(name) {
     else item.removeAttribute('aria-current');
   }
   if (section === 'general') renderVoice(); // not waited for: the list fills in when it arrives
+  if (section === 'instinct') renderInstinct();
 }
 
 const navItems = [...document.querySelectorAll('.nav-item')];
@@ -374,6 +442,8 @@ function render({ fields = true } = {}) {
   $('update-auto').checked = snap.settings.checkForUpdates !== false;
   $('listen-on-open').checked = snap.settings.listenOnOpen !== false;
   $('agent-on').checked = snap.settings.agentOn !== false;
+  $('instinct-on').checked = snap.settings.instinctMode === true;
+  $('nav-instinct').hidden = onWindows(); // Instinct is the Mac's: its sidebar item starts hidden in the page
   // Use my PC for me: the same switch on Windows, which has nothing else to allow, so its Permissions section is just this row.
   const device = onWindows() ? 'PC' : 'Mac';
   $('agent-title').textContent = `Use my ${device} for me`;
@@ -945,6 +1015,7 @@ window.buddy.onUpdates((state) => renderUpdates(state));
 window.addEventListener('focus', async () => {
   cancelBlurEnd();
   renderPermissions();
+  if (!$('section-instinct').hidden) renderInstinct(); // System Settings may have changed what Buddy is allowed
   if (signingIn || !snap?.ok) return;
   const fresh = await window.buddy.get();
   if (signingIn || !fresh.ok) return;

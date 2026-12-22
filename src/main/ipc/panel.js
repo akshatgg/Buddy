@@ -73,6 +73,8 @@ function registerPanelIpc({
   handle('panel:send', (message, options) => actions.send(typeof message === 'string' ? message : '', { spoken: options?.spoken === true }));
   handle('panel:act', (id, button) => actions.act(id, button));
   handle('panel:drop-selection', () => actions.dropSelection());
+  // Instinct mode (the panel's "Instinct" button): what is typed goes to Instinct, except quick things. Only true turns it on.
+  handle('panel:instinct-mode', (on) => actions.instinctMode(on === true));
 
   // Claude mode: the sessions running now, one of them shown (its changes follow on 'panel:claude-state'), and what the
   // person sends typed into its terminal. Closing it, or the panel, stops the reading.

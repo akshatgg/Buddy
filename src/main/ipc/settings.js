@@ -18,7 +18,7 @@ const { rankVoices, bestVoice, voiceLabel, shortName } = require('../voices');
 const { TTS_VOICES, isTtsVoice, ttsVoice } = require('../../../shared/tts-model');
 const { PROVIDER_ID: CLAUDE_ID, MODELS: CLAUDE_MODELS, MODEL_LABELS, GET_URL } = require('../claude/find');
 
-const SETTABLE = ['buddyId', 'buddyName', 'size', 'shortcut', 'provider', 'models', 'listenOnOpen', 'tagOn', 'agentOn', 'fastBrain', 'lowerSoundOn', 'wakeOn', 'wakeFollowOn', 'home', 'notchLook', 'voiceName', 'naturalVoiceOn', 'naturalVoice', 'holdToTalkOn', 'holdKey'];
+const SETTABLE = ['buddyId', 'buddyName', 'size', 'shortcut', 'provider', 'models', 'listenOnOpen', 'tagOn', 'agentOn', 'fastBrain', 'lowerSoundOn', 'wakeOn', 'wakeFollowOn', 'home', 'notchLook', 'voiceName', 'naturalVoiceOn', 'naturalVoice', 'holdToTalkOn', 'holdKey', 'instinctMode'];
 // How the keys hold to talk can use are named to the person (the Mac's key caps; Windows' are in the Settings page).
 const HOLD_KEY_NAMES = { RightOption: 'Right ⌥', RightCommand: 'Right ⌘', RightControl: 'Right ⌃', Fn: 'fn' };
 const HOMES = ['notch', 'floating']; // where Buddy lives (src/main/home.js)
@@ -29,6 +29,9 @@ const PERMISSION_PANES = {
   screenRecording: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
   microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
 };
+// Settings → Instinct: the page where a person gets Instinct, and the two System Settings panes its rows send to.
+const INSTINCT_URL = 'https://instinct.com/';
+const INSTINCT_PANES = ['instinct_automation', 'instinct_disk'];
 // An API key is printable ASCII with no spaces. Smart quotes, a zero-width space or a second
 // line that came along with the paste make the request fail, and that failure looks just
 // like having no internet.
@@ -95,6 +98,10 @@ function registerSettingsIpc({
   talkBack = null,
   // Buddy's natural voice (natural-voice.js): its switch's words, the model download, the worker; null where there is none.
   natural = null,
+  // "Ask Instinct" (instinct.js) for Settings → Instinct: null where there is none (Windows). `onInstinctMode` tells the open panel
+  // that Instinct mode was changed here.
+  instinct = null,
+  onInstinctMode = () => {},
 }) {
   let wakeTesting = false; // "Test it" is listening now
   // The model download's progress, its end or failure (which also turns the switch off): the open Settings follows live.
@@ -246,6 +253,9 @@ function registerSettingsIpc({
     if (Object.hasOwn(changes, 'lowerSoundOn') && typeof changes.lowerSoundOn !== 'boolean') {
       throw new BuddyError('bad_request', 'Lower other sound must be on or off.');
     }
+    if (Object.hasOwn(changes, 'instinctMode') && typeof changes.instinctMode !== 'boolean') {
+      throw new BuddyError('bad_request', 'Instinct mode must be on or off.');
+    }
     if (Object.hasOwn(changes, 'fastBrain') && !['auto', 'off'].includes(changes.fastBrain)) {
       throw new BuddyError('bad_request', 'Fast answers must be on or off.');
     }
@@ -317,6 +327,7 @@ function registerSettingsIpc({
       } else natural?.sleep(); // off: the worker (about 400 MB) goes; the model stays, so that switching back on is at once
     }
     if (changes.naturalVoice && changes.naturalVoice !== before.naturalVoice) natural?.fill?.(); // the lines Buddy always says, in the new voice
+    if (Object.hasOwn(changes, 'instinctMode')) onInstinctMode(); // an open panel shows the mode (and its box) as it is now
     tagWatch?.refresh(); // "Fix where I type" turned on or off, or the buddy renamed: the tag's names follow
     if (changes.size && changes.size !== before.size) buddy.resize();
     if (changes.buddyId && changes.buddyId !== before.buddyId) buddy.reloadModel();
@@ -466,8 +477,8 @@ function registerSettingsIpc({
   });
 
   handle('settings:open-url', async (url) => {
-    // Only the providers' own "get a key" pages may be opened from here.
-    if (!PROVIDER_IDS.some((id) => PROVIDERS[id].keyUrl === url)) throw new BuddyError('not_allowed', 'Not allowed.');
+    // Only the providers' own "get a key" pages, and Instinct's own page, may be opened from here.
+    if (url !== INSTINCT_URL && !PROVIDER_IDS.some((id) => PROVIDERS[id].keyUrl === url)) throw new BuddyError('not_allowed', 'Not allowed.');
     await openExternal(url);
   });
 
@@ -544,6 +555,33 @@ function registerSettingsIpc({
 
   handleSettings('shortcut:resume', () => {
     resumeShortcut();
+    return {};
+  });
+
+  // Settings → Instinct: whether Instinct is connected (Messages can be read, its chat is there, Buddy may control Messages),
+  // the Allow click (which makes macOS ask once, and sends nothing), and the System Settings panes. Every answer has the status.
+  const instinctStatus = async () => ({ available: true, ...(await instinct.status()) });
+
+  handleSettings('instinct:status', async () => (instinct ? instinctStatus() : { available: false }));
+
+  // `{ recheck: true }` is Check again: it asks macOS again, but never opens System Settings (only the Allow button does).
+  handleSettings('instinct:allow-sending', async (opts) => {
+    if (!instinct) return { available: false };
+    const recheck = isPlainObject(opts) && opts.recheck === true;
+    const { problem } = await instinct.allowSending();
+    if (problem === 'denied' && !recheck) { // macOS said no: its Automation list is where to switch Buddy on (anything else is not about Automation)
+      try {
+        await instinct.openPrivacy('instinct_automation');
+      } catch (err) {
+        console.warn('[buddy] could not open System Settings:', err.code || err.name);
+      }
+    }
+    return { ...(await instinctStatus()), problem }; // the page says why when Messages did not answer ('no_answer')
+  });
+
+  handleSettings('instinct:open-privacy', async (code) => {
+    if (!INSTINCT_PANES.includes(code)) throw new BuddyError('bad_request', 'Unknown permission.');
+    await instinct?.openPrivacy(code);
     return {};
   });
 

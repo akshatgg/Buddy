@@ -29,6 +29,7 @@ function createBuddyWindow({ store, screen, animate = true, onGiveUp = () => {},
   let paused = false; // what a freshly loaded page is told
   let panelOpen = false; // whether the panel is open, which a freshly loaded page is told too
   let micOn = false; // whether the microphone is on, which it is told too
+  let instinct = false; // Instinct is at work: its logo circles the head, which a freshly loaded page is told too
   let claude = null; // Claude Code at work or needing the person ({ kind }), which a freshly loaded page is told too
   let clawdLook = 'head'; // where Clawd walks with the buddy (the admin's choice), which every page that loads is told
   let crashes = []; // when the page crashed, within the last CRASH_WINDOW_MS
@@ -104,6 +105,7 @@ function createBuddyWindow({ store, screen, animate = true, onGiveUp = () => {},
     if (micOn) send('buddy:mic-on', true); // and with the microphone off
     if (clawdLook !== 'head') send('buddy:clawd-look', clawdLook); // and with Clawd on the head
     if (claude) send('buddy:claude', claude); // and with no Clawd
+    if (instinct) send('buddy:instinct', true); // and with no Instinct logo
     if (pendingMood !== null) {
       send('buddy:mood', pendingMood);
       pendingMood = null;
@@ -257,6 +259,11 @@ function createBuddyWindow({ store, screen, animate = true, onGiveUp = () => {},
       const kind = value && typeof value === 'object' && CLAUDE_KINDS.includes(value.kind) ? value.kind : null;
       claude = kind === 'working' || kind === 'needsYou' ? { kind } : null;
       send('buddy:claude', kind ? { kind } : null);
+    },
+    /** Instinct at work (true) or not: its logo circles the buddy's head. Kept for a page that loads meanwhile. */
+    instinct(working) {
+      instinct = working === true;
+      send('buddy:instinct', instinct);
     },
     /** Where Clawd walks with the buddy: 'face' (its face screen) or anything else, 'head' (on top of its head). */
     clawdLook(name) {

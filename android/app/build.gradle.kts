@@ -96,7 +96,12 @@ android {
         ignoreAssetsPatterns += listOf("!.svn", "!.git", "!.ds_store", "!*.scc", ".*", "<dir>_*", "!CVS", "!thumbs.db", "!picasa.ini", "!*~")
         ignoreAssetsPatterns += listOf("!<dir>previews", "!buddies.json")
     }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        // The same 1 MB thread stack as the Linux machine that builds releases (a Mac's default is 2 MB), so a test that
+        // needs more fails here too, not only there.
+        unitTests.all { it.jvmArgs("-Xss1m") }
+    }
     // Minify is off. If it is ever turned on, it needs: -keep class com.k2fsa.sherpa.onnx.** { *; }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }

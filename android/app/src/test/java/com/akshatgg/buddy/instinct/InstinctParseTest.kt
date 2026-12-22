@@ -20,6 +20,19 @@ class InstinctParseTest {
     private fun JsonObject.textOrNull(): String? = getValue("text").let { if (it is JsonNull) null else it.jsonPrimitive.content }
     private fun JsonObject.names(): List<String> = getValue("names").jsonArray.map { it.jsonPrimitive.content }
 
+    /**
+     * The JVM's regex engine recurses once for each repeat of a group, so the 2000-character rows need more than a 1 MB
+     * thread stack (parse answers null when it runs out). On a phone java.util.regex is ICU, which keeps its backtracking
+     * on the heap, so the rows run here on a thread with room, as they would there.
+     */
+    private fun <T> roomy(block: () -> T): T {
+        var out: Result<T>? = null
+        val t = Thread(null, { out = runCatching(block) }, "roomy", 64L shl 20)
+        t.start()
+        t.join()
+        return out!!.getOrThrow()
+    }
+
     @Test fun everyParseCaseIsAnsweredAsTheJavaScriptAnswersIt() {
         assertEquals(InstinctParse.MAX_LENGTH, root.getValue("maxLength").jsonPrimitive.int)
         val cases = root.getValue("parse").jsonArray.map { it.jsonObject }
@@ -27,7 +40,7 @@ class InstinctParseTest {
         val wrong = ArrayList<String>()
         for (c in cases) {
             val want = c.getValue("expected").let { if (it is JsonNull) null else it.jsonObject.getValue("text").jsonPrimitive.content }
-            val got = InstinctParse.parse(c.textOrNull(), c.names())
+            val got = roomy { InstinctParse.parse(c.textOrNull(), c.names()) }
             if (want != got) wrong += "${c.getValue("text")} ${c.names()}: want ${want?.let { "\"$it\"" }}, got ${got?.let { "\"$it\"" }}"
         }
         assertTrue("${wrong.size} of ${cases.size} cases differ:\n" + wrong.take(40).joinToString("\n"), wrong.isEmpty())
@@ -39,7 +52,7 @@ class InstinctParseTest {
         val wrong = ArrayList<String>()
         for (c in cases) {
             val want = c.getValue("expected").let { if (it is JsonNull) null else it.jsonPrimitive.content }
-            val got = InstinctParse.mode(c.textOrNull(), c.names())?.name?.lowercase()
+            val got = roomy { InstinctParse.mode(c.textOrNull(), c.names())?.name?.lowercase() }
             if (want != got) wrong += "${c.getValue("text")} ${c.names()}: want $want, got $got"
         }
         assertTrue("${wrong.size} of ${cases.size} cases differ:\n" + wrong.take(40).joinToString("\n"), wrong.isEmpty())

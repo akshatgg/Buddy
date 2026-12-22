@@ -236,9 +236,15 @@ class HearingFollowTest {
             }
             override fun stop() = inner.stop()
         }
-        val l = listener(s, mic, parts(spotWindow = 72), check = { decidedAt = inner.reads; released.await(10, TimeUnit.SECONDS) }, checkOn = Dispatchers.Default)
+        val l = listener(s, mic, parts(spotWindow = 72), check = { decidedAt = inner.reads; released.await(10, TimeUnit.SECONDS).also { Thread.sleep(200) } }, checkOn = Dispatchers.Default)
         val job = launch { l.run { e -> s.events.add(e) } }
-        runCurrent()
+        // The check answers on another thread (here 200 ms late, as on a slow machine): wait for its answer to come back.
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        do {
+            runCurrent()
+            if (s.events.size >= 2) break
+            Thread.sleep(5)
+        } while (System.nanoTime() < until)
         job.cancel()
         assertTrue("woke although the check was slow: ${s.events}", s.events.firstOrNull() is WakeEvent.Woke)
         val request = s.events[1] as WakeEvent.Request

@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Conversation mode in the wake loop (HearingListener's `follow`), the lowered sound around a request, the request that begins
@@ -225,20 +226,36 @@ class HearingFollowTest {
         val s = Setup()
         val released = CountDownLatch(1)
         val inner = FakeMic(quiet(10) + voice(26) + quiet(20))
-        var decidedAt = -1
+        val decidedAt = AtomicInteger(-1)
+        val begun = CountDownLatch(1)
         // the check only answers after the microphone has been read 6 more times: a loop that waits for it would never get there
         val mic = object : PcmSource {
             override fun start() = inner.start()
             override fun read(into: ShortArray): Int {
+                // The check begins at read 24, on another thread. A real microphone gives 100 ms of sound per read; this one
+                // gives it at once, so from read 30 it waits for the check to begin rather than run out before it has.
+                if (inner.reads >= 30) begun.await(10, TimeUnit.SECONDS)
                 val n = inner.read(into)
-                if (decidedAt >= 0 && inner.reads >= decidedAt + 6) released.countDown()
+                val at = decidedAt.get()
+                if (at >= 0 && inner.reads >= at + 6) released.countDown()
                 return n
             }
             override fun stop() = inner.stop()
         }
-        val l = listener(s, mic, parts(spotWindow = 72), check = { decidedAt = inner.reads; released.await(10, TimeUnit.SECONDS) }, checkOn = Dispatchers.Default)
+        val check = { _: ShortArray? ->
+            decidedAt.set(inner.reads)
+            begun.countDown()
+            released.await(10, TimeUnit.SECONDS).also { Thread.sleep(200) } // and answers late, as on a slow machine
+        }
+        val l = listener(s, mic, parts(spotWindow = 72), check = check, checkOn = Dispatchers.Default)
         val job = launch { l.run { e -> s.events.add(e) } }
-        runCurrent()
+        // The check answers on its own thread: wait for its answer to come back.
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        do {
+            runCurrent()
+            if (s.events.size >= 2) break
+            Thread.sleep(5)
+        } while (System.nanoTime() < until)
         job.cancel()
         assertTrue("woke although the check was slow: ${s.events}", s.events.firstOrNull() is WakeEvent.Woke)
         val request = s.events[1] as WakeEvent.Request

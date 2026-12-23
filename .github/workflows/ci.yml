@@ -50,3 +50,31 @@ jobs:
         run: |
           if (-not (Test-Path bin/buddy-helper.exe)) { Write-Error "bin/buddy-helper.exe was not built"; exit 1 }
           Get-Item bin/buddy-helper.exe | Format-List Name, Length
+
+  # Buddy hears its name on Windows: the hearing model downloaded the way the app gets it, then the real keyword
+  # spotter (sherpa-onnx for win-x64, in plain Node) over a real microphone recording of "hey max" across a room.
+  windows-ears:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Hear "hey max" on Windows
+        shell: pwsh
+        run: |
+          $model = node tools/get-hearing-model.js "$env:RUNNER_TEMP\hearing-model"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $env:BUDDY_HEARING_MODEL_DIR = $model
+          $out = node --test --test-reporter=tap test/hearing-worker.test.js 2>&1
+          $code = $LASTEXITCODE
+          $out | Write-Output
+          if ($code -ne 0) { exit $code }
+          # the real test must have run, not been skipped
+          if (-not ($out | Select-String -Pattern '^ok \d+ - real worker: "hey max"' | Where-Object { $_.Line -notmatch '# SKIP' })) {
+            Write-Error 'The real "hey max" test did not run'
+            exit 1
+          }
